@@ -1,0 +1,13 @@
+.gradle/
+build/
+run/
+out/
+*.iml
+.idea/
+.vscode/
+*.log
+*.class
+config/
+*.corrupt-*
+logs/
+freebuff-chat-*.md

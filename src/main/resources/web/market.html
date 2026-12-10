@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
+<title>Time SMP - คลังเซิร์ฟเวอร์</title>
+<link rel="stylesheet" href="app.css">
+</head>
+<body data-page="market">
+<div class="wrap">
+
+<header class="topbar" id="topbar"></header>
+  <section class="block anchor" id="warehouse">
+    <div class="block-head"><h2>คลังเซิร์ฟเวอร์</h2><span class="muted">ของที่ผู้เล่นขายให้เซิร์ฟเวอร์ — ดูได้อย่างเดียว (ซื้อในเกมผ่าน /buy)</span></div>
+    <div class="panel">
+      <div class="sales-top">
+        <div class="sales-filters">
+          <input id="warehouse-item" type="search" placeholder="กรองไอเท็ม" autocomplete="off">
+          <button type="button" class="btn" id="warehouse-apply">กรอง</button>
+          <a class="btn" id="export-warehouse" download>Export CSV</a>
+        </div>
+      </div>
+      <div class="sales-kpis">
+        <div class="sales-kpi"><span>ชิ้นทั้งหมดในคลัง</span><b id="w-total">-</b><small id="w-total-sub">&nbsp;</small></div>
+        <div class="sales-kpi"><span>ชนิดไอเท็ม</span><b id="w-distinct">-</b><small>distinct</small></div>
+        <div class="sales-kpi"><span>แถวที่แสดง</span><b id="w-rows">-</b><small id="w-rows-sub">&nbsp;</small></div>
+        <div class="sales-kpi"><span>จำนวนไฟล์ (shard)</span><b id="w-shards">-</b><small>ไม่มีเพดานรวม</small></div>
+      </div>
+      <div class="tbl-wrap" style="max-height:520px">
+        <table class="tbl" id="warehouse-table">
+          <thead><tr><th>ไอเท็ม</th><th class="num">จำนวน</th><th>สภาพ</th><th class="num">ราคาร้าน/ชิ้น</th><th>ที่มา</th><th>จาก</th><th>ล่าสุด</th></tr></thead>
+          <tbody id="warehouse-body"><tr><td colspan="7" class="muted-cell">Waiting for data...</td></tr></tbody>
+        </table>
+      </div>
+      <div class="note">
+        ของทุกชิ้นที่ผู้เล่นขายให้เซิร์ฟเวอร์ผ่าน <code>/sell</code> ถูกเก็บไว้ที่นี่โดยไม่ทิ้งของ
+        ไอเท็มธรรมดารวมยอดต่อชนิด ส่วนไอเท็มที่มี NBT/เสน่ห์/ความเสียหายแยกตามสภาพจริง
+        ไฟล์เต็มจะแตกไฟล์ใหม่ (shard) อัตโนมัติ — ไม่มี "คลังเต็ม"
+        <br>ราคาร้าน/ชิ้น = ราคารับซื้อ × 5 และจะขยับขึ้นเมื่อมีคนซื้อจากคลังเยอะ (ซื้อของจริงในเกมที่ <code>/buy</code> → คลังเซิร์ฟเวอร์)
+      </div>
+    </div>
+  </section>
+
+<div class="foot">Time SMP status dashboard &middot; warehouse is read-only &middot; served by the mod's Java HttpServer</div>
+</div>
+<script src="app.js"></script>
+</body>
+</html>
