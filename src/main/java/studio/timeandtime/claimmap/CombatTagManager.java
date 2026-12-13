@@ -86,18 +86,35 @@ public final class CombatTagManager {
 	}
 
 	/**
-	 * Kills a tagged player who tried to leave the fight. Safe to call from the
-	 * disconnect event and from the dimension-change event (both on the server thread).
+	 * Kills a tagged player who tried to leave the fight.
+	 *
+	 * <p>The disconnect event is fired on the Netty network thread, while the
+	 * dimension-change event runs on the server thread. Dying spawns the dropped
+	 * items as entities, and c2me refuses entity spawns off the server thread
+	 * ("Async entity load"), which aborted the kill right after the death message
+	 * was announced — so combat-loggers stayed alive and kept every item. Always
+	 * run the death on the server thread, before the player is removed.
 	 */
 	public void killIfTagged(ServerPlayer player, String reason) {
 		if (player == null || !inCombat(player.getUUID())) return;
 		clear(player.getUUID());
 		MinecraftServer server = player.level().getServer();
-		if (server != null) {
+		if (server == null) return;
+		Runnable kill = () -> {
+			if (player.isRemoved() || !player.isAlive()) return;
+			// The 30s spawn protection (and the lobby) cancel generic damage, so a
+			// freshly joined/respawned logger would shrug off the penalty; drop it.
+			WorldSpawnProtection protection = ClaimMap.instance() == null ? null : ClaimMap.instance().spawnProtection();
+			if (protection != null) protection.clearProtection(player);
 			server.getPlayerList().broadcastSystemMessage(Component.literal(
 					"§c[Combat] §f" + player.getScoreboardName() + " §cหนีการต่อสู้ (" + reason + ") และถูกสังหาร"), false);
+			player.hurtServer(player.level(), player.damageSources().genericKill(), Float.MAX_VALUE);
+		};
+		if (server.isSameThread()) {
+			kill.run();
+		} else {
+			server.execute(kill);
 		}
-		player.hurtServer(player.level(), player.damageSources().genericKill(), Float.MAX_VALUE);
 	}
 
 	/** The green/grey "|||||" bar for {@code seconds}, up to ten cells. */
