@@ -61,6 +61,8 @@ public final class StatusCollector {
 	private int tpsWindowTicks;
 	private double measuredTps = 20.0;
 	private List<StatusSnapshot.ThreadLoad> threads = List.of();
+	/** Serialises heavy sampling so the tick thread and the pause watch never interleave. */
+	private final Object sampleLock = new Object();
 
 	public StatusCollector(ClaimMapConfig config, RegionManager regions,
 						   PlayerActivityTracker activity, StatusHistoryStore history) {
@@ -113,12 +115,18 @@ public final class StatusCollector {
 			return;
 		}
 		paused = true;
-		long uptime = Math.max(cur.server().uptimeSec(), Math.max(0, (now - startedAtMs) / 1000L));
-		StatusSnapshot live = rebuild(cur, uptime, true, now);
+		// The tick loop is stopped while empty, so sample the host + thread
+		// metrics here: otherwise the Host/Resources panels freeze and the power
+		// estimate keeps a stale CPU load. The history sample is still appended,
+		// but flagged paused, so only the host and power series keep advancing
+		// and the server series become a gap.
+		StatusSnapshot live;
+		synchronized (sampleLock) {
+			sampleHeavyMetrics(now, srv);
+			live = build(now, srv);
+		}
 		snapshot = live;
 		statusJson = StatusJson.status(live);
-		// Keep the energy meter (and history) ticking while the server is paused
-		// for being empty — otherwise kWh/CSV stop growing during downtime.
 		energyMeter.update(live.power().watts(), now);
 		if (config.statusHistoryEnabled
 				&& now - lastHistoryMs >= Math.max(10, config.statusHistorySeconds) * 1000L) {
@@ -242,8 +250,11 @@ public final class StatusCollector {
 		if (now - lastSnapshotMs < Math.max(250, config.statusSnapshotMs)) return;
 		lastSnapshotMs = now;
 
-		sampleHeavyMetrics(now, srv);
-		StatusSnapshot built = build(now, srv);
+		StatusSnapshot built;
+		synchronized (sampleLock) {
+			sampleHeavyMetrics(now, srv);
+			built = build(now, srv);
+		}
 		snapshot = built;
 		statusJson = StatusJson.status(built);
 		energyMeter.update(built.power().watts(), now);

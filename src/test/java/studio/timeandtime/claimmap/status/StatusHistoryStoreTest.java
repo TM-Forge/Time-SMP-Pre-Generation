@@ -193,6 +193,37 @@ class StatusHistoryStoreTest {
 		assertTrue(csv.contains("Alex"), "two-day-old player missing: " + csv);
 	}
 
+	/** A snapshot taken while the server was empty (paused). */
+	private static StatusSnapshot pausedSnapshot(long ts) {
+		StatusSnapshot base = snapshot(ts);
+		StatusSnapshot.ServerInfo s = base.server();
+		StatusSnapshot.ServerInfo server = new StatusSnapshot.ServerInfo(
+				s.uptimeSec(), s.tps(), s.mspt(), s.msptP95(), 0, s.heapUsedMb(),
+				s.heapCommittedMb(), s.heapMaxMb(), s.nonHeapMb(), s.rssMb(), s.cpuPercent(),
+				s.gcCount(), s.gcTimeMs(), s.viewDistance(), s.simulationDistance(), true);
+		return new StatusSnapshot(ts, server, base.host(), base.power(),
+				List.of(), List.of(), List.of(), List.of());
+	}
+
+	@Test
+	void emptyServerOnlyAdvancesTheHostAndPowerSeries() {
+		StatusHistoryStore store = new StatusHistoryStore(tmp, 30, 60);
+		store.append(pausedSnapshot(System.currentTimeMillis()));
+
+		String json = store.historyJson("30d", null);
+		// Server series is a gap; the power and host series keep their value.
+		assertTrue(json.contains("\"tps\":[null]"), "tps should gap while empty: " + json);
+		assertTrue(json.contains("\"powerW\":[55.5]"), "power should keep recording: " + json);
+		assertTrue(json.contains("\"systemCpuPercent\":[17.5]"), "host cpu should keep recording: " + json);
+
+		String csv = store.historyCsv("30d", null);
+		String row = csv.lines().skip(1).findFirst().orElse("");
+		String[] cols = row.split(",", -1);
+		// tps (col 2) blank, power_w (col 15) filled.
+		assertTrue(cols[2].isEmpty(), "tps column should be blank: " + row);
+		assertTrue(cols[15].equals("55.5"), "power_w column should be filled: " + row);
+	}
+
 	@Test
 	void retentionWindowFollowsConfiguredDays() throws IOException {
 		long now = System.currentTimeMillis();

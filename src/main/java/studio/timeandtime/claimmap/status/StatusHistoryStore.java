@@ -5,6 +5,7 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonNull;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
+import com.google.gson.JsonPrimitive;
 import studio.timeandtime.claimmap.ClaimMap;
 
 import java.io.IOException;
@@ -76,8 +77,13 @@ public final class StatusHistoryStore {
 			line.addProperty("tps", server.tps());
 			line.addProperty("mspt", server.mspt());
 			line.addProperty("msptP95", server.msptP95());
-			line.addProperty("viewDistance", server.viewDistance());
-			line.addProperty("simulationDistance", server.simulationDistance());
+			// While the server is empty (paused) the whole server side of the
+			// chart is a gap; only the host and power series keep recording, so
+			// leave the dynamic distance out too instead of drawing a flat line.
+			if (!server.paused()) {
+				line.addProperty("viewDistance", server.viewDistance());
+				line.addProperty("simulationDistance", server.simulationDistance());
+			}
 			line.addProperty("playersOnline", server.playersOnline());
 			line.addProperty("heapUsedMb", server.heapUsedMb());
 			line.addProperty("heapCommittedMb", server.heapCommittedMb());
@@ -87,6 +93,7 @@ public final class StatusHistoryStore {
 			line.addProperty("cpuPercent", server.cpuPercent());
 			line.addProperty("gcCount", server.gcCount());
 			line.addProperty("gcTimeMs", server.gcTimeMs());
+			line.addProperty("paused", server.paused());
 		}
 
 		StatusSnapshot.HostInfo host = snapshot.host();
@@ -255,45 +262,48 @@ public final class StatusHistoryStore {
 				sb.append("\r\n");
 				continue;
 			}
-			sb.append(',').append(fmt(round2(a.tps / a.count)));
-			sb.append(',').append(fmt(round2(a.mspt / a.count)));
-			sb.append(',').append(fmt(round2(a.msptP95 / a.count)));
-			sb.append(',').append(Math.round(a.online / a.count));
-			sb.append(',').append(Math.round(a.uptime / a.count));
-			sb.append(',').append(Math.round(a.heap / a.count));
-			sb.append(',').append(Math.round(a.heapCommitted / a.count));
-			sb.append(',').append(Math.round(a.heapMax / a.count));
-			sb.append(',').append(Math.round(a.nonHeap / a.count));
-			sb.append(',').append(Math.round(a.rss / a.count));
-			sb.append(',').append(fmt(round2(a.cpu / a.count)));
-			sb.append(',').append(Math.round(a.gcCount / a.count));
-			sb.append(',').append(Math.round(a.gcTimeMs / a.count));
-			sb.append(',').append(fmt(round2(a.power / a.count)));
-			sb.append(',').append(fmt(round2(a.cpuWatts / a.count)));
-			sb.append(',').append(fmt(round2(a.platformWatts / a.count)));
-			sb.append(',').append(fmt(round2(a.psuEfficiency / a.count)));
+			boolean idle = a.idle();
+			// Server side: blank while the server was empty. The host + power
+			// columns below keep their values, matching the chart's broken line.
+			csvNum(sb, idle, a.tps / a.count);
+			csvNum(sb, idle, a.mspt / a.count);
+			csvNum(sb, idle, a.msptP95 / a.count);
+			csvInt(sb, idle, a.online / a.count);
+			csvInt(sb, idle, a.uptime / a.count);
+			csvInt(sb, idle, a.heap / a.count);
+			csvInt(sb, idle, a.heapCommitted / a.count);
+			csvInt(sb, idle, a.heapMax / a.count);
+			csvInt(sb, idle, a.nonHeap / a.count);
+			csvInt(sb, idle, a.rss / a.count);
+			csvNum(sb, idle, a.cpu / a.count);
+			csvInt(sb, idle, a.gcCount / a.count);
+			csvInt(sb, idle, a.gcTimeMs / a.count);
+			csvNum(sb, false, a.power / a.count);
+			csvNum(sb, false, a.cpuWatts / a.count);
+			csvNum(sb, false, a.platformWatts / a.count);
+			csvNum(sb, false, a.psuEfficiency / a.count);
 			sb.append(',').append(csv(a.powerLevel));
-			sb.append(',').append(fmt(round2(a.sysCpu / a.count)));
-			sb.append(',').append(fmt(round2(a.temp / a.count)));
-			sb.append(',').append(fmt(round2(a.load1 / a.count)));
-			sb.append(',').append(fmt(round2(a.load5 / a.count)));
-			sb.append(',').append(fmt(round2(a.load15 / a.count)));
-			sb.append(',').append(Math.round(a.ramUsed / a.count));
-			sb.append(',').append(Math.round(a.ramTotal / a.count));
-			sb.append(',').append(fmt(round2(a.diskUsed / a.count)));
-			sb.append(',').append(fmt(round2(a.diskTotal / a.count)));
-			sb.append(',').append(Math.round(a.hostUptime / a.count));
+			csvNum(sb, false, a.sysCpu / a.count);
+			csvNum(sb, false, a.temp / a.count);
+			csvNum(sb, false, a.load1 / a.count);
+			csvNum(sb, false, a.load5 / a.count);
+			csvNum(sb, false, a.load15 / a.count);
+			csvInt(sb, false, a.ramUsed / a.count);
+			csvInt(sb, false, a.ramTotal / a.count);
+			csvNum(sb, false, a.diskUsed / a.count);
+			csvNum(sb, false, a.diskTotal / a.count);
+			csvInt(sb, false, a.hostUptime / a.count);
 			for (String label : worldLabels.keySet()) {
 				Double p = a.worldPlayers.get(label);
 				Double m = a.worldMspt.get(label);
 				Double p95 = a.worldMsptP95.get(label);
 				Double chunks = a.worldChunks.get(label);
 				Double entities = a.worldEntities.get(label);
-				sb.append(',').append(p == null ? 0 : Math.round(p / a.worldCount(label)));
-				sb.append(',').append(m == null ? "0" : fmt(round2(m / a.worldCount(label))));
-				sb.append(',').append(p95 == null ? "0" : fmt(round2(p95 / a.worldCount(label))));
-				sb.append(',').append(chunks == null ? 0 : Math.round(chunks / a.worldCount(label)));
-				sb.append(',').append(entities == null ? 0 : Math.round(entities / a.worldCount(label)));
+				sb.append(',').append(idle ? "" : p == null ? "0" : String.valueOf(Math.round(p / a.worldCount(label))));
+				sb.append(',').append(idle ? "" : m == null ? "0" : fmt(round2(m / a.worldCount(label))));
+				sb.append(',').append(idle ? "" : p95 == null ? "0" : fmt(round2(p95 / a.worldCount(label))));
+				sb.append(',').append(idle ? "" : chunks == null ? "0" : String.valueOf(Math.round(chunks / a.worldCount(label))));
+				sb.append(',').append(idle ? "" : entities == null ? "0" : String.valueOf(Math.round(entities / a.worldCount(label))));
 			}
 			sb.append("\r\n");
 		}
@@ -521,6 +531,18 @@ public final class StatusHistoryStore {
 		return Double.toString(v);
 	}
 
+	/** CSV cell with a rounded value; blank when the bucket is an idle gap. */
+	private static void csvNum(StringBuilder sb, boolean blank, double value) {
+		sb.append(',');
+		if (!blank) sb.append(fmt(round2(value)));
+	}
+
+	/** CSV cell with a whole number; blank when the bucket is an idle gap. */
+	private static void csvInt(StringBuilder sb, boolean blank, double value) {
+		sb.append(',');
+		if (!blank) sb.append(Math.round(value));
+	}
+
 	private static String csv(String value) {
 		if (value == null || value.isEmpty()) return "";
 		boolean needs = false;
@@ -600,31 +622,35 @@ public final class StatusHistoryStore {
 				}
 				continue;
 			}
-			tps.add(round2(a.tps / a.count));
-			mspt.add(round2(a.mspt / a.count));
-			msptP95.add(round2(a.msptP95 / a.count));
-			heap.add(Math.round(a.heap / a.count));
-			heapCommitted.add(Math.round(a.heapCommitted / a.count));
-			heapMax.add(Math.round(a.heapMax / a.count));
-			nonHeap.add(Math.round(a.nonHeap / a.count));
-			rss.add(Math.round(a.rss / a.count));
-			cpu.add(round2(a.cpu / a.count));
-			gcCount.add(Math.round(a.gcCount / a.count));
-			gcTimeMs.add(Math.round(a.gcTimeMs / a.count));
-			online.add(Math.round(a.online / a.count));
-			uptime.add(Math.round(a.uptime / a.count));
-			power.add(round2(a.power / a.count));
-			cpuWatts.add(round2(a.cpuWatts / a.count));
-			platformWatts.add(round2(a.platformWatts / a.count));
-			sysCpu.add(round2(a.sysCpu / a.count));
-			temp.add(round2(a.temp / a.count));
-			load1.add(round2(a.load1 / a.count));
-			load5.add(round2(a.load5 / a.count));
-			load15.add(round2(a.load15 / a.count));
-			ramUsed.add(Math.round(a.ramUsed / a.count));
-			ramTotal.add(Math.round(a.ramTotal / a.count));
-			diskUsed.add(round2(a.diskUsed / a.count));
-			diskTotal.add(round2(a.diskTotal / a.count));
+			boolean idle = a.idle();
+			// Server side: a gap while the server was empty. Only the host and
+			// power series below keep recording when nobody is on.
+			addNum(tps, idle, a.tps / a.count);
+			addNum(mspt, idle, a.mspt / a.count);
+			addNum(msptP95, idle, a.msptP95 / a.count);
+			addInt(heap, idle, a.heap / a.count);
+			addInt(heapCommitted, idle, a.heapCommitted / a.count);
+			addInt(heapMax, idle, a.heapMax / a.count);
+			addInt(nonHeap, idle, a.nonHeap / a.count);
+			addInt(rss, idle, a.rss / a.count);
+			addNum(cpu, idle, a.cpu / a.count);
+			addInt(gcCount, idle, a.gcCount / a.count);
+			addInt(gcTimeMs, idle, a.gcTimeMs / a.count);
+			addInt(online, idle, a.online / a.count);
+			addInt(uptime, idle, a.uptime / a.count);
+			// Host + power stay continuous while the server is empty.
+			addNum(power, false, a.power / a.count);
+			addNum(cpuWatts, false, a.cpuWatts / a.count);
+			addNum(platformWatts, false, a.platformWatts / a.count);
+			addNum(sysCpu, false, a.sysCpu / a.count);
+			addNum(temp, false, a.temp / a.count);
+			addNum(load1, false, a.load1 / a.count);
+			addNum(load5, false, a.load5 / a.count);
+			addNum(load15, false, a.load15 / a.count);
+			addInt(ramUsed, false, a.ramUsed / a.count);
+			addInt(ramTotal, false, a.ramTotal / a.count);
+			addNum(diskUsed, false, a.diskUsed / a.count);
+			addNum(diskTotal, false, a.diskTotal / a.count);
 		}
 
 		JsonObject server = new JsonObject();
@@ -664,7 +690,7 @@ public final class StatusHistoryStore {
 			JsonArray entitiesArr = new JsonArray();
 			for (long key : fullBuckets(buckets, bucketMs)) {
 				Aggregate a = buckets.get(key);
-				if (a == null) {
+				if (a == null || a.idle()) {
 					players.add(JsonNull.INSTANCE);
 					msptArr.add(JsonNull.INSTANCE);
 					p95Arr.add(JsonNull.INSTANCE);
@@ -748,6 +774,7 @@ public final class StatusHistoryStore {
 			s.cpu = number(o, "cpuPercent");
 			s.gcCount = number(o, "gcCount");
 			s.gcTimeMs = number(o, "gcTimeMs");
+			s.paused = o.has("paused") && o.get("paused").getAsBoolean();
 			s.power = number(o, "powerW");
 			s.cpuWatts = number(o, "cpuWatts");
 			s.platformWatts = number(o, "platformWatts");
@@ -876,6 +903,20 @@ public final class StatusHistoryStore {
 		return Math.round(v * 100.0) / 100.0;
 	}
 
+	/** Appends a rounded value, or an explicit gap when the bucket is idle. */
+	private static void addNum(JsonArray arr, boolean gap, double value) {
+		arr.add(gap ? JsonNull.INSTANCE : gsonNum(round2(value)));
+	}
+
+	/** Appends a whole-number value, or an explicit gap when the bucket is idle. */
+	private static void addInt(JsonArray arr, boolean gap, double value) {
+		arr.add(gap ? JsonNull.INSTANCE : gsonNum(Math.round(value)));
+	}
+
+	private static JsonPrimitive gsonNum(double v) {
+		return new JsonPrimitive(v);
+	}
+
 	private static final class Sample {
 		long ts;
 		double uptime;
@@ -893,6 +934,7 @@ public final class StatusHistoryStore {
 		double cpu;
 		double gcCount;
 		double gcTimeMs;
+		boolean paused;
 		double power;
 		double cpuWatts;
 		double platformWatts;
@@ -937,6 +979,7 @@ public final class StatusHistoryStore {
 
 	private static final class Aggregate {
 		int count;
+		int pausedCount;
 		double uptime;
 		double tps;
 		double mspt;
@@ -977,6 +1020,7 @@ public final class StatusHistoryStore {
 
 		void add(Sample s) {
 			count++;
+			if (s.paused) pausedCount++;
 			uptime += s.uptime;
 			tps += s.tps;
 			mspt += s.mspt;
@@ -1023,6 +1067,16 @@ public final class StatusHistoryStore {
 
 		int worldCount(String label) {
 			return Math.max(1, worldCounts.getOrDefault(label, 0));
+		}
+
+		/**
+		 * True when every sample in this bucket was taken while the server was
+		 * empty (paused). The server side of the charts is a gap then; only the
+		 * host and power series keep a value, so the graph stops advancing when
+		 * nobody is on while the machine stays metered.
+		 */
+		boolean idle() {
+			return count > 0 && pausedCount == count;
 		}
 	}
 }
