@@ -141,6 +141,22 @@ public final class DiscordRest {
 		return request("POST", "/channels/" + channelId + "/messages/bulk-delete", body);
 	}
 
+	/** Lists a guild's roles (id/name/...); {@code null} when the call fails. */
+	public CompletableFuture<JsonArray> getGuildRoles(String guildId) {
+		if (guildId == null || guildId.isBlank()) return CompletableFuture.completedFuture(null);
+		return request("GET", "/guilds/" + guildId + "/roles", null).thenApply(result -> {
+			if (result == null) return null;
+			if (result.has("raw")) {
+				try {
+					return JsonParser.parseString(result.get("raw").getAsString()).getAsJsonArray();
+				} catch (RuntimeException e) {
+					return null;
+				}
+			}
+			return null;
+		});
+	}
+
 	/** Guild-scoped command registration is immediate (no 1-hour global cache). */
 	public CompletableFuture<JsonObject> registerGuildCommands(String guildId, JsonArray commands) {
 		return request("PUT", "/applications/{app}/guilds/" + guildId + "/commands", commands);
@@ -264,12 +280,14 @@ public final class DiscordRest {
 	}
 
 	/**
-	 * Returns a copy of {@code current} with the {@code @everyone} overwrite
-	 * changed to hide the channel (deny view + send). Used to make a channel
-	 * private while the server is offline; the original array is saved first so
-	 * it can be restored on startup.
+	 * Returns a copy of {@code current} with the overwrite for {@code targetId}
+	 * changed to hide the channel (deny view + send). {@code targetId} is the
+	 * guild id to target {@code @everyone}, or a role id to target one role (the
+	 * other overwrites are left exactly as they are). Used to hide a channel
+	 * while the server is offline; the original array is saved first so it can be
+	 * restored on startup.
 	 */
-	static JsonArray privateOverwrites(JsonArray current, String everyoneId) {
+	static JsonArray privateOverwrites(JsonArray current, String targetId) {
 		JsonArray out = new JsonArray();
 		boolean found = false;
 		if (current != null) {
@@ -280,7 +298,7 @@ public final class DiscordRest {
 						? overwrite.get("id").getAsString() : "";
 				int type = overwrite.has("type") && !overwrite.get("type").isJsonNull()
 						? overwrite.get("type").getAsInt() : 0;
-				if (type == 0 && everyoneId != null && !everyoneId.isBlank() && everyoneId.equals(id)) {
+				if (type == 0 && targetId != null && !targetId.isBlank() && targetId.equals(id)) {
 					found = true;
 					long allow = permBits(overwrite.has("allow") ? overwrite.get("allow").getAsString() : "0")
 							& ~PERM_VIEW_CHANNEL;
@@ -294,7 +312,7 @@ public final class DiscordRest {
 		}
 		if (!found) {
 			JsonObject overwrite = new JsonObject();
-			overwrite.addProperty("id", everyoneId == null ? "" : everyoneId);
+			overwrite.addProperty("id", targetId == null ? "" : targetId);
 			overwrite.addProperty("type", 0);
 			overwrite.addProperty("allow", "0");
 			overwrite.addProperty("deny",

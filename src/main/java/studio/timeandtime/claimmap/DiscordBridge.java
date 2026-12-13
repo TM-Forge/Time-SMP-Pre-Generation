@@ -479,8 +479,16 @@ public final class DiscordBridge implements DiscordGateway.Listener {
 		return deleted;
 	}
 
-	/** Denies {@code @everyone} view/send on the channel, making it private. */
+	/**
+	 * Hides the channel from the configured role (default "Time SMP"), leaving
+	 * {@code @everyone} untouched. The role may be given by name or id.
+	 */
 	private boolean hideChannel(String channel) {
+		String roleId = resolveHideRoleId();
+		if (roleId.isBlank()) {
+			ClaimMap.LOGGER.warn("[timesmp] Offline chat: no role to hide the channel from; skipping");
+			return false;
+		}
 		try {
 			JsonObject channelObj = rest.getChannel(channel).get(10, TimeUnit.SECONDS);
 			if (channelObj == null) return false;
@@ -488,13 +496,42 @@ public final class DiscordBridge implements DiscordGateway.Listener {
 					&& channelObj.get("permission_overwrites").isJsonArray()
 					? channelObj.getAsJsonArray("permission_overwrites") : new JsonArray();
 			JsonObject body = new JsonObject();
-			body.add("permission_overwrites",
-					DiscordRest.privateOverwrites(current, config.discordGuildId));
+			body.add("permission_overwrites", DiscordRest.privateOverwrites(current, roleId));
 			return rest.modifyChannel(channel, body).get(15, TimeUnit.SECONDS) != null;
 		} catch (Exception e) {
 			ClaimMap.LOGGER.warn("[timesmp] Could not hide chat channel: {}", e.getMessage());
 			return false;
 		}
+	}
+
+	/**
+	 * Resolves {@code discordOfflineHideRole} to a role id. Accepts a role id, or
+	 * a role name looked up in the guild. Empty config falls back to
+	 * {@code @everyone} (the guild id). Returns blank when it cannot be resolved.
+	 */
+	private String resolveHideRoleId() {
+		String configured = config.discordOfflineHideRole == null
+				? "" : config.discordOfflineHideRole.trim();
+		if (configured.isEmpty()) return config.discordGuildId;
+		if (configured.matches("\\d{5,}")) return configured;
+		if (config.discordGuildId.isBlank()) return "";
+		JsonArray roles;
+		try {
+			roles = rest.getGuildRoles(config.discordGuildId).get(10, TimeUnit.SECONDS);
+		} catch (Exception e) {
+			return "";
+		}
+		if (roles == null) return "";
+		for (JsonElement element : roles) {
+			if (!element.isJsonObject()) continue;
+			JsonObject role = element.getAsJsonObject();
+			String name = string(role, "name");
+			if (name != null && name.trim().equalsIgnoreCase(configured)) {
+				return string(role, "id");
+			}
+		}
+		ClaimMap.LOGGER.warn("[timesmp] Offline chat: role '{}' not found in guild", configured);
+		return "";
 	}
 
 	/**

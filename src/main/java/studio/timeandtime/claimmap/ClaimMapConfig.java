@@ -270,6 +270,10 @@ public final class ClaimMapConfig {
 	public boolean discordChatPrivateWhenOffline = true;
 	/** Time budget (seconds) for the offline chat wipe; the JVM waits this long. */
 	public int discordChatCleanupSeconds = 20;
+	/** Role (name or id) whose view is revoked while the server is offline.
+	 * The channel's {@code @everyone} overwrite is left untouched; empty targets
+	 * {@code @everyone} itself. */
+	public String discordOfflineHideRole = "Time SMP";
 
 	/** Aggregate plain (no-NBT) warehouse items per itemId (option A). */
 	public boolean warehouseAggregatePlain = true;
@@ -574,6 +578,7 @@ public final class ClaimMapConfig {
 		discordRepostAsPlayer = getBool("discordRepostAsPlayer", discordRepostAsPlayer);
 		discordChatPrivateWhenOffline = getBool("discordChatPrivateWhenOffline", discordChatPrivateWhenOffline);
 		discordChatCleanupSeconds = getInt("discordChatCleanupSeconds", discordChatCleanupSeconds, 5, 300);
+		discordOfflineHideRole = props.getProperty("discordOfflineHideRole", discordOfflineHideRole).trim();
 		warehouseAggregatePlain = getBool("warehouseAggregatePlain", warehouseAggregatePlain);
 		warehouseShardMaxEntries = getInt("warehouseShardMaxEntries", warehouseShardMaxEntries, 1_000, 10_000_000);
 		chatNotifyMarket = getBool("chatNotifyMarket", chatNotifyMarket);
@@ -648,6 +653,7 @@ public final class ClaimMapConfig {
 				"discordOrderChannelId",
 				"discordAuctionChannelId",
 				"discordChatPrivateWhenOffline", "discordChatCleanupSeconds",
+				"discordOfflineHideRole",
 				"warehouseAggregatePlain", "warehouseShardMaxEntries",
 				"chatNotifyMarket", "chatNotifyOutbid", "webNotifyServerSales",
 				"chatNotifyThrottleSeconds", "marketNoticeKeepDays",
@@ -767,6 +773,7 @@ public final class ClaimMapConfig {
 					case "discordAuctionChannelId" -> discordAuctionChannelId;
 					case "discordChatPrivateWhenOffline" -> Boolean.toString(discordChatPrivateWhenOffline);
 					case "discordChatCleanupSeconds" -> Integer.toString(discordChatCleanupSeconds);
+					case "discordOfflineHideRole" -> discordOfflineHideRole;
 					case "warehouseAggregatePlain" -> Boolean.toString(warehouseAggregatePlain);
 					case "warehouseShardMaxEntries" -> Integer.toString(warehouseShardMaxEntries);
 					case "chatNotifyMarket" -> Boolean.toString(chatNotifyMarket);
@@ -933,6 +940,7 @@ public final class ClaimMapConfig {
 		props.setProperty("discordRepostAsPlayer", Boolean.toString(discordRepostAsPlayer));
 		props.setProperty("discordChatPrivateWhenOffline", Boolean.toString(discordChatPrivateWhenOffline));
 		props.setProperty("discordChatCleanupSeconds", Integer.toString(discordChatCleanupSeconds));
+		props.setProperty("discordOfflineHideRole", discordOfflineHideRole);
 		props.setProperty("warehouseAggregatePlain", Boolean.toString(warehouseAggregatePlain));
 		props.setProperty("warehouseShardMaxEntries", Integer.toString(warehouseShardMaxEntries));
 		props.setProperty("chatNotifyMarket", Boolean.toString(chatNotifyMarket));
