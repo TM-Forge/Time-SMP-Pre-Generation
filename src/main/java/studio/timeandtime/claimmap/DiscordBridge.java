@@ -211,6 +211,24 @@ public final class DiscordBridge implements DiscordGateway.Listener {
 				"**" + escape(message.player()) + "** › " + escape(message.text()));
 	}
 
+	/**
+	 * Posts a dashboard announcement to the main Discord chat channel. The caller
+	 * supplies the leading label (for example {@code ประกาศ} or {@code แจ้งเตือน}),
+	 * which is shown in bold so the message reads like a titled notice. Mentions
+	 * are always suppressed by {@link DiscordRest#sendMessage}. Returns {@code true}
+	 * when the message was queued (Discord enabled and connected).
+	 */
+	public boolean sendAnnouncement(String prefix, String message) {
+		if (!config.discordEnabled || !"connected".equals(state)) return false;
+		String channel = config.discordChatChannelId;
+		if (channel == null || channel.isBlank() || message == null || message.isBlank()) return false;
+		String text = prefix == null || prefix.isBlank()
+				? stripLegacy(message)
+				: "**" + escape(prefix.strip()) + "**\n" + stripLegacy(message);
+		rest.sendMessage(channel, text);
+		return true;
+	}
+
 	/** Sends an anti-cheat or system alert to the main Discord chat channel. */
 	public void sendAlert(String message) {
 		if (!config.discordEnabled || !"connected".equals(state)) return;

@@ -36,6 +36,37 @@
     </div>
   </section>
 
+  <section class="block anchor" id="announce">
+    <div class="block-head"><h2>ส่งข้อความเข้าเซิร์ฟเวอร์ &amp; Discord</h2><span class="muted">ข้อความจะขึ้นแชทให้ผู้เล่นออนไลน์เห็น และโพสต์ลงช่อง Discord พร้อมคำนำหน้า</span></div>
+    <div class="panel">
+      <div class="sales-top">
+        <div class="sales-filters">
+          <select class="inp" id="admin-an-prefix-select" title="เลือกคำนำหน้า">
+            <option value="📢 ประกาศ">📢 ประกาศ</option>
+            <option value="⚠️ แจ้งเตือน">⚠️ แจ้งเตือน</option>
+            <option value="🔧 อัปเดต">🔧 อัปเดต</option>
+            <option value="🎉 กิจกรรม">🎉 กิจกรรม</option>
+            <option value="🛠 ซ่อมบำรุง">🛠 ซ่อมบำรุง</option>
+            <option value="ℹ️ ข่าวสาร">ℹ️ ข่าวสาร</option>
+            <option value="">(ไม่ต้องมีคำนำหน้า)</option>
+          </select>
+          <input class="inp" id="admin-an-prefix" type="text" maxlength="40" placeholder="หรือพิมพ์คำนำหน้าเอง" autocomplete="off">
+        </div>
+      </div>
+      <textarea class="inp admin-announce-area" id="admin-an-message" rows="4" maxlength="800" placeholder="พิมพ์ข้อความที่ต้องการประกาศ…"></textarea>
+      <div class="sales-filters" style="margin-top:10px">
+        <button type="button" class="btn accent" id="admin-an-send">ส่งข้อความ</button>
+        <span class="muted" id="admin-an-count">0/800</span>
+      </div>
+      <div class="admin-msg" id="admin-an-msg"></div>
+      <div class="note">
+        ส่งพร้อมกันสองที่: <strong>ในเกม</strong> (ขึ้นแชทให้ผู้เล่นที่ออนไลน์) และ <strong>Discord</strong> (ช่องแชทหลัก)
+        — คำนำหน้าจะแสดงหน้าเครื่องหมาย <code>[ ]</code> ในเกม และเป็นตัวหนาใน Discord;
+        ข้อความยังถูกบันทึกไว้ในหน้า “แชท &amp; ประกาศ” ด้วย
+      </div>
+    </div>
+  </section>
+
   <section class="block anchor" id="discord">
     <div class="block-head"><h2>เชื่อมชื่อในเกม ↔ Discord</h2><span class="muted">แอดมินเป็นคนลิงก์เอง ฝั่งเว็บเท่านั้น (ไม่มีโค้ด 6 หลัก)</span></div>
     <div class="panel">

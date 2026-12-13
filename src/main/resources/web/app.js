@@ -1841,6 +1841,33 @@
     }).catch(function () { setMsg("admin-dc-msg", "เชื่อมต่อไม่สําเร็จ", "err"); });
   }
 
+  function adminAnnounce() {
+    var msgEl = $("admin-an-message");
+    var selEl = $("admin-an-prefix-select");
+    var pfxEl = $("admin-an-prefix");
+    var message = msgEl ? msgEl.value.trim() : "";
+    // A typed prefix wins; otherwise use the chosen preset.
+    var prefix = pfxEl && pfxEl.value.trim() ? pfxEl.value.trim() : (selEl ? selEl.value : "");
+    if (!message) { setMsg("admin-an-msg", "กรอกข้อความก่อน", "err"); return; }
+    var btn = $("admin-an-send");
+    if (btn) btn.disabled = true;
+    adminPost("/api/admin/announce", { prefix: prefix, message: message }).then(function (d) {
+      if (d.status === 200 && d.body && d.body.ok) {
+        setMsg("admin-an-msg", (d.body.message || "ส่งแล้ว"), "ok");
+        if (msgEl) { msgEl.value = ""; updateAnnounceCount(); }
+      } else {
+        setMsg("admin-an-msg", adminError(d) + (d.body && d.body.message ? " — " + d.body.message : ""), "err");
+      }
+    }).catch(function () { setMsg("admin-an-msg", "เชื่อมต่อไม่สําเร็จ", "err"); })
+      .then(function () { if (btn) btn.disabled = false; });
+  }
+
+  function updateAnnounceCount() {
+    var msgEl = $("admin-an-message");
+    var n = msgEl ? msgEl.value.length : 0;
+    setText("admin-an-count", n + "/800");
+  }
+
   function bindAdminControls() {
     var add = $("admin-wl-add");
     if (add) add.addEventListener("click", adminWhitelistAdd);
@@ -1862,6 +1889,13 @@
       var t = e.target && e.target.closest ? e.target.closest("[data-dc-unlink]") : null;
       if (t) adminDiscordUnlink(t.getAttribute("data-dc-unlink"));
     });
+    var anSend = $("admin-an-send");
+    if (anSend) anSend.addEventListener("click", adminAnnounce);
+    var anMsg = $("admin-an-message");
+    if (anMsg) {
+      anMsg.addEventListener("input", updateAnnounceCount);
+      updateAnnounceCount();
+    }
   }
 
   /* ---------------- chat & board feed ---------------- */

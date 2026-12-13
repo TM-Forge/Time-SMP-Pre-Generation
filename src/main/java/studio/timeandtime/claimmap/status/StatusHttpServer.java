@@ -6,6 +6,7 @@ import com.google.gson.JsonParser;
 import com.sun.net.httpserver.Headers;
 import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpServer;
+import net.minecraft.network.chat.Component;
 import net.minecraft.server.MinecraftServer;
 import studio.timeandtime.claimmap.AuditLog;
 import studio.timeandtime.claimmap.ClaimMap;
@@ -43,6 +44,10 @@ public final class StatusHttpServer {
 	private static final String CSS = "text/css; charset=utf-8";
 	private static final String JS = "application/javascript; charset=utf-8";
 	private static final int MAX_REQ_PER_SECOND = 20;
+	/** Longest leading label for a dashboard announcement (in-game / Discord). */
+	static final int MAX_ANNOUNCE_PREFIX = 40;
+	/** Longest announcement body accepted from the dashboard. */
+	static final int MAX_ANNOUNCE_MESSAGE = 800;
 
 	private final ClaimMapConfig config;
 	private final StatusCollector collector;
@@ -592,6 +597,53 @@ public final class StatusHttpServer {
 						"{\"ok\":" + removed + ",\"message\":\"" + (removed
 								? "ยกเลิกการเชื่อมแล้ว" : "ไม่พบการเชื่อมนี้") + "\"}");
 			}
+			case "/api/admin/announce" -> {
+				String prefix = stringField(body, "prefix");
+				String message = stringField(body, "message");
+				if (message.isBlank()) {
+					auditWrite(action, path, ip, false, "missing message");
+					send(exchange, 400, JSON, "{\"ok\":false,\"message\":\"กรอกข้อความก่อน\"}");
+					break;
+				}
+				if (prefix.length() > MAX_ANNOUNCE_PREFIX) {
+					prefix = prefix.substring(0, MAX_ANNOUNCE_PREFIX);
+				}
+				if (message.length() > MAX_ANNOUNCE_MESSAGE) {
+					message = message.substring(0, MAX_ANNOUNCE_MESSAGE);
+				}
+				final String fPrefix = prefix;
+				final String fMessage = message;
+
+				// 1) In game: broadcast to every online player on the server thread.
+				MinecraftServer srv = ClaimMap.getServer();
+				boolean inGame = srv != null;
+				if (inGame) {
+					srv.execute(() -> srv.getPlayerList()
+							.broadcastSystemMessage(announceComponent(fPrefix, fMessage), false));
+				}
+
+				// 2) Discord: plain channel message through the bridge.
+				ClaimMap instance = ClaimMap.instance();
+				DiscordBridge bridge = instance == null ? null : instance.discordBridge();
+				boolean discord = bridge != null && bridge.sendAnnouncement(fPrefix, fMessage);
+
+				// 3) Journal it as a chat line so the dashboard "แชท & ประกาศ"
+				// page keeps the same history as normal in-game chat.
+				var journal = ClaimMap.events();
+				if (journal != null) {
+					journal.log("player", "CHAT", fPrefix.isBlank() ? "ประกาศ" : fPrefix,
+							null, null, null, null, null, fMessage);
+				}
+
+				boolean ok = inGame || discord;
+				auditWrite(action, path, ip, ok, ok ? null : "server and discord unavailable");
+				send(exchange, ok ? 200 : 503, JSON, "{\"ok\":" + ok
+						+ ",\"inGame\":" + inGame + ",\"discord\":" + discord
+						+ ",\"message\":\"" + jsonEscape(inGame ? (discord
+								? "ส่งในเกมและ Discord แล้ว" : "ส่งในเกมแล้ว (Discord ไม่พร้อม)")
+								: (discord ? "ส่ง Discord แล้ว (เซิร์ฟเวอร์เกมไม่พร้อม)"
+										: "ส่งไม่ได้: ทั้งเซิร์ฟเวอร์เกมและ Discord ไม่พร้อม")) + "\"}");
+			}
 			default -> {
 				auditWrite(action, path, ip, false, "unknown write route");
 				send(exchange, 404, TEXT, "not found");
@@ -681,6 +733,24 @@ public final class StatusHttpServer {
 		}
 	}
 
+	/** Plain-text form of an announcement ({@code [prefix] message}); used for tests. */
+	static String announcementText(String prefix, String message) {
+		String p = prefix == null ? "" : prefix.trim();
+		String m = message == null ? "" : message.trim();
+		if (p.isEmpty()) return m;
+		return m.isEmpty() ? "[" + p + "]" : "[" + p + "] " + m;
+	}
+
+	/**
+	 * The in-game line for an announcement: an aqua bracketed label (when given)
+	 * followed by the message body, or just the body when there is no label.
+	 */
+	private static Component announceComponent(String prefix, String message) {
+		String p = prefix == null ? "" : prefix.trim();
+		if (p.isEmpty()) return Component.literal(message == null ? "" : message);
+		return Component.literal("§b[" + p + "]§r " + (message == null ? "" : message));
+	}
+
 	/**
 	 * Runs {@code task} on the Minecraft server thread and waits (up to 5s) for
 	 * its result, so whitelist mutations never race the main thread. Returns
@@ -738,6 +808,7 @@ public final class StatusHttpServer {
 		if ("/api/admin/whitelist/remove".equals(path)) return "web.whitelist.remove";
 		if ("/api/admin/discord/link".equals(path)) return "web.discord.link";
 		if ("/api/admin/discord/unlink".equals(path)) return "web.discord.unlink";
+		if ("/api/admin/announce".equals(path)) return "web.announce";
 		String clean = path.replaceAll("[^A-Za-z0-9/_-]", "");
 		if (clean.startsWith("/")) clean = clean.substring(1);
 		return "web." + (clean.isEmpty() ? "unknown" : clean.replace('/', '.'));

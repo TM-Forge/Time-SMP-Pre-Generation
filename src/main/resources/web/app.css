@@ -320,6 +320,12 @@
   .admin-grid input:focus { outline: none; border-color: var(--accent); }
   .admin-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
   .admin-msg { margin: 10px 0; font-size: 12px; min-height: 18px; color: var(--muted); }
+  .admin-announce-area {
+    width: 100%; margin-top: 12px; box-sizing: border-box; resize: vertical;
+    background: var(--panel-2); border: 1px solid var(--line); color: var(--text);
+    border-radius: 10px; padding: 10px 12px; font: inherit; font-size: 13px; line-height: 1.5;
+  }
+  .admin-announce-area:focus { outline: none; border-color: var(--accent); }
   .admin-msg.ok { color: var(--good, #3ddc97); }
   .admin-msg.err { color: var(--bad, #ef6b6b); }
   .mod-ok { color: var(--good, #3ddc97); }
