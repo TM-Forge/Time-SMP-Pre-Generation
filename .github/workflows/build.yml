@@ -13,11 +13,11 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        mc: [ 26.2, 26.3 ]
+        mc: [ "26.2", "26.3" ]
         include:
-          - mc: 26.2
+          - mc: "26.2"
             fabric_api: 0.161.0+26.2
-          - mc: 26.3
+          - mc: "26.3"
             fabric_api: 0.165.2+26.3
     runs-on: ubuntu-latest
     steps:
@@ -49,6 +49,13 @@ jobs:
           name: timesmp-mc${{ matrix.mc }}
           path: build/libs/*.jar
 
+      - name: Upload resource pack (Minecraft ${{ matrix.mc }})
+        if: matrix.mc == '26.3'
+        uses: actions/upload-artifact@v4
+        with:
+          name: resourcepack-mc26.3
+          path: build/resourcepack/resourcepack.zip
+
   release:
     # Publish only for pushes and manual runs, never for pull requests.
     if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
@@ -74,7 +81,8 @@ jobs:
           cp artifacts/timesmp-mc26.3/timesmp.jar dist/timesmp.jar
           cp artifacts/timesmp-mc26.2/timesmp.jar dist/timesmp-mc26.2.jar
           # Served to clients through server.properties (resource-pack=...).
-          cp src/main/resources/resourcepack.zip dist/resourcepack.zip
+          # Generated from icons/ + the template by buildResourcePack.
+          cp artifacts/resourcepack-mc26.3/resourcepack.zip dist/resourcepack.zip
           ls -lh dist
 
       - name: Publish to GitHub Releases

@@ -74,6 +74,11 @@ processResources {
 			}
 		}
 	}
+
+	// The resource pack is assembled from icons/ + the template zip by the
+	// buildResourcePack task and shipped as the release asset; do not bundle the
+	// template zip (with its stale textures) inside the mod jar.
+	exclude 'resourcepack.zip'
 }
 
 tasks.withType(JavaCompile).configureEach {
@@ -103,6 +108,46 @@ jar {
 			into "META-INF/jars"
 		}
 	}
+}
+
+// ---------------------------------------------------------------------------
+// In-game UI icons
+//
+// All button textures live in icons/*.png so swapping one is a single-file
+// edit. At build time they are layered onto the committed resource-pack
+// template (src/main/resources/resourcepack.zip, which holds the font, models,
+// item definitions and the 1.20.5 overlay) to produce
+// build/resourcepack/resourcepack.zip. CI uploads that generated file as the
+// release asset that clients download.
+// ---------------------------------------------------------------------------
+def resourcePackStage = layout.buildDirectory.dir('resourcepack-stage')
+
+tasks.register('stageResourcePack', Sync) {
+	into resourcePackStage
+	from(zipTree('src/main/resources/resourcepack.zip')) {
+		exclude 'assets/minecraft/textures/item/*.png'
+		exclude 'overlay_1_20_5/assets/minecraft/textures/item/*.png'
+	}
+	from('icons') {
+		include '*.png'
+		into 'assets/minecraft/textures/item'
+	}
+	from('icons') {
+		include '*.png'
+		into 'overlay_1_20_5/assets/minecraft/textures/item'
+	}
+}
+
+tasks.register('buildResourcePack', Zip) {
+	dependsOn 'stageResourcePack'
+	from resourcePackStage
+	archiveFileName = 'resourcepack.zip'
+	destinationDirectory = layout.buildDirectory.dir('resourcepack')
+}
+
+// Make sure a normal `build` also produces the resource pack that CI publishes.
+tasks.named('build') {
+	dependsOn 'buildResourcePack'
 }
 
 // configure the maven publication

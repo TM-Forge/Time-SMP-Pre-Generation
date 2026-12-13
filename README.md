@@ -40,7 +40,7 @@
 
 1. นําไฟล์ `timesmp.jar` ไปวางในโฟลเดอร์ `mods/` ของเซิร์ฟเวอร์ Fabric
 2. เริ่มต้นรันเซิร์ฟเวอร์เพื่อสร้างการตั้งค่าเริ่มต้นที่ `config/timesmp/timesmp.properties`
-3. Resource Pack (ฟอนต์ภาษาไทย/ไอคอนปุ่ม) ส่งผ่าน HTTPS จาก GitHub Release `latest` — ตั้งค่าใน `server.properties` ด้วย `resource-pack=` (หรือใช้ `setup.sh` ซึ่งจัดการให้อัตโนมัติ)
+3. Resource Pack (ฟอนต์ภาษาไทย/ไอคอนปุ่ม) ส่งผ่าน HTTPS จาก GitHub Release `latest` — ตั้งค่าใน `server.properties` ด้วย `resource-pack=` (หรือใช้ `setup.sh` ซึ่งจัดการให้อัตโนมัติ) — ไอคอนปุ่มทั้งหมดอยู่ในโฟลเดอร์ [`icons/`](icons/README.md) แก้ไฟล์แล้ว build ใหม่ได้เลย
 4. ม็อดเปิดเว็บสถานะ read-only ที่ `0.0.0.0:8010` ด้วย Java `com.sun.net.httpserver` ในตัว (ไม่มี nginx/Node) — ปิดได้ด้วย `statusWebEnabled=false`
 
 ### `setup.sh` จัดการให้อัตโนมัติ
