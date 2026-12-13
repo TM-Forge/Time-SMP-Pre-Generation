@@ -329,6 +329,7 @@ public class ClaimMap implements ModInitializer {
 		marketNotifier = new MarketNotifier(noticeStore, config, System::currentTimeMillis);
 		noticeDelivery = new MarketNoticeDelivery(noticeStore, config);
 		auctions.attachNotifier(marketNotifier);
+		auctions.attachBoard(new AuctionBoardDiscord(config, auctions));
 		playerMarket.attachNotifier(marketNotifier);
 		orders.attachNotifier(marketNotifier);
 		auctions.attachPurchases(purchasesTracker);

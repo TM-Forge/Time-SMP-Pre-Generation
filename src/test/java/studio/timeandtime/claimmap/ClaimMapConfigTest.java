@@ -6,6 +6,7 @@ import org.junit.jupiter.api.io.TempDir;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -130,5 +131,30 @@ class ClaimMapConfigTest {
 		assertFalse(reloaded.enchantSellBonusEnabled);
 		assertEquals(25, reloaded.enchantSellBonusPercentPerLevel);
 		assertEquals(500, reloaded.enchantSellBonusMaxPercent);
+	}
+
+	@Test
+	void discordLinksAddReplaceAndRemoveRoundTrip(@TempDir Path tmp) throws Exception {
+		Path file = tmp.resolve("timesmp.properties");
+		ClaimMapConfig c = new ClaimMapConfig(file);
+		c.load();
+
+		c.addDiscordLink("111111111111111111", "Alice");
+		c.addDiscordLink("222222222222222222", "Bob");
+		assertEquals("Alice", c.discordLinksById().get("111111111111111111"));
+		assertEquals("Bob", c.discordLinksById().get("222222222222222222"));
+
+		// Re-linking the same player under a new id drops the old id (one id per name).
+		c.addDiscordLink("333333333333333333", "Alice");
+		Map<String, String> byId = c.discordLinksById();
+		assertFalse(byId.containsKey("111111111111111111"));
+		assertEquals("Alice", byId.get("333333333333333333"));
+
+		// Links persist to disk and survive a reload.
+		ClaimMapConfig reloaded = new ClaimMapConfig(file);
+		reloaded.load();
+		assertEquals(2, reloaded.discordLinksById().size());
+		assertTrue(reloaded.removeDiscordLink("222222222222222222"));
+		assertFalse(reloaded.removeDiscordLink("999999999999999999"));
 	}
 }

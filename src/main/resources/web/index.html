@@ -135,6 +135,15 @@
         <div class="note" id="e-note">ค่าประมาณจาก CPU load ที่วัดได้และ TDP ที่ตั้งไว้ — ไม่ใช่มิเตอร์วัดไฟจริง</div>
       </div>
     </div>
+    <div class="charts" style="margin-top:14px">
+      <div class="chart wide">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
+          <h3>ค่าไฟย้อนหลังต่อวัน (<span id="e-cost-unit">บาท</span>)</h3>
+          <span class="muted" id="e-cost-kpi">-</span>
+        </div>
+        <canvas class="chart-canvas" id="c-energy-cost"></canvas>
+      </div>
+    </div>
   </section>
   <section class="block">
     <div class="block-head"><h2>History</h2>

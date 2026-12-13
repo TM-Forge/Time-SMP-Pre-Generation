@@ -50,70 +50,82 @@ public class TWhiteCommand {
 	private static int addWhitelist(CommandSourceStack source, String rawUsername) {
 		MinecraftServer server = source.getServer();
 		if (server == null) return 0;
-
-		// Already present with exactly this casing? Don't add a second time.
-		if (containsName(server, rawUsername)) {
-			source.sendSuccess(() -> Component.literal("§e[TWhite] §e" + rawUsername + " §eมีอยู่ใน Whitelist แล้ว"), false);
-			return 1;
-		}
-
-		// Calculate exact offline UUID based on rawUsername (preserving exact case)
-		UUID offlineUuid = UUIDUtil.createOfflinePlayerUUID(rawUsername);
-		NameAndId nameAndId = new NameAndId(offlineUuid, rawUsername);
-
-		UserWhiteList whitelist = server.getPlayerList().getWhiteList();
-		UserWhiteListEntry entry = new UserWhiteListEntry(nameAndId);
-
-		// Add to server UserWhiteList
-		whitelist.add(entry);
-		try {
-			whitelist.save();
-		} catch (Exception e) {
-			source.sendFailure(Component.literal("§cบันทึก whitelist.json ไม่สำเร็จ: " + e.getMessage()));
+		WebResult r = addName(server, rawUsername);
+		if (!r.ok()) {
+			source.sendFailure(Component.literal("§c[TWhite] " + r.message()));
 			return 0;
 		}
-
-		// Also save exact case to config/timesmp/twhite.txt for persistence and custom tracking
-		addToTWhiteFile(rawUsername);
-
-		source.sendSuccess(() -> Component.literal(String.format("§a[TWhite] เพิ่ม §e%s §a(UUID เถื่อน: §7%s§a) เข้า Whitelist เรียบร้อยแล้ว (คงตัวพิมพ์ตามที่พิมพ์)", rawUsername, offlineUuid)), true);
+		source.sendSuccess(() -> Component.literal("§a[TWhite] " + r.message()), true);
 		return 1;
 	}
 
-	private static int removeWhitelist(CommandSourceStack source, String rawUsername) {
-		MinecraftServer server = source.getServer();
-		if (server == null) return 0;
+	/** Outcome of a whitelist change, shared by the command and the web admin page. */
+	public record WebResult(boolean ok, String message) {
+	}
 
+	/**
+	 * Adds {@code rawUsername} (exact casing) to the server whitelist and
+	 * {@code twhite.txt}. Shared by {@code /twhite add} and the web admin page,
+	 * which has no {@link CommandSourceStack}. Safe to call from an HTTP thread:
+	 * the whitelist mutation and its save happen on the caller's thread, exactly
+	 * like the command does.
+	 */
+	public static WebResult addName(MinecraftServer server, String rawUsername) {
+		if (server == null) return new WebResult(false, "เซิร์ฟเวอร์ยังไม่พร้อม");
+		String name = rawUsername == null ? "" : rawUsername.trim();
+		if (name.isEmpty()) return new WebResult(false, "ต้องระบุชื่อผู้เล่น");
+		if (containsName(server, name)) {
+			return new WebResult(true, name + " มีอยู่ใน Whitelist แล้ว");
+		}
+		UUID offlineUuid = UUIDUtil.createOfflinePlayerUUID(name);
+		NameAndId nameAndId = new NameAndId(offlineUuid, name);
 		UserWhiteList whitelist = server.getPlayerList().getWhiteList();
+		whitelist.add(new UserWhiteListEntry(nameAndId));
+		try {
+			whitelist.save();
+		} catch (Exception e) {
+			return new WebResult(false, "บันทึก whitelist.json ไม่สำเร็จ: " + e.getMessage());
+		}
+		addToTWhiteFile(name);
+		return new WebResult(true, String.format("เพิ่ม %s (UUID เถื่อน %s) เข้า Whitelist แล้ว (คงตัวพิมพ์ตามที่พิมพ์)", name, offlineUuid));
+	}
 
-		// Remove only entries whose name matches EXACTLY (case-sensitive), so
-		// `/twhite remove steve` never deletes `Steve`.
+	/** Removes {@code rawUsername} (case-sensitive) from the whitelist and {@code twhite.txt}. */
+	public static WebResult removeName(MinecraftServer server, String rawUsername) {
+		if (server == null) return new WebResult(false, "เซิร์ฟเวอร์ยังไม่พร้อม");
+		String name = rawUsername == null ? "" : rawUsername.trim();
+		if (name.isEmpty()) return new WebResult(false, "ต้องระบุชื่อผู้เล่น");
+		UserWhiteList whitelist = server.getPlayerList().getWhiteList();
 		List<NameAndId> exact = new ArrayList<>();
 		for (UserWhiteListEntry entry : whitelist.getEntries()) {
 			NameAndId user = entry.getUser();
-			if (user != null && rawUsername.equals(user.name())) {
-				exact.add(user);
-			}
+			if (user != null && name.equals(user.name())) exact.add(user);
 		}
 		for (NameAndId user : exact) {
 			whitelist.remove(user);
 		}
 		boolean removedFromJson = !exact.isEmpty();
-		boolean removedFromFile = removeFromTWhiteFile(rawUsername);
-
+		boolean removedFromFile = removeFromTWhiteFile(name);
 		if (!removedFromJson && !removedFromFile) {
-			source.sendSuccess(() -> Component.literal("§e[TWhite] ไม่พบชื่อ §e" + rawUsername + " §eใน Whitelist (ตรวจตัวพิมพ์ให้ตรงกับตอน add)"), false);
-			return 0;
+			return new WebResult(false, "ไม่พบชื่อ " + name + " ใน Whitelist (ตรวจตัวพิมพ์ให้ตรง)");
 		}
-
 		try {
 			whitelist.save();
 		} catch (Exception e) {
-			source.sendFailure(Component.literal("§cบันทึก whitelist.json ไม่สำเร็จ: " + e.getMessage()));
+			return new WebResult(false, "บันทึก whitelist.json ไม่สำเร็จ: " + e.getMessage());
+		}
+		return new WebResult(true, "ลบ " + name + " ออกจาก Whitelist เรียบร้อยแล้ว");
+	}
+
+	private static int removeWhitelist(CommandSourceStack source, String rawUsername) {
+		MinecraftServer server = source.getServer();
+		if (server == null) return 0;
+		WebResult r = removeName(server, rawUsername);
+		if (!r.ok()) {
+			source.sendSuccess(() -> Component.literal("§e[TWhite] " + r.message()), false);
 			return 0;
 		}
-
-		source.sendSuccess(() -> Component.literal(String.format("§c[TWhite] ลบ §e%s §cออกจาก Whitelist เรียบร้อยแล้ว", rawUsername)), true);
+		source.sendSuccess(() -> Component.literal("§c[TWhite] " + r.message()), true);
 		return 1;
 	}
 

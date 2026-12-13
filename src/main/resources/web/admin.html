@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
+<title>Time SMP - ผู้ดูแล (Admin)</title>
+<link rel="stylesheet" href="app.css">
+</head>
+<body data-page="admin">
+<div class="wrap">
+
+<header class="topbar" id="topbar"></header>
+  <section class="block anchor" id="whitelist">
+    <div class="block-head"><h2>Whitelist (TWhite)</h2><span class="muted">เพิ่ม/ลบชื่อด้วยตัวพิมพ์ที่ต้องการ — เหมือนคำสั่ง <code>/twhite</code> ในเกม</span></div>
+    <div class="panel">
+      <div class="sales-top">
+        <div class="muted" id="admin-wl-meta">กำลังโหลด...</div>
+        <div class="sales-filters">
+          <input class="inp" id="admin-wl-name" type="text" placeholder="ชื่อผู้เล่น (คงตัวพิมพ์)" autocomplete="off">
+          <button type="button" class="btn accent" id="admin-wl-add">เพิ่มเข้า whitelist</button>
+          <button type="button" class="btn" id="admin-wl-reload">โหลดใหม่</button>
+        </div>
+      </div>
+      <div class="admin-msg" id="admin-wl-msg"></div>
+      <div class="tbl-wrap" style="max-height:420px">
+        <table class="tbl" id="admin-wl-table">
+          <thead><tr><th>#</th><th>ชื่อ (ตัวพิมพ์ตามที่ตั้ง)</th><th></th></tr></thead>
+          <tbody id="admin-wl-body"><tr><td colspan="3" class="muted-cell">กำลังโหลด...</td></tr></tbody>
+        </table>
+      </div>
+      <div class="note">
+        รายชื่อรวมจาก <code>whitelist.json</code> ของเซิร์ฟเวอร์ + <code>config/timesmp/twhite.txt</code>
+        — การเพิ่ม/ลบจะบันทึกทั้งสองที่ (คงตัวพิมพ์ใหญ่-เล็ก) และมีผลทันทีโดยไม่ต้องรีสตาร์ท
+      </div>
+    </div>
+  </section>
+
+  <section class="block anchor" id="discord">
+    <div class="block-head"><h2>เชื่อมชื่อในเกม ↔ Discord</h2><span class="muted">แอดมินเป็นคนลิงก์เอง ฝั่งเว็บเท่านั้น (ไม่มีโค้ด 6 หลัก)</span></div>
+    <div class="panel">
+      <div class="sales-top">
+        <div class="muted" id="admin-dc-meta">กำลังโหลด...</div>
+        <div class="sales-filters">
+          <input class="inp" id="admin-dc-id" type="text" inputmode="numeric" placeholder="Discord ID (ตัวเลข)" autocomplete="off">
+          <input class="inp" id="admin-dc-name" type="text" placeholder="ชื่อในเกม" autocomplete="off">
+          <button type="button" class="btn accent" id="admin-dc-link">เชื่อม/ทับ</button>
+          <button type="button" class="btn" id="admin-dc-reload">โหลดใหม่</button>
+        </div>
+      </div>
+      <div class="admin-msg" id="admin-dc-msg"></div>
+      <div class="tbl-wrap" style="max-height:420px">
+        <table class="tbl" id="admin-dc-table">
+          <thead><tr><th>Discord ID</th><th>ชื่อในเกม</th><th></th></tr></thead>
+          <tbody id="admin-dc-body"><tr><td colspan="3" class="muted-cell">กำลังโหลด...</td></tr></tbody>
+        </table>
+      </div>
+      <div class="note">
+        เก็บใน <code>discordPlayerLinks</code> ของ <code>timesmp.properties</code> (รูปแบบ <code>discordId=playerName</code>)
+        — ใช้กับการแจ้งเตือน/แปลงชื่อระหว่างเกมกับ Discord; การเชื่อมซ้ำจะทับค่าเดิม
+      </div>
+    </div>
+  </section>
+
+<div class="foot">Time SMP status dashboard &middot; admin writes need no token &middot; served by the mod's Java HttpServer</div>
+</div>
+<script src="app.js"></script>
+</body>
+</html>

@@ -69,6 +69,8 @@ public final class AuctionManager {
 		public Long closedAt;
 		public String winner;
 		public Long finalPrice;
+		/** Id of the Discord auction-board message, so later changes edit the same card. */
+		public String discordMessageId;
 
 		public boolean isActive() {
 			return ACTIVE.equals(status);
@@ -101,6 +103,7 @@ public final class AuctionManager {
 	private volatile RegionManager regions;
 	private volatile MarketNotifier notifier;
 	private volatile PurchaseTracker purchases;
+	private volatile Board board;
 	private volatile boolean disabled;
 	private long lastPruneMs;
 	private int idCounter;
@@ -238,6 +241,56 @@ public final class AuctionManager {
 		this.notifier = notifier;
 	}
 
+	/**
+	 * Receives auction lifecycle events so an external renderer (the Discord
+	 * auction board) can post a new card or edit the existing one. Kept free of
+	 * any Minecraft type so the manager stays unit-testable off the server.
+	 */
+	public interface Board {
+		void onPosted(Auction a);
+
+		void onUpdated(Auction a);
+	}
+
+	/** Wires the Discord auction board; {@code null} disables board notifications. */
+	public void attachBoard(Board board) {
+		this.board = board;
+	}
+
+	private void posted(Auction a) {
+		Board b = board;
+		if (b == null) return;
+		try {
+			b.onPosted(a);
+		} catch (RuntimeException e) {
+			ClaimMap.LOGGER.warn("[timesmp] Auction board post failed for {}: {}", a.id, e.getMessage());
+		}
+	}
+
+	private void updated(Auction a) {
+		Board b = board;
+		if (b == null) return;
+		try {
+			b.onUpdated(a);
+		} catch (RuntimeException e) {
+			ClaimMap.LOGGER.warn("[timesmp] Auction board update failed for {}: {}", a.id, e.getMessage());
+		}
+	}
+
+	/**
+	 * Stores the Discord message id backing an auction card and persists it, so
+	 * later status changes edit the same message even after a restart.
+	 */
+	public void setDiscordMessageId(String auctionId, String messageId) {
+		if (messageId == null || messageId.isBlank()) return;
+		synchronized (Market.LOCK) {
+			Auction a = byId(auctionId);
+			if (a == null) return;
+			a.discordMessageId = messageId;
+			save();
+		}
+	}
+
 	public void attachPurchases(PurchaseTracker purchases) {
 		this.purchases = purchases;
 	}
@@ -272,6 +325,7 @@ public final class AuctionManager {
 			a.serverOwned = true;
 			auctions.add(a);
 			save();
+			posted(a);
 			return new CreateOutcome(Result.OK, a.id);
 		}
 	}
@@ -336,6 +390,7 @@ public final class AuctionManager {
 			a.serverOwned = isServer;
 			auctions.add(a);
 			save();
+			posted(a);
 			return new CreateOutcome(Result.OK, a.id);
 		}
 	}
@@ -518,6 +573,7 @@ public final class AuctionManager {
 				a.endsAt = nowMs + antiSnipe;
 			}
 			save();
+			updated(a);
 			MarketNotifier n = notifier;
 			if (n != null) {
 				n.auctionBid(a.seller, a.serverOwned, a.itemId, a.label, a.count, amount, bidderName, a.id);
@@ -587,6 +643,7 @@ public final class AuctionManager {
 			a.closedAt = now.getAsLong();
 			deliverSeller(a);
 			save();
+			updated(a);
 			return Result.OK;
 		}
 	}
@@ -616,6 +673,7 @@ public final class AuctionManager {
 				if (deliverSeller(a)) a.itemDelivered = true;
 			}
 			save();
+			updated(a);
 			return Result.OK;
 		}
 	}
@@ -695,6 +753,7 @@ public final class AuctionManager {
 				save();
 			}
 			ClaimMap.LOGGER.info("[timesmp] Auction {} sold to {} for {}", a.id, a.highBidderName, Money.format(a.highBid));
+			updated(a);
 		} else {
 			if (!a.itemDelivered) {
 				if (!deliverSeller(a)) return;
@@ -703,6 +762,7 @@ public final class AuctionManager {
 			a.status = EXPIRED;
 			a.closedAt = nowMs;
 			save();
+			updated(a);
 		}
 	}
 

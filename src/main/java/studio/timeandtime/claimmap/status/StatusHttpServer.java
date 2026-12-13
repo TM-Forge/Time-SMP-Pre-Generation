@@ -1,13 +1,17 @@
 package studio.timeandtime.claimmap.status;
 
+import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
 import com.sun.net.httpserver.Headers;
 import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpServer;
+import net.minecraft.server.MinecraftServer;
 import studio.timeandtime.claimmap.AuditLog;
 import studio.timeandtime.claimmap.ClaimMap;
 import studio.timeandtime.claimmap.ClaimMapConfig;
 import studio.timeandtime.claimmap.DiscordBridge;
+import studio.timeandtime.claimmap.TWhiteCommand;
 
 import java.io.IOException;
 import java.io.InputStream;
@@ -15,11 +19,16 @@ import java.io.OutputStream;
 import java.net.InetSocketAddress;
 import java.net.URLDecoder;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
+import java.util.function.Supplier;
 
 /**
  * The whole web stack: one JDK {@link HttpServer} bound directly to
@@ -103,6 +112,7 @@ public final class StatusHttpServer {
 		pages.put("orders", loadAsset("orders.html", 0));
 		pages.put("integrations", loadAsset("integrations.html", 0));
 		pages.put("about", loadAsset("about.html", 0));
+		pages.put("admin", loadAsset("admin.html", 0));
 	}
 
 	public void start() {
@@ -200,6 +210,9 @@ public final class StatusHttpServer {
 				case "/orders", "/orders.html" -> send(exchange, 200, HTML, page("orders"));
 				case "/integrations", "/integrations.html" -> send(exchange, 200, HTML, page("integrations"));
 				case "/about", "/about.html" -> send(exchange, 200, HTML, page("about"));
+				case "/admin", "/admin.html" -> send(exchange, 200, HTML, page("admin"));
+				case "/api/admin/whitelist" -> send(exchange, 200, JSON, adminWhitelistJson());
+				case "/api/admin/discord/links" -> send(exchange, 200, JSON, adminDiscordLinksJson());
 				case "/api/status" -> send(exchange, 200, JSON, collector.statusJson());
 				case "/api/weather" -> {
 					var inst = ClaimMap.instance();
@@ -512,6 +525,67 @@ public final class StatusHttpServer {
 				send(exchange, reply.status(), JSON, reply.json());
 				break;
 			}
+			case "/api/admin/whitelist/add" -> {
+				String name = stringField(body, "name");
+				if (name.isBlank()) {
+					auditWrite(action, path, ip, false, "missing name");
+					send(exchange, 400, JSON, "{\"ok\":false,\"message\":\"missing name\"}");
+					break;
+				}
+				TWhiteCommand.WebResult r = onServer(() -> {
+					MinecraftServer srv = ClaimMap.getServer();
+					return TWhiteCommand.addName(srv, name);
+				});
+				boolean ok = r != null && r.ok();
+				auditWrite(action, path, ip, ok, ok ? null : (r == null ? "server unavailable" : r.message()));
+				send(exchange, ok ? 200 : 409, JSON,
+						"{\"ok\":" + ok + ",\"message\":\"" + jsonEscape(r == null
+								? "เซิร์ฟเวอร์ยังไม่พร้อม" : r.message()) + "\"}");
+			}
+			case "/api/admin/whitelist/remove" -> {
+				String name = stringField(body, "name");
+				if (name.isBlank()) {
+					auditWrite(action, path, ip, false, "missing name");
+					send(exchange, 400, JSON, "{\"ok\":false,\"message\":\"missing name\"}");
+					break;
+				}
+				TWhiteCommand.WebResult r = onServer(() -> {
+					MinecraftServer srv = ClaimMap.getServer();
+					return TWhiteCommand.removeName(srv, name);
+				});
+				boolean ok = r != null && r.ok();
+				auditWrite(action, path, ip, ok, ok ? null : (r == null ? "server unavailable" : r.message()));
+				send(exchange, ok ? 200 : 409, JSON,
+						"{\"ok\":" + ok + ",\"message\":\"" + jsonEscape(r == null
+								? "เซิร์ฟเวอร์ยังไม่พร้อม" : r.message()) + "\"}");
+			}
+			case "/api/admin/discord/link" -> {
+				String discordId = stringField(body, "discordId");
+				String playerName = stringField(body, "playerName");
+				if (!discordId.matches("\\d{5,25}") || !playerName.matches("[A-Za-z0-9_]{2,16}")) {
+					auditWrite(action, path, ip, false, "invalid discord id or player name");
+					send(exchange, 400, JSON,
+							"{\"ok\":false,\"message\":\"Discord id ต้องเป็นตัวเลข และชื่อผู้เล่นต้องเป็น a-z 0-9 _ (2-16 ตัว)\"}");
+					break;
+				}
+				config.addDiscordLink(discordId, playerName);
+				auditWrite(action, path, ip, true, null);
+				send(exchange, 200, JSON, "{\"ok\":true,\"message\":\"เชื่อม "
+						+ jsonEscape(playerName) + " กับ Discord " + jsonEscape(discordId) + " แล้ว\"}");
+			}
+			case "/api/admin/discord/unlink" -> {
+				String discordId = stringField(body, "discordId");
+				if (!discordId.matches("\\d{5,25}")) {
+					auditWrite(action, path, ip, false, "invalid discord id");
+					send(exchange, 400, JSON, "{\"ok\":false,\"message\":\"Discord id ไม่ถูกต้อง\"}");
+					break;
+				}
+				boolean removed = config.removeDiscordLink(discordId);
+				auditWrite(action, path, ip, removed, removed ? null : "link not found");
+				send(exchange, removed ? 200 : 404, JSON,
+						"{\"ok\":" + removed + ",\"message\":\"" + (removed
+								? "ยกเลิกการเชื่อมแล้ว" : "ไม่พบการเชื่อมนี้") + "\"}");
+			}
 			default -> {
 				auditWrite(action, path, ip, false, "unknown write route");
 				send(exchange, 404, TEXT, "not found");
@@ -560,6 +634,78 @@ public final class StatusHttpServer {
 		return out.toString();
 	}
 
+	/** Lists the effective whitelist (server whitelist + twhite.txt) for the admin page. */
+	private String adminWhitelistJson() {
+		MinecraftServer srv = ClaimMap.getServer();
+		JsonObject out = new JsonObject();
+		out.addProperty("live", srv != null);
+		List<String> names = srv == null ? new ArrayList<>() : TWhiteCommand.whitelistNames(srv);
+		names.sort(String.CASE_INSENSITIVE_ORDER);
+		JsonArray arr = new JsonArray();
+		for (String name : names) arr.add(name);
+		out.add("names", arr);
+		return out.toString();
+	}
+
+	/** Lists the current in-game-name to Discord-id links for the admin page. */
+	private String adminDiscordLinksJson() {
+		JsonObject out = new JsonObject();
+		JsonArray arr = new JsonArray();
+		if (config != null) {
+			for (Map.Entry<String, String> e : config.discordLinksById().entrySet()) {
+				JsonObject link = new JsonObject();
+				link.addProperty("discordId", e.getKey());
+				link.addProperty("playerName", e.getValue());
+				arr.add(link);
+			}
+		}
+		out.add("links", arr);
+		return out.toString();
+	}
+
+	/** Reads a trimmed string field from a JSON body, or {@code ""} when absent/invalid. */
+	private static String stringField(String body, String name) {
+		if (body == null || body.isBlank()) return "";
+		try {
+			JsonObject obj = JsonParser.parseString(body).getAsJsonObject();
+			if (!obj.has(name) || obj.get(name).isJsonNull()) return "";
+			return obj.get(name).getAsString().trim();
+		} catch (RuntimeException e) {
+			return "";
+		}
+	}
+
+	/**
+	 * Runs {@code task} on the Minecraft server thread and waits (up to 5s) for
+	 * its result, so whitelist mutations never race the main thread. Returns
+	 * {@code null} when the server is unavailable or the task times out/fails;
+	 * callers treat that as a server-not-ready error.
+	 */
+	private static <T> T onServer(Supplier<T> task) {
+		MinecraftServer srv = ClaimMap.getServer();
+		if (srv == null) return null;
+		if (srv.isSameThread()) {
+			try {
+				return task.get();
+			} catch (RuntimeException e) {
+				return null;
+			}
+		}
+		CompletableFuture<T> future = new CompletableFuture<>();
+		srv.execute(() -> {
+			try {
+				future.complete(task.get());
+			} catch (Throwable t) {
+				future.completeExceptionally(t);
+			}
+		});
+		try {
+			return future.get(5, TimeUnit.SECONDS);
+		} catch (Exception e) {
+			return null;
+		}
+	}
+
 	private static boolean isReadApi(String path) {
 		return path.startsWith("/api/sales")
 				|| path.startsWith("/api/income")
@@ -581,6 +727,10 @@ public final class StatusHttpServer {
 	private static String writeAction(String path) {
 		if ("/api/admin/ping".equals(path)) return "web.ping";
 		if ("/api/mods/update".equals(path)) return "web.mods.update";
+		if ("/api/admin/whitelist/add".equals(path)) return "web.whitelist.add";
+		if ("/api/admin/whitelist/remove".equals(path)) return "web.whitelist.remove";
+		if ("/api/admin/discord/link".equals(path)) return "web.discord.link";
+		if ("/api/admin/discord/unlink".equals(path)) return "web.discord.unlink";
 		String clean = path.replaceAll("[^A-Za-z0-9/_-]", "");
 		if (clean.startsWith("/")) clean = clean.substring(1);
 		return "web." + (clean.isEmpty() ? "unknown" : clean.replace('/', '.'));

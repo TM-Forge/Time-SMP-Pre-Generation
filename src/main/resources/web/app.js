@@ -16,6 +16,7 @@
   var chartItemsSig = "";
   var historyData = null;
   var lastStatus = null;
+  var powerData = null;
   var distanceRange = "30d";
   var distanceData = null;
 
@@ -274,6 +275,7 @@
     fetch(withToken("/api/power"), { cache: "no-store" })
       .then(function (r) { if (!r.ok) throw new Error(String(r.status)); return r.json(); })
       .then(function (p) {
+        powerData = p;
         renderPowerLive(p);
         setHTML("e-day-kwh", fmtNum(p.dayKwh, 3) + " <small>kWh</small>");
         setHTML("e-day-cost", fmtMoney(p.dayCost, p.currency));
@@ -285,8 +287,41 @@
         setHTML("e-proj-month-cost", fmtMoney(p.projectedMonthCost, p.currency));
         var since = p.trackedSince ? new Date(p.trackedSince).toLocaleString() : "-";
         setText("e-note", "ค่าประมาณจาก CPU load (ไม่ใช่มิเตอร์วัดไฟ) เริ่มสะสมตั้งแต่ " + since + " และต่อเนื่องหลังรีสตาร์ท");
+        renderEnergyCost(p);
       })
       .catch(function () {});
+  }
+
+  /**
+   * Daily electricity-cost bar/line chart in the configured currency. The
+   * backend already returns per-day kWh in p.history; the cost is kWh x unit
+   * price. Older days simply have no bar until the meter has run that long.
+   */
+  function renderEnergyCost(p) {
+    var canvas = $("c-energy-cost");
+    if (!canvas) return;
+    var price = p.pricePerKwh || 0;
+    var cur = p.currency || "บาท";
+    var unitEl = $("e-cost-unit");
+    if (unitEl) unitEl.textContent = cur;
+    var hist = p.history || [];
+    var labels = [], costs = [], total = 0, days = 0;
+    for (var i = 0; i < hist.length; i++) {
+      var row = hist[i];
+      if (!row || row.day == null) continue;
+      var t = Date.parse(row.day + "T00:00:00");
+      if (isNaN(t)) continue;
+      var cost = (row.kwh || 0) * price;
+      labels.push(t);
+      costs.push(cost);
+      total += cost;
+      days++;
+    }
+    setText("e-cost-kpi", days
+      ? ("รวม " + fmtMoney(total, cur) + " · เฉลี่ย " + fmtMoney(total / days, cur) + "/วัน · " + days + " วัน")
+      : "ยังไม่มีข้อมูลย้อนหลัง");
+    drawChart(canvas, labels, [{ name: "ค่าไฟ/วัน (" + cur + ")", color: "#f4c44e", values: costs }],
+      { min: 0, empty: "ยังไม่มีข้อมูลย้อนหลัง (จะเริ่มมีหลังผ่านไป 1 วัน)" });
   }
 
   /* ---------------- history + charts ---------------- */
@@ -1128,6 +1163,7 @@
     drawDistance();
     drawSalesCharts();
     if (ledgerData) drawBalanceChart(ledgerData);
+    if (powerData) renderEnergyCost(powerData);
   }
 
   function drawCharts() {
@@ -1700,6 +1736,134 @@
     });
   }
 
+  /* ---------------- admin: whitelist + discord links (web-only) ---------------- */
+
+  function fetchAdminWhitelist() {
+    fetch(withToken("/api/admin/whitelist"), { cache: "no-store" })
+      .then(function (r) { if (!r.ok) throw new Error(String(r.status)); return r.json(); })
+      .then(renderAdminWhitelist)
+      .catch(function () {
+        setHTML("admin-wl-body", '<tr><td colspan="3" class="muted-cell">โหลดรายชื่อไม่ได้</td></tr>');
+      });
+  }
+
+  function renderAdminWhitelist(d) {
+    var names = (d && d.names) || [];
+    setText("admin-wl-meta", ((d && d.live) ? "" : "เซิร์ฟเวอร์ยังไม่พร้อม · ") + names.length + " ชื่อ");
+    if (!names.length) {
+      setHTML("admin-wl-body", '<tr><td colspan="3" class="muted-cell">(ว่าง)</td></tr>');
+      return;
+    }
+    var rows = names.map(function (n, i) {
+      return '<tr><td class="muted-cell">' + (i + 1) + '</td><td>' + esc(n) + '</td>'
+        + '<td><button type="button" class="btn danger" data-wl-remove="' + esc(n) + '">ลบ</button></td></tr>';
+    }).join("");
+    setHTML("admin-wl-body", rows);
+  }
+
+  function adminWhitelistAdd() {
+    var input = $("admin-wl-name");
+    var name = input ? input.value.trim() : "";
+    if (!name) { setMsg("admin-wl-msg", "กรอกชื่อก่อน", "err"); return; }
+    adminPost("/api/admin/whitelist/add", { name: name }).then(function (d) {
+      if (d.status === 200 && d.body && d.body.ok) {
+        setMsg("admin-wl-msg", (d.body.message || "เพิ่มแล้ว"), "ok");
+        if (input) input.value = "";
+        fetchAdminWhitelist();
+      } else {
+        setMsg("admin-wl-msg", adminError(d) + (d.body && d.body.message ? " — " + d.body.message : ""), "err");
+      }
+    }).catch(function () { setMsg("admin-wl-msg", "เชื่อมต่อไม่สําเร็จ", "err"); });
+  }
+
+  function adminWhitelistRemove(name) {
+    if (!window.confirm("ลบ \"" + name + "\" ออกจาก whitelist?")) return;
+    adminPost("/api/admin/whitelist/remove", { name: name }).then(function (d) {
+      if (d.status === 200 && d.body && d.body.ok) {
+        setMsg("admin-wl-msg", (d.body.message || "ลบแล้ว"), "ok");
+        fetchAdminWhitelist();
+      } else {
+        setMsg("admin-wl-msg", adminError(d) + (d.body && d.body.message ? " — " + d.body.message : ""), "err");
+      }
+    }).catch(function () { setMsg("admin-wl-msg", "เชื่อมต่อไม่สําเร็จ", "err"); });
+  }
+
+  function fetchAdminDiscordLinks() {
+    fetch(withToken("/api/admin/discord/links"), { cache: "no-store" })
+      .then(function (r) { if (!r.ok) throw new Error(String(r.status)); return r.json(); })
+      .then(renderAdminDiscordLinks)
+      .catch(function () {
+        setHTML("admin-dc-body", '<tr><td colspan="3" class="muted-cell">โหลดรายการไม่ได้</td></tr>');
+      });
+  }
+
+  function renderAdminDiscordLinks(d) {
+    var links = (d && d.links) || [];
+    setText("admin-dc-meta", links.length + " การเชื่อม");
+    if (!links.length) {
+      setHTML("admin-dc-body", '<tr><td colspan="3" class="muted-cell">(ว่าง)</td></tr>');
+      return;
+    }
+    var rows = links.map(function (l) {
+      return '<tr><td>' + esc(l.discordId) + '</td><td>' + esc(l.playerName) + '</td>'
+        + '<td><button type="button" class="btn danger" data-dc-unlink="' + esc(l.discordId) + '">ยกเลิก</button></td></tr>';
+    }).join("");
+    setHTML("admin-dc-body", rows);
+  }
+
+  function adminDiscordLink() {
+    var idEl = $("admin-dc-id"), nameEl = $("admin-dc-name");
+    var id = idEl ? idEl.value.trim() : "";
+    var name = nameEl ? nameEl.value.trim() : "";
+    if (!/^\d{5,25}$/.test(id)) { setMsg("admin-dc-msg", "Discord ID ต้องเป็นตัวเลข", "err"); return; }
+    if (!/^[A-Za-z0-9_]{2,16}$/.test(name)) { setMsg("admin-dc-msg", "ชื่อในเกมไม่ถูกต้อง", "err"); return; }
+    adminPost("/api/admin/discord/link", { discordId: id, playerName: name }).then(function (d) {
+      if (d.status === 200 && d.body && d.body.ok) {
+        setMsg("admin-dc-msg", (d.body.message || "เชื่อมแล้ว"), "ok");
+        if (idEl) idEl.value = "";
+        if (nameEl) nameEl.value = "";
+        fetchAdminDiscordLinks();
+      } else {
+        setMsg("admin-dc-msg", adminError(d) + (d.body && d.body.message ? " — " + d.body.message : ""), "err");
+      }
+    }).catch(function () { setMsg("admin-dc-msg", "เชื่อมต่อไม่สําเร็จ", "err"); });
+  }
+
+  function adminDiscordUnlink(id) {
+    if (!window.confirm("ยกเลิกการเชื่อม Discord " + id + "?")) return;
+    adminPost("/api/admin/discord/unlink", { discordId: id }).then(function (d) {
+      if (d.status === 200 && d.body && d.body.ok) {
+        setMsg("admin-dc-msg", (d.body.message || "ยกเลิกแล้ว"), "ok");
+        fetchAdminDiscordLinks();
+      } else {
+        setMsg("admin-dc-msg", adminError(d) + (d.body && d.body.message ? " — " + d.body.message : ""), "err");
+      }
+    }).catch(function () { setMsg("admin-dc-msg", "เชื่อมต่อไม่สําเร็จ", "err"); });
+  }
+
+  function bindAdminControls() {
+    var add = $("admin-wl-add");
+    if (add) add.addEventListener("click", adminWhitelistAdd);
+    var reload = $("admin-wl-reload");
+    if (reload) reload.addEventListener("click", fetchAdminWhitelist);
+    var wlName = $("admin-wl-name");
+    if (wlName) wlName.addEventListener("keydown", function (e) { if (e.key === "Enter") adminWhitelistAdd(); });
+    var wlBody = $("admin-wl-body");
+    if (wlBody) wlBody.addEventListener("click", function (e) {
+      var t = e.target && e.target.closest ? e.target.closest("[data-wl-remove]") : null;
+      if (t) adminWhitelistRemove(t.getAttribute("data-wl-remove"));
+    });
+    var link = $("admin-dc-link");
+    if (link) link.addEventListener("click", adminDiscordLink);
+    var dcReload = $("admin-dc-reload");
+    if (dcReload) dcReload.addEventListener("click", fetchAdminDiscordLinks);
+    var dcBody = $("admin-dc-body");
+    if (dcBody) dcBody.addEventListener("click", function (e) {
+      var t = e.target && e.target.closest ? e.target.closest("[data-dc-unlink]") : null;
+      if (t) adminDiscordUnlink(t.getAttribute("data-dc-unlink"));
+    });
+  }
+
   /* ---------------- pages & navigation ---------------- */
 
   var PAGES = [
@@ -1709,6 +1873,7 @@
     { id: "market", href: "market.html", label: "ร้านค้าเซิร์ฟเวอร์" },
     { id: "orders", href: "orders.html", label: "กระดานออเดอร์" },
     { id: "integrations", href: "integrations.html", label: "Discord & ม็อด" },
+    { id: "admin", href: "admin.html", label: "ผู้ดูแล" },
     { id: "about", href: "about.html", label: "เกี่ยวกับ" }
   ];
 
@@ -1772,6 +1937,10 @@
       fetchMods();
       setInterval(fetchDiscord, 15000);
       setInterval(function () { fetchMods(false); }, 300000);
+    } else if (PAGE === "admin") {
+      bindAdminControls();
+      fetchAdminWhitelist();
+      fetchAdminDiscordLinks();
     }
   }
 

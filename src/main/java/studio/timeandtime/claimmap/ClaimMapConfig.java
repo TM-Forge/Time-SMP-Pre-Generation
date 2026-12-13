@@ -228,6 +228,8 @@ public final class ClaimMapConfig {
 	public String discordImageChannelId = "";
 	/** Dedicated channel for the order-board embed cards; empty disables the board posts. */
 	public String discordOrderChannelId = "";
+	/** Dedicated channel for auction embed cards (the auction board); empty disables the posts. */
+	public String discordAuctionChannelId = "1581310784162496564";
 	/** Dedicated channel for anti-cheat alerts; empty = fall back to {@link #discordChatChannelId}. */
 	public String discordAnticheatChannelId = "";
 	/** Comma separated channel ids allowed to run slash commands (empty = every channel in the guild). */
@@ -321,6 +323,41 @@ public final class ClaimMapConfig {
 			out.put(e.getValue().toLowerCase(Locale.ROOT), e.getKey());
 		}
 		return out;
+	}
+
+	/**
+	 * Adds or replaces a single {@code discordId -> playerName} link and persists
+	 * the config. An admin links players by hand from the web dashboard — there is
+	 * no 6-digit code and no in-game UI. The same player name is never linked to
+	 * two ids: an existing other-id link for this name is dropped. Synchronized on
+	 * the config monitor, the same one {@link #save()} uses, so a concurrent save
+	 * cannot clobber the change.
+	 */
+	public synchronized void addDiscordLink(String discordId, String playerName) {
+		Map<String, String> byId = new LinkedHashMap<>(discordLinksById());
+		byId.entrySet().removeIf(e -> !e.getKey().equals(discordId)
+				&& e.getValue().equalsIgnoreCase(playerName));
+		byId.put(discordId, playerName);
+		discordPlayerLinks = joinLinks(byId);
+		save();
+	}
+
+	/** Removes one {@code discordId -> playerName} link and persists the config. */
+	public synchronized boolean removeDiscordLink(String discordId) {
+		Map<String, String> byId = new LinkedHashMap<>(discordLinksById());
+		if (byId.remove(discordId) == null) return false;
+		discordPlayerLinks = joinLinks(byId);
+		save();
+		return true;
+	}
+
+	private static String joinLinks(Map<String, String> byId) {
+		StringBuilder sb = new StringBuilder();
+		for (Map.Entry<String, String> e : byId.entrySet()) {
+			if (sb.length() > 0) sb.append(',');
+			sb.append(e.getKey()).append('=').append(e.getValue());
+		}
+		return sb.toString();
 	}
 
 	public ClaimMapConfig() {
@@ -502,6 +539,7 @@ public final class ClaimMapConfig {
 		discordChatChannelId = props.getProperty("discordChatChannelId", discordChatChannelId).trim();
 		discordImageChannelId = props.getProperty("discordImageChannelId", discordImageChannelId).trim();
 		discordOrderChannelId = props.getProperty("discordOrderChannelId", discordOrderChannelId).trim();
+		discordAuctionChannelId = props.getProperty("discordAuctionChannelId", discordAuctionChannelId).trim();
 		discordAnticheatChannelId = props.getProperty("discordAnticheatChannelId", discordAnticheatChannelId).trim();
 		discordCommandChannelIds = props.getProperty("discordCommandChannelIds", discordCommandChannelIds).trim();
 		discordBridgeGameToDiscord = getBool("discordBridgeGameToDiscord", discordBridgeGameToDiscord);
@@ -589,6 +627,7 @@ public final class ClaimMapConfig {
 				"statusModUpdateTimeoutSeconds",
 				"autoRestartEnabled", "autoRestartHours", "autoRestartWarnSeconds",
 				"discordOrderChannelId",
+				"discordAuctionChannelId",
 				"warehouseAggregatePlain", "warehouseShardMaxEntries",
 				"chatNotifyMarket", "chatNotifyOutbid", "webNotifyServerSales",
 				"chatNotifyThrottleSeconds", "marketNoticeKeepDays",
@@ -703,6 +742,7 @@ public final class ClaimMapConfig {
 					case "autoRestartHours" -> Integer.toString(autoRestartHours);
 					case "autoRestartWarnSeconds" -> Integer.toString(autoRestartWarnSeconds);
 					case "discordOrderChannelId" -> discordOrderChannelId;
+					case "discordAuctionChannelId" -> discordAuctionChannelId;
 					case "warehouseAggregatePlain" -> Boolean.toString(warehouseAggregatePlain);
 					case "warehouseShardMaxEntries" -> Integer.toString(warehouseShardMaxEntries);
 					case "chatNotifyMarket" -> Boolean.toString(chatNotifyMarket);
@@ -735,7 +775,7 @@ public final class ClaimMapConfig {
 		return true;
 	}
 
-	public void save() {
+	public synchronized void save() {
 		props.setProperty("players", players);
 		props.setProperty("admins", admins);
 		props.setProperty("cellSize", Integer.toString(cellSize));
@@ -848,6 +888,7 @@ public final class ClaimMapConfig {
 		props.setProperty("discordChatChannelId", discordChatChannelId);
 		props.setProperty("discordImageChannelId", discordImageChannelId);
 		props.setProperty("discordOrderChannelId", discordOrderChannelId);
+		props.setProperty("discordAuctionChannelId", discordAuctionChannelId);
 		props.setProperty("discordAnticheatChannelId", discordAnticheatChannelId);
 		props.setProperty("discordCommandChannelIds", discordCommandChannelIds);
 		props.setProperty("discordBridgeGameToDiscord", Boolean.toString(discordBridgeGameToDiscord));
