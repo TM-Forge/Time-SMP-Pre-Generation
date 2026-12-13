@@ -612,6 +612,7 @@ public final class StatusHttpServer {
 				if (message.length() > MAX_ANNOUNCE_MESSAGE) {
 					message = message.substring(0, MAX_ANNOUNCE_MESSAGE);
 				}
+				prefix = stripLeadingIcons(prefix);
 				final String fPrefix = prefix;
 				final String fMessage = message;
 
@@ -758,10 +759,39 @@ public final class StatusHttpServer {
 
 	/** Plain-text form of an announcement ({@code [prefix] message}); used for tests. */
 	static String announcementText(String prefix, String message) {
-		String p = prefix == null ? "" : prefix.trim();
+		String p = stripLeadingIcons(prefix);
 		String m = message == null ? "" : message.trim();
 		if (p.isEmpty()) return m;
 		return m.isEmpty() ? "[" + p + "]" : "[" + p + "] " + m;
+	}
+
+	/**
+	 * Drops a leading emoji/icon run from an announcement label so the notice
+	 * reads as plain text (e.g. {@code "📢 ประกาศ"} → {@code "ประกาศ"}). ASCII and
+	 * Thai text, including opening punctuation, is left untouched.
+	 */
+	static String stripLeadingIcons(String label) {
+		if (label == null) return "";
+		String s = label.strip();
+		int i = 0;
+		while (i < s.length()) {
+			int cp = s.codePointAt(i);
+			if (!isIcon(cp) && !Character.isWhitespace(cp)) break;
+			i += Character.charCount(cp);
+		}
+		return s.substring(i).strip();
+	}
+
+	/** True for the emoji/symbol code points used as leading icons on a label. */
+	private static boolean isIcon(int cp) {
+		if (cp == 0x200D) return true;                        // zero-width joiner
+		if (cp == 0x2139) return true;                        // ℹ (classified as a letter by Java)
+		if (cp >= 0xFE00 && cp <= 0xFE0F) return true;        // variation selectors
+		if (cp >= 0x1F000 && cp <= 0x1FAFF) return true;      // emoji / pictographs
+		if (cp >= 0x2600 && cp <= 0x27BF) return true;        // misc symbols & dingbats
+		if (cp >= 0x2B00 && cp <= 0x2BFF) return true;        // arrows/stars
+		if (cp >= 0x2190 && cp <= 0x21FF) return true;        // arrows
+		return Character.getType(cp) == Character.OTHER_SYMBOL; // ⚠ ℹ (U+2139) …
 	}
 
 	/**
@@ -769,7 +799,7 @@ public final class StatusHttpServer {
 	 * followed by the message body, or just the body when there is no label.
 	 */
 	private static Component announceComponent(String prefix, String message) {
-		String p = prefix == null ? "" : prefix.trim();
+		String p = stripLeadingIcons(prefix);
 		if (p.isEmpty()) return Component.literal(message == null ? "" : message);
 		return Component.literal("§b[" + p + "]§r " + (message == null ? "" : message));
 	}

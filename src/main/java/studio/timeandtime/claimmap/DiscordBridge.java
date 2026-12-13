@@ -212,21 +212,50 @@ public final class DiscordBridge implements DiscordGateway.Listener {
 	}
 
 	/**
-	 * Posts a dashboard announcement to the main Discord chat channel. The caller
-	 * supplies the leading label (for example {@code ประกาศ} or {@code แจ้งเตือน}),
-	 * which is shown in bold so the message reads like a titled notice. Mentions
-	 * are always suppressed by {@link DiscordRest#sendMessage}. Returns {@code true}
-	 * when the message was queued (Discord enabled and connected).
+	 * Posts a dashboard announcement to the main Discord chat channel as a tidy
+	 * embed card: the optional label becomes the title and accent colour, the
+	 * message becomes the description, and the footer carries the server name and
+	 * a timestamp. Mentions are always suppressed. Returns {@code true} when the
+	 * message was queued (Discord enabled and connected).
 	 */
 	public boolean sendAnnouncement(String prefix, String message) {
 		if (!config.discordEnabled || !"connected".equals(state)) return false;
 		String channel = config.discordChatChannelId;
 		if (channel == null || channel.isBlank() || message == null || message.isBlank()) return false;
-		String text = prefix == null || prefix.isBlank()
-				? stripLegacy(message)
-				: "**" + escape(prefix.strip()) + "**\n" + stripLegacy(message);
-		rest.sendMessage(channel, text);
+
+		String label = prefix == null ? "" : prefix.strip();
+		JsonObject embed = new JsonObject();
+		if (!label.isBlank()) {
+			embed.addProperty("title", escape(label));
+		}
+		embed.addProperty("description", stripLegacy(message).strip());
+		embed.addProperty("color", announcementColor(label));
+		embed.addProperty("timestamp", java.time.Instant.now().toString());
+		JsonObject footer = new JsonObject();
+		footer.addProperty("text", "Time SMP");
+		embed.add("footer", footer);
+
+		JsonArray embeds = new JsonArray();
+		embeds.add(embed);
+		JsonObject body = new JsonObject();
+		body.add("embeds", embeds);
+		JsonObject mentions = new JsonObject();
+		mentions.add("parse", new JsonArray());
+		body.add("allowed_mentions", mentions);
+		rest.postMessage(channel, body);
 		return true;
+	}
+
+	/** Accent colour for an announcement card, chosen from its label. */
+	static int announcementColor(String label) {
+		String l = label == null ? "" : label;
+		if (l.contains("แจ้งเตือน")) return 0xE67E22; // orange
+		if (l.contains("ซ่อมบำรุง")) return 0xE74C3C; // red
+		if (l.contains("กิจกรรม")) return 0x2ECC71;   // green
+		if (l.contains("อัปเดต")) return 0x9B59B6;    // purple
+		if (l.contains("ข่าวสาร")) return 0x1ABC9C;   // teal
+		if (l.contains("ประกาศ")) return 0x3498DB;    // blue
+		return 0x5865F2;                               // Discord blurple (no label)
 	}
 
 	/** Sends an anti-cheat or system alert to the main Discord chat channel. */

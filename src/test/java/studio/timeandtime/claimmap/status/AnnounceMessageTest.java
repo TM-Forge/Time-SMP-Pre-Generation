@@ -34,4 +34,18 @@ class AnnounceMessageTest {
 		assertEquals("[อัปเดต]", StatusHttpServer.announcementText("อัปเดต", null));
 		assertEquals("", StatusHttpServer.announcementText(null, null));
 	}
+
+	@Test
+	void stripsLeadingIconFromLabel() {
+		assertEquals("[ประกาศ] hello", StatusHttpServer.announcementText("📢 ประกาศ", "hello"));
+		assertEquals("[แจ้งเตือน] ปิดปรับปรุง", StatusHttpServer.announcementText("⚠️ แจ้งเตือน", "ปิดปรับปรุง"));
+		assertEquals("[อัปเดต] x", StatusHttpServer.announcementText("🔧 อัปเดต", "x"));
+	}
+
+	@Test
+	void stripLeadingIconsKeepsPlainTextAndPunctuation() {
+		assertEquals("ประกาศ", StatusHttpServer.stripLeadingIcons("ประกาศ"));
+		assertEquals("(ทดสอบ)", StatusHttpServer.stripLeadingIcons("(ทดสอบ)"));
+		assertEquals("", StatusHttpServer.stripLeadingIcons(null));
+	}
 }
