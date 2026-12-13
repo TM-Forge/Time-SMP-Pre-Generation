@@ -416,9 +416,4 @@ public final class AdminService {
 	public void auditDenied(String actor, String ip, String path) {
 		audit.write(actor, "admin.denied", Map.of("path", path), ip, false);
 	}
-
-	/** True when the name is in the admin list. */
-	public boolean isAdminName(String name) {
-		return config.isAdmin(name);
-	}
 }

@@ -1807,7 +1807,7 @@ public final class ClaimCommands {
 			return 0;
 		}
 
-		boolean isAdmin = config.isAdmin(sender.getScoreboardName()) || src.permissions().hasPermission(Permissions.COMMANDS_ADMIN);
+		boolean isAdmin = src.permissions().hasPermission(Permissions.COMMANDS_ADMIN);
 		if (isAdmin) {
 			teleports.teleportDirect(sender, target);
 			return 1;

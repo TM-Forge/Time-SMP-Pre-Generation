@@ -29,8 +29,6 @@ public final class ClaimMapConfig {
 	public int cellSize = 500;
 	public int freeCellsPerPlayer = 4;
 	public int maxCellsPerPlayer = 0; // 0 = unlimited
-	/** Comma separated list of admin names. */
-	public String admins = "";
 	/** Validity of the 6 digit /link code. */
 	public int linkCodeMinutes = 5;
 	/** Validity of a session token. */
@@ -439,9 +437,10 @@ public final class ClaimMapConfig {
 		// Drop the removed player allowlist key; server access is gated by the
 		// vanilla whitelist (white-list + enforce-whitelist + twhite.txt) only.
 		props.remove("players");
+		// Drop the admin allowlist key too; admin rights come from OP only.
+		props.remove("admins");
 		// Drop the fake-ore density key (Mode 2 was removed; the engine only hides ores).
 		props.remove("antiXrayFakeDensity");
-		admins = props.getProperty("admins", admins).trim();
 		cellSize = getInt("cellSize", cellSize, 16, 10000);
 		freeCellsPerPlayer = getInt("freeCellsPerPlayer", freeCellsPerPlayer, 0, 100000);
 		maxCellsPerPlayer = getInt("maxCellsPerPlayer", maxCellsPerPlayer, 0, 100000);
@@ -626,7 +625,7 @@ public final class ClaimMapConfig {
 
 		boolean changed = false;
 		// Surface the new keys in the owner's file so they can edit them.
-		for (String key : new String[]{"admins", "currencyName", "startingBalance",
+		for (String key : new String[]{"currencyName", "startingBalance",
 				"pbkdf2Iterations", "pricesUrl", "pricesAccessKey", "priceRefreshSeconds", "sellPercent",
 				"buyPercent", "enchantSellBonusEnabled", "enchantSellBonusPercentPerLevel",
 				"enchantSellBonusMaxPercent", "blockedItems", "shopMaxQtyPerTx", "shopDailyBuyQty", "mailboxMaxEntries",
@@ -675,7 +674,6 @@ public final class ClaimMapConfig {
 				"statusPowerPricePerKwh", "statusPowerCurrency"}) {
 			if (!props.containsKey(key)) {
 				props.setProperty(key, switch (key) {
-					case "admins" -> admins;
 					case "currencyName" -> currencyName;
 					case "startingBalance" -> Long.toString(startingBalance);
 					case "pbkdf2Iterations" -> Integer.toString(pbkdf2Iterations);
@@ -821,7 +819,6 @@ public final class ClaimMapConfig {
 	}
 
 	public synchronized void save() {
-		props.setProperty("admins", admins);
 		props.setProperty("cellSize", Integer.toString(cellSize));
 		props.setProperty("freeCellsPerPlayer", Integer.toString(freeCellsPerPlayer));
 		props.setProperty("maxCellsPerPlayer", Integer.toString(maxCellsPerPlayer));
@@ -981,11 +978,6 @@ public final class ClaimMapConfig {
 		}
 	}
 
-	/** True when {@code name} is listed in {@code admins} (case-insensitive, trimmed). */
-	public boolean isAdmin(String name) {
-		return containsName(admins, name);
-	}
-
 	static List<String> parseNames(String csv) {
 		List<String> out = new ArrayList<>();
 		if (csv == null) return out;
@@ -994,15 +986,6 @@ public final class ClaimMapConfig {
 			if (!n.isEmpty()) out.add(n.toLowerCase(Locale.ROOT));
 		}
 		return out;
-	}
-
-	private static boolean containsName(String csv, String name) {
-		if (name == null || name.isBlank()) return false;
-		String needle = name.trim().toLowerCase(Locale.ROOT);
-		for (String n : parseNames(csv)) {
-			if (n.equals(needle)) return true;
-		}
-		return false;
 	}
 
 	public Path regionsFile() {

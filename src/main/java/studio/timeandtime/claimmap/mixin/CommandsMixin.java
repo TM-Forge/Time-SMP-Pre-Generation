@@ -45,10 +45,9 @@ public abstract class CommandsMixin {
 	private void claimmap$filterCommands(ServerPlayer player, CallbackInfo ci) {
 		if (player == null) return;
 		ClaimMap mod = ClaimMap.instance();
-		boolean isAdmin = player.permissions().hasPermission(Permissions.COMMANDS_ADMIN)
-				|| (mod != null && mod.config() != null && mod.config().isAdmin(player.getScoreboardName()));
+		boolean isAdmin = player.permissions().hasPermission(Permissions.COMMANDS_ADMIN);
 		if (isAdmin) {
-			return; // Admins receive all vanilla and mod commands
+			return; // OPs receive all vanilla and mod commands
 		}
 
 		Map<CommandNode<CommandSourceStack>, CommandNode<CommandSourceStack>> map = new HashMap<>();
@@ -92,8 +91,7 @@ public abstract class CommandsMixin {
 			return;
 		}
 
-		boolean isAdmin = source.permissions().hasPermission(Permissions.COMMANDS_ADMIN)
-				|| (mod != null && mod.config() != null && mod.config().isAdmin(player.getScoreboardName()));
+		boolean isAdmin = source.permissions().hasPermission(Permissions.COMMANDS_ADMIN);
 		if (isAdmin) return;
 
 		if (!CommandFilter.isAllowedCommand(rootName, mod)) {

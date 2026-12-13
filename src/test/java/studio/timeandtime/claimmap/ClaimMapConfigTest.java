@@ -14,29 +14,6 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class ClaimMapConfigTest {
 
-	private ClaimMapConfig config() {
-		return new ClaimMapConfig(Path.of("unused.properties"));
-	}
-
-	@Test
-	void adminListIsTrimmedAndCaseInsensitive() {
-		ClaimMapConfig c = config();
-		c.admins = " Alice ";
-		assertTrue(c.isAdmin("alice"));
-		assertTrue(c.isAdmin("ALICE"));
-		assertTrue(c.isAdmin("  Alice "));
-		assertFalse(c.isAdmin("Bob"));
-	}
-
-	@Test
-	void adminListIgnoresEmptyEntries() {
-		ClaimMapConfig c = config();
-		c.admins = " , ,  ,";
-		assertFalse(c.isAdmin("Alice"));
-		assertFalse(c.isAdmin(""));
-		assertFalse(c.isAdmin(null));
-	}
-
 	@Test
 	void loadCreatesTheNewKeysForExistingConfigs(@TempDir Path tmp) throws Exception {
 		Path file = tmp.resolve("claimmap.properties");
@@ -50,7 +27,7 @@ class ClaimMapConfigTest {
 		assertEquals("baht", c.currencyName);
 		String saved = Files.readString(file, StandardCharsets.UTF_8);
 		assertFalse(saved.contains("players="), saved);
-		assertTrue(saved.contains("admins="), saved);
+		assertFalse(saved.contains("admins="), saved);
 		assertTrue(saved.contains("maxCellsPerPlayer=9"), saved);
 		assertTrue(saved.contains("notifySoundsEnabled="), saved);
 		assertTrue(saved.contains("teleportCountdownSound="), saved);
@@ -71,7 +48,7 @@ class ClaimMapConfigTest {
 		String saved = Files.readString(file, StandardCharsets.UTF_8);
 		assertTrue(saved.contains("maxCellsPerPlayer=0"), saved);
 		assertFalse(saved.contains("players="), saved);
-		assertTrue(saved.contains("admins="), saved);
+		assertFalse(saved.contains("admins="), saved);
 	}
 
 	@Test
