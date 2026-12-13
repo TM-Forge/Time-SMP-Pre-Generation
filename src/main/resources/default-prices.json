@@ -1,6 +1,6 @@
 {
   "version": "26.3-survival",
-  "itemCount": 1540,
+  "itemCount": 1538,
   "fetchedAt": 1763200000000,
   "prices": {
     "minecraft:abandoned_camp_map": 15,
@@ -482,7 +482,6 @@
     "minecraft:enchanted_golden_apple": 1500,
     "minecraft:enchanting_table": 338,
     "minecraft:end_crystal": 15,
-    "minecraft:end_portal_frame": 15,
     "minecraft:end_rod": 12,
     "minecraft:end_stone": 2,
     "minecraft:end_stone_brick_slab": 1,
@@ -1349,7 +1348,6 @@
     "minecraft:tall_grass": 2,
     "minecraft:target": 15,
     "minecraft:terracotta": 8,
-    "minecraft:test_instance_block": 15,
     "minecraft:tide_armor_trim_smithing_template": 500,
     "minecraft:tinted_glass": 12,
     "minecraft:tipped_arrow": 15,
