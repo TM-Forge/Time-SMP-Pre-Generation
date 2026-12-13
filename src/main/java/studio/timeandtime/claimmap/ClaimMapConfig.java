@@ -270,10 +270,11 @@ public final class ClaimMapConfig {
 	 * then restored on the next start. Needs the bot's Manage Messages + Manage
 	 * Channels permissions. */
 	public boolean discordChatPrivateWhenOffline = true;
-	/** Time budget (seconds) for the offline chat wipe; the JVM waits this long.
-	 * The wipe loops until the channel is empty, so raise this if a busy channel
-	 * still has leftovers in the log. */
-	public int discordChatCleanupSeconds = 120;
+	/** Time budget (seconds) for the offline chat wipe. The wipe empties the
+	 * channel regardless of message age and stops as soon as it is empty, so
+	 * this is only an upper bound; the JVM waits up to this long at shutdown.
+	 * Raise it if a very busy channel still has leftovers in the log. */
+	public int discordChatCleanupSeconds = 300;
 	/** Role (name or id) whose view is revoked while the server is offline.
 	 * The channel's {@code @everyone} overwrite is left untouched; empty targets
 	 * {@code @everyone} itself. */
@@ -588,7 +589,7 @@ public final class ClaimMapConfig {
 		discordWebhookNamePrefix = props.getProperty("discordWebhookNamePrefix", discordWebhookNamePrefix).trim();
 		discordRepostAsPlayer = getBool("discordRepostAsPlayer", discordRepostAsPlayer);
 		discordChatPrivateWhenOffline = getBool("discordChatPrivateWhenOffline", discordChatPrivateWhenOffline);
-		discordChatCleanupSeconds = getInt("discordChatCleanupSeconds", discordChatCleanupSeconds, 5, 300);
+		discordChatCleanupSeconds = getInt("discordChatCleanupSeconds", discordChatCleanupSeconds, 5, 1800);
 		discordOfflineHideRole = props.getProperty("discordOfflineHideRole", discordOfflineHideRole).trim();
 		warehouseAggregatePlain = getBool("warehouseAggregatePlain", warehouseAggregatePlain);
 		warehouseShardMaxEntries = getInt("warehouseShardMaxEntries", warehouseShardMaxEntries, 1_000, 10_000_000);

@@ -506,10 +506,11 @@ public final class DiscordBridge implements DiscordGateway.Listener {
 	}
 
 	/**
-	 * Deletes every message in the channel until it is empty (or the time budget
-	 * runs out). Messages younger than two weeks go out in bulk (100 per call);
-	 * older ones are deleted one by one. Transient failures (a rate limit, a
-	 * network hiccup) are retried a few times so nothing is silently left behind.
+	 * Deletes every message in the channel regardless of age until it is empty
+	 * (or the time budget runs out). Messages younger than two weeks go out in
+	 * bulk (100 per call); older ones are deleted one by one. Rate limits are
+	 * honoured with the delay Discord asks for and retried, so a 429 no longer
+	 * makes the caller give up and fall back to slower per-message deletes.
 	 */
 	private int wipeMessages(String channel, long deadlineMs) {
 		int deleted = 0;
@@ -543,20 +544,21 @@ public final class DiscordBridge implements DiscordGateway.Listener {
 			if (!bulk.isEmpty()) {
 				JsonObject result = null;
 				try {
-					result = rest.bulkDeleteMessages(channel, bulk).get(15, TimeUnit.SECONDS);
+					result = rest.bulkDeleteMessages(channel, bulk).get(60, TimeUnit.SECONDS);
 				} catch (Exception ignored) {
 				}
 				if (result != null) {
 					deleted += bulk.size();
-				} else {
-					// Bulk refused (e.g. an older message slipped in): delete one by one.
-					for (JsonElement id : bulk) singles.add(id.getAsString());
 				}
+				// If bulk still failed (retries exhausted), leave these ids in the
+				// channel and retry them on the next pass. Never downgrade them to
+				// per-message deletes: that burns the same rate-limit budget and was
+				// why old runs left most of the channel behind.
 			}
 			for (String id : singles) {
 				if (System.currentTimeMillis() >= deadlineMs) break;
 				try {
-					if (rest.deleteMessage(channel, id).get(10, TimeUnit.SECONDS) != null) deleted++;
+					if (rest.deleteMessage(channel, id).get(40, TimeUnit.SECONDS) != null) deleted++;
 				} catch (Exception ignored) {
 				}
 			}

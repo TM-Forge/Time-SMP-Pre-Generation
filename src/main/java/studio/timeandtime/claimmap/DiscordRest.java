@@ -13,6 +13,7 @@ import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.TimeUnit;
 
 /**
  * Minimal Discord REST client built on the JDK {@link HttpClient}. Only the
@@ -22,6 +23,10 @@ import java.util.concurrent.CompletableFuture;
 public final class DiscordRest {
 	private static final String API = "https://discord.com/api/v10";
 	private static final Gson GSON = new Gson();
+	/** Total attempts when Discord answers 429 (initial try + retries). */
+	private static final int MAX_ATTEMPTS = 5;
+	/** Never wait longer than this between retries, so a cleanup stays bounded. */
+	private static final long MAX_RETRY_WAIT_MS = 6_000L;
 
 	private final HttpClient http;
 	private final String token;
@@ -212,6 +217,9 @@ public final class DiscordRest {
 	}
 
 	private CompletableFuture<JsonObject> request(String method, String path, Object body, boolean auth) {
+		return request(method, path, body, auth, 1);
+	}
+	private CompletableFuture<JsonObject> request(String method, String path, Object body, boolean auth, int attempt) {
 		if (!configured()) return CompletableFuture.completedFuture(null);
 		String resolved = path;
 		if (path.startsWith("/applications/{app}/")) {
@@ -229,28 +237,72 @@ public final class DiscordRest {
 				? HttpRequest.BodyPublishers.noBody()
 				: HttpRequest.BodyPublishers.ofString(json, StandardCharsets.UTF_8));
 		return http.sendAsync(builder.build(), HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8))
-				.thenApply(response -> {
+				.thenCompose(response -> {
 					int status = response.statusCode();
 					String text = response.body();
+					// A rate limit is not a failure: wait the amount Discord asks for
+					// and try again. Without this the bulk delete used to fall back
+					// to per-message deletes, which hit the same limit and left most
+					// of the channel behind.
+					long retryAfterMs = retryAfterMillis(status,
+							response.headers().firstValue("Retry-After").orElse(null), text);
+					if (retryAfterMs >= 0 && attempt < MAX_ATTEMPTS) {
+						ClaimMap.LOGGER.info(
+								"[timesmp] Discord REST {} {} rate limited; retry in {} ms (attempt {}/{})",
+								method, target, retryAfterMs, attempt, MAX_ATTEMPTS);
+						return CompletableFuture
+								.supplyAsync(() -> (JsonObject) null,
+										CompletableFuture.delayedExecutor(retryAfterMs, TimeUnit.MILLISECONDS))
+								.thenCompose(ignored -> request(method, path, body, auth, attempt + 1));
+					}
 					if (status >= 200 && status < 300) {
-						if (text == null || text.isBlank()) return new JsonObject();
+						if (text == null || text.isBlank()) return CompletableFuture.completedFuture(new JsonObject());
 						try {
-							return JsonParser.parseString(text).getAsJsonObject();
+							return CompletableFuture.completedFuture(JsonParser.parseString(text).getAsJsonObject());
 						} catch (RuntimeException e) {
 							JsonObject wrapped = new JsonObject();
 							wrapped.addProperty("raw", text);
-							return wrapped;
+							return CompletableFuture.completedFuture(wrapped);
 						}
 					}
 					ClaimMap.LOGGER.warn("[timesmp] Discord REST {} {} -> HTTP {}: {}",
 							method, target, status, abbreviate(text));
-					return null;
+					return CompletableFuture.completedFuture((JsonObject) null);
 				})
 				.exceptionally(error -> {
 					ClaimMap.LOGGER.warn("[timesmp] Discord REST {} {} failed: {}", method, target,
 							error.getMessage());
 					return null;
 				});
+	}
+
+	/**
+	 * Milliseconds to wait before retrying a rate-limited call, or {@code -1}
+	 * when the response is not a 429. Discord puts the delay in the JSON body
+	 * ({@code retry_after}, seconds), with a {@code Retry-After} header as a
+	 * fallback. The value is capped so a long limit cannot stall shutdown.
+	 */
+	static long retryAfterMillis(int status, String retryAfterHeader, String bodyText) {
+		if (status != 429) return -1L;
+		double seconds = -1.0;
+		if (bodyText != null && !bodyText.isBlank()) {
+			try {
+				JsonObject root = JsonParser.parseString(bodyText).getAsJsonObject();
+				if (root.has("retry_after") && root.get("retry_after").isJsonPrimitive()) {
+					seconds = root.get("retry_after").getAsDouble();
+				}
+			} catch (RuntimeException ignored) {
+			}
+		}
+		if (seconds < 0 && retryAfterHeader != null && !retryAfterHeader.isBlank()) {
+			try {
+				seconds = Double.parseDouble(retryAfterHeader.trim());
+			} catch (NumberFormatException ignored) {
+			}
+		}
+		if (seconds < 0) seconds = 1.0;
+		double capped = Math.min(seconds, MAX_RETRY_WAIT_MS / 1000.0);
+		return (long) Math.ceil(Math.max(0.05, capped) * 1000.0) + 75L;
 	}
 
 	private String applicationId = "";
