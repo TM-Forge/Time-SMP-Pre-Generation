@@ -455,10 +455,18 @@ public class ClaimMap implements ModInitializer {
 				});
 		net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents.DISCONNECT.register(
 				(handler, srv) -> {
-					if (handler.player != null) {
+					if (handler.player == null) return;
+					// Fabric dispatches listeners in registration order, and an
+					// exception from one aborts the rest. Keep this handler
+					// self-contained so a combat/anti-cheat failure can never skip
+					// the world-position save registered by WorldSpawnProtection.
+					try {
 						if (staticAntiCheat != null) staticAntiCheat.onPlayerQuit(handler.player.getUUID());
 						if (staticEvents != null) staticEvents.logPlayer(handler.player, "QUIT", "disconnected");
 						if (staticCombatTag != null) staticCombatTag.killIfTagged(handler.player, "ออกจากเกม");
+					} catch (Exception e) {
+						ClaimMap.LOGGER.error("[timesmp] disconnect handling failed for {}",
+								handler.player.getScoreboardName(), e);
 					}
 				});
 

@@ -1,12 +1,19 @@
 package studio.timeandtime.claimmap;
 
+import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.block.Block;
 
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.TimeUnit;
 
 /**
  * Combat tagging (combat-log). A player who takes real damage (PvP, mob or
@@ -88,32 +95,82 @@ public final class CombatTagManager {
 	/**
 	 * Kills a tagged player who tried to leave the fight.
 	 *
-	 * <p>The disconnect event is fired on the Netty network thread, while the
-	 * dimension-change event runs on the server thread. Dying spawns the dropped
-	 * items as entities, and c2me refuses entity spawns off the server thread
-	 * ("Async entity load"), which aborted the kill right after the death message
-	 * was announced — so combat-loggers stayed alive and kept every item. Always
-	 * run the death on the server thread, before the player is removed.
+	 * <p>The disconnect event is fired on the Netty network thread, and vanilla
+	 * removes the player from the world immediately after the event returns
+	 * ({@code ServerGamePacketListenerImpl#onDisconnect} → {@code PlayerList#remove}).
+	 * Dying spawns the dropped items as entities and c2me refuses entity spawns
+	 * off the server thread ("Async entity load"), so the kill must run on the
+	 * server thread <em>before</em> that removal. We therefore submit the kill
+	 * and wait for it, which lets the server thread execute it at the next task
+	 * drain while the player is still valid. If the server thread cannot run it
+	 * in time, fall back to dropping the (already copied) inventory at the logout
+	 * position, so a logger can never keep their items.
 	 */
 	public void killIfTagged(ServerPlayer player, String reason) {
 		if (player == null || !inCombat(player.getUUID())) return;
 		clear(player.getUUID());
 		MinecraftServer server = player.level().getServer();
 		if (server == null) return;
-		Runnable kill = () -> {
-			if (player.isRemoved() || !player.isAlive()) return;
-			// The 30s spawn protection (and the lobby) cancel generic damage, so a
-			// freshly joined/respawned logger would shrug off the penalty; drop it.
-			WorldSpawnProtection protection = ClaimMap.instance() == null ? null : ClaimMap.instance().spawnProtection();
-			if (protection != null) protection.clearProtection(player);
-			server.getPlayerList().broadcastSystemMessage(Component.literal(
-					"§c[Combat] §f" + player.getScoreboardName() + " §cหนีการต่อสู้ (" + reason + ") และถูกสังหาร"), false);
-			player.hurtServer(player.level(), player.damageSources().genericKill(), Float.MAX_VALUE);
-		};
+
 		if (server.isSameThread()) {
-			kill.run();
-		} else {
-			server.execute(kill);
+			performKill(player, reason);
+			return;
+		}
+
+		// Snapshot before waiting: removal may clear the inventory in the meantime.
+		List<ItemStack> loot = new ArrayList<>();
+		var inventory = player.getInventory();
+		for (int slot = 0; slot < inventory.getContainerSize(); slot++) {
+			ItemStack stack = inventory.getItem(slot);
+			if (!stack.isEmpty()) loot.add(stack.copy());
+		}
+		ServerLevel level = (ServerLevel) player.level();
+		BlockPos dropPos = player.blockPosition();
+		String name = player.getScoreboardName();
+
+		try {
+			server.submit(() -> performKill(player, reason)).get(3, TimeUnit.SECONDS);
+		} catch (Exception e) {
+			if (e instanceof InterruptedException) Thread.currentThread().interrupt();
+			ClaimMap.LOGGER.warn("[Combat] Could not run the kill on the server thread for {} ({}); dropping loot at logout instead",
+					name, e.toString());
+			server.execute(() -> dropAtLogout(player, level, dropPos, name, reason, loot));
+		}
+	}
+
+	/** Runs on the server thread while the player is still in the world. */
+	private void performKill(ServerPlayer player, String reason) {
+		if (player.isRemoved() || !player.isAlive()) return;
+		// The 30s spawn protection (and the lobby) cancel generic damage, so a
+		// freshly joined/respawned logger would shrug off the penalty; drop it.
+		WorldSpawnProtection protection = ClaimMap.instance() == null ? null : ClaimMap.instance().spawnProtection();
+		if (protection != null) protection.clearProtection(player);
+		player.level().getServer().getPlayerList().broadcastSystemMessage(Component.literal(
+				"§c[Combat] §f" + player.getScoreboardName() + " §cหนีการต่อสู้ (" + reason + ") และถูกสังหาร"), false);
+		player.hurtServer(player.level(), player.damageSources().genericKill(), Float.MAX_VALUE);
+	}
+
+	/**
+	 * Last-resort penalty when the server thread missed the removal window: the
+	 * player entity is gone, so drop the copied inventory at the last position
+	 * and wipe it, instead of letting the logger keep everything.
+	 */
+	private void dropAtLogout(ServerPlayer player, ServerLevel level, BlockPos pos,
+			String name, String reason, List<ItemStack> loot) {
+		if (loot.isEmpty() || player.isDeadOrDying()) return;
+		if (!player.isRemoved() && player.isAlive()) {
+			// The queued kill did run after all — let the normal death drop the loot.
+			performKill(player, reason);
+			return;
+		}
+		player.getInventory().clearContent();
+		player.experienceLevel = 0;
+		player.totalExperience = 0;
+		player.experienceProgress = 0.0f;
+		level.getServer().getPlayerList().broadcastSystemMessage(Component.literal(
+				"§c[Combat] §f" + name + " §cหนีการต่อสู้ (" + reason + ") และถูกสังหาร"), false);
+		for (ItemStack stack : loot) {
+			Block.popResource(level, pos, stack);
 		}
 	}
 
