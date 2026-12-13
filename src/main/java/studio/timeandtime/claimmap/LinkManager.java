@@ -76,17 +76,6 @@ public final class LinkManager {
 		}
 	}
 
-	public String issueCode(String uuid, String name) {
-		purge();
-		String code;
-		do {
-			code = String.format("%06d", rng.nextInt(1_000_000));
-		} while (codes.containsKey(code));
-		long expires = System.currentTimeMillis() + config.linkCodeMinutes * 60_000L;
-		codes.put(code, new Code(uuid, name, expires));
-		return code;
-	}
-
 	public Session exchange(String code) {
 		purge();
 		Code c = codes.remove(code);

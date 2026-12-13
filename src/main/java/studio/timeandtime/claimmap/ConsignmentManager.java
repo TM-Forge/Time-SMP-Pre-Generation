@@ -14,7 +14,6 @@ import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
-import java.util.UUID;
 import java.util.function.LongSupplier;
 
 /**
@@ -167,17 +166,6 @@ public final class ConsignmentManager {
 		synchronized (Market.LOCK) {
 			for (Entry e : entries) {
 				if ("PENDING".equals(e.status)) out.add(e);
-			}
-		}
-		out.sort(Comparator.comparingLong((Entry e) -> e.depositedAt).reversed());
-		return out;
-	}
-
-	public List<Entry> pendingFrom(String uuid) {
-		List<Entry> out = new ArrayList<>();
-		synchronized (Market.LOCK) {
-			for (Entry e : entries) {
-				if ("PENDING".equals(e.status) && e.from.equals(uuid)) out.add(e);
 			}
 		}
 		out.sort(Comparator.comparingLong((Entry e) -> e.depositedAt).reversed());

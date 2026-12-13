@@ -4,7 +4,6 @@ import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 
-import java.util.List;
 
 /** Slash-command payloads and small interaction parsing helpers. */
 public final class DiscordCommands {
@@ -282,15 +281,6 @@ public final class DiscordCommands {
 		}
 	}
 
-	public static boolean boolOption(JsonObject data, String name, boolean fallback) {
-		JsonElement value = findOption(data, name);
-		try {
-			return value != null && value.isJsonPrimitive() ? value.getAsBoolean() : fallback;
-		} catch (RuntimeException e) {
-			return fallback;
-		}
-	}
-
 	private static JsonElement findOption(JsonObject data, String name) {
 		if (data == null || !data.has("options") || !data.get("options").isJsonArray()) return null;
 		return findOption(data.getAsJsonArray("options"), name);
@@ -330,8 +320,4 @@ public final class DiscordCommands {
 		};
 	}
 
-	public static List<String> pageChoices() {
-		return List.of("deaths", "money", "sales", "playtime", "walked",
-				"mined", "placed", "mobs", "pvp", "fish", "crafted", "broken", "bred", "traded");
-	}
 }

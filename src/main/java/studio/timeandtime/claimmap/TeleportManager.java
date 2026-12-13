@@ -71,23 +71,6 @@ public class TeleportManager {
 		NotifySounds.alert(player);
 	}
 
-	public void cancelWarmup(UUID uuid, String reason) {
-		WarmupTask task = activeWarmups.remove(uuid);
-		if (task != null) {
-			MinecraftServer srv = ClaimMap.getServer();
-			if (srv != null) {
-				ServerPlayer player = srv.getPlayerList().getPlayer(uuid);
-				if (player != null) {
-					player.sendSystemMessage(Component.literal("§c[Teleport] " + reason));
-					NotifySounds.cancelled(player);
-				}
-			}
-			if (task.onCancel != null) {
-				task.onCancel.run();
-			}
-		}
-	}
-
 	public void tick(MinecraftServer server) {
 		if (activeWarmups.isEmpty()) return;
 		for (Map.Entry<UUID, WarmupTask> entry : activeWarmups.entrySet()) {

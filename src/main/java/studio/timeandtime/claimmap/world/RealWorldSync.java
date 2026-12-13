@@ -115,10 +115,6 @@ public final class RealWorldSync {
 		return Instant.ofEpochMilli(epochMillis()).atZone(zone());
 	}
 
-	public boolean timeKnown() {
-		return timeKnown;
-	}
-
 	public String timeSource() {
 		return timeSource;
 	}
@@ -249,16 +245,6 @@ public final class RealWorldSync {
 			executor.shutdownNow();
 			executor = null;
 		}
-	}
-
-	/** Forces an immediate time refresh (used by tests and the startup path). */
-	public void syncTimeNow() {
-		syncTime();
-	}
-
-	/** Forces an immediate weather refresh. */
-	public void syncWeatherNow() {
-		syncWeather();
 	}
 
 	private void syncTime() {

@@ -43,10 +43,6 @@ public final class WorldStoragePaths {
 		MANAGED.remove(access);
 	}
 
-	public static boolean isManaged(LevelStorageSource.LevelStorageAccess access) {
-		return MANAGED.containsKey(access);
-	}
-
 	/** The managed world name for an access, or {@code null} for a normal save. */
 	public static String managedWorldName(LevelStorageSource.LevelStorageAccess access) {
 		return MANAGED.get(access);

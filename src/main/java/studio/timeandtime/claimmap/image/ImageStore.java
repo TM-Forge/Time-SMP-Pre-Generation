@@ -24,7 +24,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.atomic.AtomicInteger;
 
 /**
  * Per-player private image store backed by {@code config/timesmp/images/}.
@@ -194,13 +193,4 @@ public final class ImageStore {
 		return true;
 	}
 
-	public byte[] readPngBytes(int id) {
-		Path p = imagePath(id);
-		if (!Files.exists(p)) return null;
-		try {
-			return Files.readAllBytes(p);
-		} catch (IOException e) {
-			return null;
-		}
-	}
 }

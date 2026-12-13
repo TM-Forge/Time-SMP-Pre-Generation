@@ -2,7 +2,6 @@ package studio.timeandtime.claimmap;
 
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
-import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
@@ -159,16 +158,6 @@ public final class AccountManager {
 		}
 	}
 
-	/**
-	 * Sets a password using PBKDF2. Callers that must stay off the server thread
-	 * should hash on a worker and use {@link #setPasswordHash(String, String, String)}.
-	 */
-	public boolean setPassword(String uuid, String name, String plain) {
-		if (uuid == null || name == null || plain == null || plain.length() < 6 || plain.length() > 64) return false;
-		if (plain.equalsIgnoreCase(name)) return false;
-		return setPasswordHash(uuid, name, PasswordHasher.hash(plain, pbkdf2Iterations));
-	}
-
 	/** Stores an already-computed PBKDF2 hash (never plain text). */
 	public boolean setPasswordHash(String uuid, String name, String passwordHash) {
 		if (uuid == null || name == null || passwordHash == null) return false;
@@ -296,14 +285,6 @@ public final class AccountManager {
 			}
 			return null;
 		}
-	}
-
-	/**
-	 * Burns one hash computation so an unknown account takes about as long as a
-	 * wrong password (login must not reveal which names exist).
-	 */
-	public void burnVerify(String plain) {
-		sha256(randomSalt() + (plain == null ? "" : plain));
 	}
 
 	private static String randomSalt() {

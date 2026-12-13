@@ -287,23 +287,10 @@ public final class EconomyManager {
 		return disabled;
 	}
 
-	public long lastSeq() {
-		synchronized (Market.LOCK) {
-			return lastSeq;
-		}
-	}
-
 	public long balance(UUID u) {
 		if (u == null) return 0;
 		synchronized (Market.LOCK) {
 			return balances.getOrDefault(u, 0L);
-		}
-	}
-
-	public boolean hasAccount(UUID u) {
-		if (u == null) return false;
-		synchronized (Market.LOCK) {
-			return balances.containsKey(u);
 		}
 	}
 
@@ -327,12 +314,6 @@ public final class EconomyManager {
 	public Map<UUID, Long> balancesView() {
 		synchronized (Market.LOCK) {
 			return Map.copyOf(balances);
-		}
-	}
-
-	public Set<UUID> frozenView() {
-		synchronized (Market.LOCK) {
-			return Set.copyOf(frozen);
 		}
 	}
 

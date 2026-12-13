@@ -10,7 +10,6 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.server.permissions.Permissions;
 import net.minecraft.world.SimpleContainer;
 import net.minecraft.world.item.ItemStack;
-import net.minecraft.world.item.Items;
 
 /**
  * {@code /help} — a four-zone command guide with an admin row and
@@ -41,10 +40,6 @@ public final class HelpGui {
 
 	public static List<String> names() {
 		return NAMES;
-	}
-
-	public static boolean hasCommand(String name) {
-		return describe(name, null) != null;
 	}
 
 	private static String clean(String name) {

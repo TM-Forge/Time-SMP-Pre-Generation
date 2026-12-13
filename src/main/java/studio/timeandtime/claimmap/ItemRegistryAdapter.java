@@ -46,10 +46,6 @@ public final class ItemRegistryAdapter {
 		return set != null && itemId != null && set.contains(itemId);
 	}
 
-	public static boolean ready() {
-		return ids != null;
-	}
-
 	/** Human readable name, falling back to the id itself. */
 	public static String label(String itemId) {
 		Map<String, String> map = labels;

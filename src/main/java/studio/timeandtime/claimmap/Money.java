@@ -49,11 +49,6 @@ public final class Money {
 		return units / (double) SCALE;
 	}
 
-	/** Whole-erias part of an amount, truncated. */
-	public static long wholePart(long units) {
-		return units / SCALE;
-	}
-
 	/** {@code floor(units * percent / 100)} without overflow. */
 	public static long percentFloor(long units, int percent) {
 		try {

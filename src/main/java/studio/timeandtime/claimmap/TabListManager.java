@@ -156,11 +156,6 @@ public final class TabListManager {
 		return String.format("%s§f%02d:%02d", icon, hours, mins);
 	}
 
-	/** Reset one player so the next tick sends the entry again (on join/respawn). */
-	public void invalidate(UUID uuid) {
-		if (uuid != null) lastSent.remove(uuid);
-	}
-
 	private static void refresh(MinecraftServer server, ServerPlayer player) {
 		ClientboundPlayerInfoUpdatePacket packet = new ClientboundPlayerInfoUpdatePacket(
 				EnumSet.of(ClientboundPlayerInfoUpdatePacket.Action.UPDATE_DISPLAY_NAME,

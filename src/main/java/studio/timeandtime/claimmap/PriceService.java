@@ -676,10 +676,6 @@ public final class PriceService {
 		}
 	}
 
-	public Map<String, Long> overridesView() {
-		return Map.copyOf(overrides);
-	}
-
 	public Set<String> blockedView() {
 		Set<String> all = new HashSet<>(configBlocked);
 		all.removeAll(fileUnblocked);

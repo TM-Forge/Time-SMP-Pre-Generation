@@ -95,10 +95,6 @@ public class ClaimMap implements ModInitializer {
 		return teleports;
 	}
 
-	public HomeManager homeManager() {
-		return homeManager;
-	}
-
 	public PlayerMarket playerMarket() {
 		return playerMarket;
 	}
@@ -150,11 +146,6 @@ public class ClaimMap implements ModInitializer {
 
 	public static studio.timeandtime.claimmap.image.ImageStore images() {
 		return staticImages;
-	}
-
-	/** Last-death lookup behind {@code /d}. */
-	public static LastDeathStore lastDeaths() {
-		return staticLastDeaths;
 	}
 
 	/** Combat tagging (combat-log). */
@@ -227,10 +218,6 @@ public class ClaimMap implements ModInitializer {
 
 	public studio.timeandtime.claimmap.world.EndArenaManager endArena() {
 		return endArena;
-	}
-
-	public ServerSettings serverSettings() {
-		return serverSettings;
 	}
 
 	private volatile MinecraftServer server;

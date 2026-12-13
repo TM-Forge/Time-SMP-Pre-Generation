@@ -5,11 +5,8 @@ import com.google.gson.GsonBuilder;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import net.minecraft.core.RegistryAccess;
-import net.minecraft.core.registries.BuiltInRegistries;
-import net.minecraft.resources.Identifier;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.Container;
-import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 
 import java.io.IOException;
@@ -181,50 +178,6 @@ public final class ShopManager {
 	}
 
 	// ---- buying -------------------------------------------------------------
-
-	/**
-	 * Validates and materialises the purchase (server thread: needs the registry
-	 * and item codecs). Nothing is charged here.
-	 */
-	public BuyPlan prepareBuy(UUID buyer, String rawItem, int qty, String ref, RegistryAccess access) {
-		String itemId = PriceService.normalize(rawItem);
-		if (itemId.isEmpty() || !ItemRegistryAdapter.exists(itemId)) {
-			return BuyPlan.error(Result.INVALID_ITEM, itemId, qty);
-		}
-		if (qty < 1 || qty > cfg.shopMaxQtyPerTx) return BuyPlan.error(Result.INVALID_QTY, itemId, qty);
-		if (economy.isFrozen(buyer)) return BuyPlan.error(Result.FROZEN, itemId, qty);
-		if (prices.isBlocked(itemId)) return BuyPlan.error(Result.BLOCKED, itemId, qty);
-
-		var unit = prices.buyPrice(itemId);
-		if (unit.isEmpty()) return BuyPlan.error(Result.NO_PRICE, itemId, qty);
-		long total;
-		try {
-			total = Math.multiplyExact(unit.getAsLong(), (long) qty);
-		} catch (ArithmeticException e) {
-			return BuyPlan.error(Result.OVERFLOW, itemId, qty);
-		}
-		if (total > EconomyManager.MAX_MONEY) return BuyPlan.error(Result.OVERFLOW, itemId, qty);
-
-		Item item = BuiltInRegistries.ITEM.getValue(Identifier.parse(itemId));
-		if (item == null) return BuyPlan.error(Result.INVALID_ITEM, itemId, qty);
-		int maxStack = Math.max(1, new ItemStack(item).getMaxStackSize());
-
-		List<MailboxManager.MailEntry> entries = new ArrayList<>();
-		int remaining = qty;
-		int index = 0;
-		while (remaining > 0) {
-			int count = Math.min(maxStack, remaining);
-			ItemStack stack = new ItemStack(item, count);
-			String json = ItemCodecs.encode(stack, access);
-			if (json == null) return BuyPlan.error(Result.IO_ERROR, itemId, qty);
-			ItemCodecs.ItemView view = ItemCodecs.view(stack);
-			entries.add(new MailboxManager.MailEntry(
-					"mb_shop_" + ref + "_" + index++, json, view.itemId(), view.count(), view.label(),
-					"shop", now.getAsLong()));
-			remaining -= count;
-		}
-		return new BuyPlan(Result.OK, itemId, qty, unit.getAsLong(), total, entries, ref);
-	}
 
 	/** Charges the buyer then fills the mailbox, rolling back on a surprise failure. */
 	public BuyOutcome commitBuy(UUID buyer, BuyPlan plan) {

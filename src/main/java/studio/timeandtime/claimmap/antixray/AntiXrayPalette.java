@@ -84,11 +84,6 @@ public final class AntiXrayPalette {
 		return id >= 0 && id < hiddenContainer.length && hiddenContainer[id];
 	}
 
-	public boolean isReplaceableBase(BlockState state) {
-		int id = Block.getId(state);
-		return id >= 0 && id < replaceableBase.length && replaceableBase[id];
-	}
-
 	public boolean isOpaque(BlockState state) {
 		int id = Block.getId(state);
 		return id >= 0 && id < opaqueOccluder.length && opaqueOccluder[id];

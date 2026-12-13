@@ -16,7 +16,6 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
-import java.util.Collections;
 import java.util.List;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
@@ -72,10 +71,6 @@ public final class EndArenaManager {
 
 	public void recordBroken(BlockPos pos) {
 		placedBlocks.remove(pos.immutable());
-	}
-
-	public Set<BlockPos> getPlacedBlocks() {
-		return Collections.unmodifiableSet(placedBlocks);
 	}
 
 	public void load() {

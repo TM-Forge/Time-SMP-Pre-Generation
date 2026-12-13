@@ -211,13 +211,6 @@ public final class AdminService {
 		return Result.OK;
 	}
 
-	/** Returns true when a refresh actually succeeded. */
-	public boolean refreshPrices(String actor, String ip) {
-		boolean ok = prices.refreshNow();
-		audit.write(actor, "prices.refresh", Map.of("ok", ok), ip, true);
-		return ok;
-	}
-
 	// ---- auctions -----------------------------------------------------------
 
 	public Result cancelAuction(String actor, String ip, String auctionId, String reason) {
@@ -294,24 +287,6 @@ public final class AdminService {
 		return new ServerAuctionOutcome(r, out.auctionId());
 	}
 
-	/** Returns the pending player consignments for the admin auction picker. */
-	public JsonArray consignmentsForAdmin(String actor, String ip) {
-		JsonArray arr = new JsonArray();
-		for (ConsignmentManager.Entry e : consignments.pending()) {
-			JsonObject o = new JsonObject();
-			o.addProperty("id", e.id);
-			o.addProperty("from", e.from);
-			o.addProperty("fromName", e.fromName);
-			o.addProperty("itemId", e.itemId);
-			o.addProperty("count", e.count);
-			o.addProperty("label", e.label);
-			o.addProperty("t", e.depositedAt);
-			arr.add(o);
-		}
-		audit.write(actor, "admin.consignments", Map.of(), ip, true);
-		return arr;
-	}
-
 	// ---- config -------------------------------------------------------------
 
 	/** Reloads the config file; the return value is kept for callers that log whether a restart is needed. */
@@ -366,33 +341,6 @@ public final class AdminService {
 		return out;
 	}
 
-	public JsonArray auctionsForAdmin(String actor, String ip) {
-		JsonArray arr = new JsonArray();
-		for (AuctionManager.Auction a : auctions.all()) {
-			JsonObject o = new JsonObject();
-			o.addProperty("id", a.id);
-			o.addProperty("kind", a.isCellAuction() ? "CELL" : "ITEM");
-			o.addProperty("cellId", a.cellId);
-			o.addProperty("cellOwnerName", a.isCellAuction() ? auctions.cellOwnerName(a.cellId) : null);
-			o.addProperty("seller", a.seller);
-			o.addProperty("sellerName", a.sellerName);
-			o.addProperty("itemId", a.itemId);
-			o.addProperty("count", a.count);
-			o.addProperty("label", a.label);
-			o.addProperty("startPrice", a.startPrice);
-			o.addProperty("highBid", a.highBid);
-			o.addProperty("highBidder", a.highBidder);
-			o.addProperty("highBidderName", a.highBidderName);
-			o.addProperty("endsAt", a.endsAt);
-			o.addProperty("status", a.status);
-			o.addProperty("paidOut", a.paidOut);
-			o.addProperty("itemDelivered", a.itemDelivered);
-			arr.add(o);
-		}
-		audit.write(actor, "admin.auctions", Map.of(), ip, true);
-		return arr;
-	}
-
 	public List<EconomyManager.TxView> wallet(String actor, String ip, String playerName, int limit) {
 		Map<String, Object> details = new LinkedHashMap<>();
 		details.put("player", playerName);
@@ -407,13 +355,4 @@ public final class AdminService {
 		return out;
 	}
 
-	public List<String> auditTail(String actor, String ip, int limit) {
-		audit.write(actor, "admin.audit", Map.of("limit", limit), ip, true);
-		return audit.tail(limit);
-	}
-
-	/** Recorded when someone who is not an admin calls an admin endpoint. */
-	public void auditDenied(String actor, String ip, String path) {
-		audit.write(actor, "admin.denied", Map.of("path", path), ip, false);
-	}
 }

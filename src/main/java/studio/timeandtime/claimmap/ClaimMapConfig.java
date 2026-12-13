@@ -339,15 +339,6 @@ public final class ClaimMapConfig {
 		return byId;
 	}
 
-	/** Inverse of {@link #discordLinksById()}: {@code playerName(lowercase) -> discordId}. */
-	public Map<String, String> discordLinksByName() {
-		Map<String, String> out = new LinkedHashMap<>();
-		for (Map.Entry<String, String> e : discordLinksById().entrySet()) {
-			out.put(e.getValue().toLowerCase(Locale.ROOT), e.getKey());
-		}
-		return out;
-	}
-
 	/**
 	 * Adds or replaces a single {@code discordId -> playerName} link and persists
 	 * the config. An admin links players by hand from the web dashboard — there is
@@ -1012,10 +1003,6 @@ public final class ClaimMapConfig {
 
 	public Path shopUsageFile() {
 		return dir().resolve("shop-usage.json");
-	}
-
-	public Path auctionsFile() {
-		return dir().resolve("auctions.json");
 	}
 
 	/** Directory holding one item-cache JSON file per player UUID. */

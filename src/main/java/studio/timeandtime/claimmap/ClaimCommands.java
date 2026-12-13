@@ -1,9 +1,7 @@
 package studio.timeandtime.claimmap;
 
-import com.mojang.brigadier.CommandDispatcher;
 import com.mojang.brigadier.arguments.StringArgumentType;
 import net.fabricmc.fabric.api.command.v2.CommandRegistrationCallback;
-import net.minecraft.commands.CommandBuildContext;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
 import net.minecraft.core.BlockPos;
@@ -12,7 +10,6 @@ import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.server.permissions.Permissions;
-import net.minecraft.world.SimpleContainer;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.levelgen.Heightmap;
@@ -1033,44 +1030,6 @@ public final class ClaimCommands {
 		return 0;
 	}
 
-	private int runMailList(CommandSourceStack src) {
-		ServerPlayer player = src.getPlayer();
-		if (player == null) return 0;
-		List<MailboxManager.MailEntry> entries = mailbox.list(player.getUUID());
-		if (entries.isEmpty()) {
-			player.sendSystemMessage(Component.literal("กล่องของว่าง"));
-			return 0;
-		}
-		player.sendSystemMessage(Component.literal("กล่องของ: " + entries.size() + " รายการ"));
-		int shown = 0;
-		for (MailboxManager.MailEntry e : entries) {
-			if (shown++ >= 10) {
-				player.sendSystemMessage(Component.literal("... และอีก " + (entries.size() - 10) + " รายการ"));
-				break;
-			}
-			player.sendSystemMessage(Component.literal("- " + e.label() + " x" + e.count()));
-		}
-		player.sendSystemMessage(Component.literal("พิมพ์ /mail เพื่อเปิดกล่องรับของ"));
-		return 1;
-	}
-
-	private int runMailClaim(CommandSourceStack src) {
-		ServerPlayer player = src.getPlayer();
-		if (player == null) return 0;
-		ShopManager.ClaimOutcome o = shop.claim(player);
-		if (o.claimed() == 0 && o.remaining() > 0) {
-			player.sendSystemMessage(Component.literal("§cช่องเก็บของในตัวไม่พอ กรุณาเคลียร์ช่องว่างในตัวก่อนรับของ (คงเหลือ " + o.remaining() + " รายการ)"));
-			return 1;
-		}
-		if (o.inventoryFull()) {
-			player.sendSystemMessage(Component.literal("§eรับของได้ " + o.claimed() + " ชิ้น แต่ช่องเก็บของเต็มแล้ว! คงเหลือในกล่อง " + o.remaining() + " รายการ"));
-			return 1;
-		}
-		player.sendSystemMessage(Component.literal("รับของ " + o.claimed() + " ชิ้น (คงเหลือในกล่อง "
-				+ o.remaining() + " รายการ" + (o.skipped() > 0 ? ", รับไม่ได้ " + o.skipped() + " รายการ" : "") + ")"));
-		return 1;
-	}
-
 	private int runMailGui(CommandSourceStack src) {
 		ServerPlayer player = src.getPlayer();
 		if (player == null) return 0;
@@ -1463,77 +1422,6 @@ public final class ClaimCommands {
 		return 1;
 	}
 
-	private int runClaim(CommandSourceStack src) {
-		ServerPlayer player = src.getPlayer();
-		if (player == null) return 0;
-		if (!RegionManager.isClaimableWorld(player.level())) {
-			player.sendSystemMessage(Component.literal("§c[Time SMP] §7ระบบจองและซื้อเขตที่ดินใช้ได้เฉพาะในโลก §fmain §7, §fนรกใน main §7และ §fthe end ใน main §7เท่านั้น"));
-			return 0;
-		}
-		if (player.level().dimension() == net.minecraft.world.level.Level.END
-				&& studio.timeandtime.claimmap.world.EndArenaManager.isInsideArena(player.getBlockX(), player.getBlockZ())) {
-			player.sendSystemMessage(Component.literal("§cพื้นที่นี้เป็นพื้นที่ส่วนกลางเกาะมังกร (The End) ไม่สามารถเคลมได้"));
-			return 0;
-		}
-		int bx = player.getBlockX();
-		int bz = player.getBlockZ();
-		int cx = Math.floorDiv(bx, config.cellSize);
-		int cz = Math.floorDiv(bz, config.cellSize);
-		String id = regions.cellIdAt(player.level(), bx, bz);
-		String uuid = player.getUUID().toString();
-		int ownedCount = regions.countClaimedBy(uuid);
-		boolean isFree = ownedCount < config.freeCellsPerPlayer;
-		if (!isFree && config.maxCellsPerPlayer > 0 && ownedCount >= config.maxCellsPerPlayer) {
-			player.sendSystemMessage(Component.literal("§cคุณครอบครองที่ดินครบโควตา " + config.maxCellsPerPlayer + " ช่องแล้ว"));
-			return 0;
-		}
-		if (regions.get(id) != null) {
-			player.sendSystemMessage(Component.literal("§cเขตนี้มีเจ้าของแล้ว (" + regions.ownerName(id) + ")"));
-			return 0;
-		}
-		if (isFree) {
-			String name = player.getGameProfile().name();
-			RegionManager.ClaimResult r = regions.claim(player.level(), cx, cz, uuid, name);
-			if (r != RegionManager.ClaimResult.OK) {
-				player.sendSystemMessage(Component.literal("§cไม่สามารถจองเขตได้: " + r));
-				return 0;
-			}
-			player.sendSystemMessage(Component.literal("§aรับสิทธิ์ครอบครองเขต " + id + " ฟรีสำเร็จ! (สิทธิ์ฟรีช่องที่ "
-					+ (ownedCount + 1) + "/" + config.freeCellsPerPlayer + ", รวมถือครอง " + regions.countClaimedBy(uuid) + " ช่อง)"));
-			return 1;
-		}
-		int totalClaimed = regions.ownerMap().size();
-		long price = ClaimMap.instance() != null && ClaimMap.instance().landPrices() != null
-				? ClaimMap.instance().landPrices().currentPrice()
-				: Math.min(LandPriceService.MAX_PRICE, Math.max(LandPriceService.MIN_PRICE,
-						Money.fromEria(100_000L + ((long) totalClaimed * 15_000L))));
-		long bal = economy.balance(player.getUUID());
-		if (bal < price) {
-			player.sendSystemMessage(Component.literal("§cเงินไม่พอซื้อที่ดิน ต้องการ " + Money.format(price) + " " + config.currencyName
-					+ " (คุณมี " + Money.format(bal) + " " + config.currencyName + ")"));
-			return 0;
-		}
-		TxResult tx = economy.withdraw(player.getUUID(), price, "land.purchase:" + id, id);
-		if (tx != TxResult.OK) {
-			player.sendSystemMessage(Component.literal("§cการหักเงินไม่สำเร็จ (" + tx + ")"));
-			return 0;
-		}
-		String name = player.getGameProfile().name();
-		RegionManager.ClaimResult r = regions.claim(player.level(), cx, cz, uuid, name);
-		if (r != RegionManager.ClaimResult.OK) {
-			economy.deposit(player.getUUID(), price, "land.refund:" + id, id);
-			player.sendSystemMessage(Component.literal("§cไม่สามารถจองเขตได้: " + r));
-			return 0;
-		}
-		if (ClaimMap.instance() != null && ClaimMap.instance().landPrices() != null) {
-			ClaimMap.instance().landPrices().onCellPurchased();
-		}
-		player.sendSystemMessage(Component.literal("§aซื้อกรรมสิทธิ์เขต " + id + " สำเร็จ! จ่าย " + Money.format(price) + " "
-				+ config.currencyName + " (คงเหลือ " + Money.format(economy.balance(player.getUUID())) + " " + config.currencyName
-				+ ", รวมถือครอง " + regions.countClaimedBy(uuid) + " ช่อง)"));
-		return 1;
-	}
-
 	private int runHere(CommandSourceStack src) {
 		ServerPlayer player = src.getPlayer();
 		if (player == null) return 0;
@@ -1805,40 +1693,11 @@ public final class ClaimCommands {
 		return ok ? 1 : 0;
 	}
 
-	private int runTp(CommandSourceStack src, String targetName) {
-		ServerPlayer sender = src.getPlayer();
-		if (sender == null || src.getServer() == null) return 0;
-		ServerPlayer target = src.getServer().getPlayerList().getPlayerByName(targetName);
-		if (target == null) {
-			sender.sendSystemMessage(Component.literal("§c[TP] ไม่พบผู้เล่น " + targetName + " ในเซิร์ฟเวอร์ (ต้องออนไลน์อยู่)"));
-			return 0;
-		}
-
-		boolean isAdmin = src.permissions().hasPermission(Permissions.COMMANDS_ADMIN);
-		if (isAdmin) {
-			teleports.teleportDirect(sender, target);
-			return 1;
-		} else {
-			sender.sendSystemMessage(Component.literal("§e[TP] กำลังส่งคำขอ /tpa ไปยัง " + target.getScoreboardName() + "..."));
-			teleports.request(sender, target);
-			return 1;
-		}
-	}
-
 	private int runTpaGui(CommandSourceStack src) {
 		ServerPlayer player = src.getPlayer();
 		if (player == null) return 0;
 		TpaGui.open(player, teleports);
 		return 1;
-	}
-
-	private int runTpaRequestOrAccept(CommandSourceStack src, String targetName) {
-		ServerPlayer player = src.getPlayer();
-		if (player == null || src.getServer() == null) return 0;
-		if (teleports.hasPending(player.getUUID())) {
-			return runTpaAccept(src, targetName);
-		}
-		return runTpaRequest(src, targetName);
 	}
 
 	private int runTpaRequest(CommandSourceStack src, String targetName) {

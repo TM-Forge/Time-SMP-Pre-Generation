@@ -258,13 +258,6 @@ public final class DiscordBridge implements DiscordGateway.Listener {
 		return 0x5865F2;                               // Discord blurple (no label)
 	}
 
-	/** Sends an anti-cheat or system alert to the main Discord chat channel. */
-	public void sendAlert(String message) {
-		if (!config.discordEnabled || !"connected".equals(state)) return;
-		if (config.discordChatChannelId.isBlank() || message == null || message.isBlank()) return;
-		rest.sendMessage(config.discordChatChannelId, stripLegacy(message));
-	}
-
 	/**
 	 * Sends an anti-cheat alert to its dedicated channel ({@code discordAnticheatChannelId}),
 	 * falling back to the main chat channel when that is unset. Anti-cheat notices do NOT go

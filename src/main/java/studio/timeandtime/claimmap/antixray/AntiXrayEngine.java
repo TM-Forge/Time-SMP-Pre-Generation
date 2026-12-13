@@ -1,6 +1,5 @@
 package studio.timeandtime.claimmap.antixray;
 
-import net.minecraft.core.BlockPos;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.chunk.ChunkSource;
@@ -94,20 +93,6 @@ public final class AntiXrayEngine {
 			}
 		}
 		return copy != null ? copy : section;
-	}
-
-	public boolean shouldHideBlockEntity(LevelChunk chunk, BlockPos pos) {
-		AntiXrayPalette pal = this.palette;
-		if (pal == null || !config.antiXrayHideChests || !isActiveFor(chunk)) return false;
-		BlockState state = chunk.getBlockState(pos);
-		if (!pal.isContainer(state)) return false;
-		Level level = chunk.getLevel();
-		return pal.isOpaque(level.getBlockState(pos.above()))
-				&& pal.isOpaque(level.getBlockState(pos.below()))
-				&& pal.isOpaque(level.getBlockState(pos.north()))
-				&& pal.isOpaque(level.getBlockState(pos.south()))
-				&& pal.isOpaque(level.getBlockState(pos.east()))
-				&& pal.isOpaque(level.getBlockState(pos.west()));
 	}
 
 	private static boolean allSixNeighborsOpaque(

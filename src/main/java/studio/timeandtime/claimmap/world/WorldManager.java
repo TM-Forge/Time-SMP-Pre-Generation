@@ -12,7 +12,6 @@ import studio.timeandtime.claimmap.ActionBar;
 import net.fabricmc.fabric.api.command.v2.CommandRegistrationCallback;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
-import net.minecraft.commands.arguments.EntityArgument;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Holder;
 import net.minecraft.core.Registry;
@@ -29,7 +28,6 @@ import net.minecraft.server.permissions.Permissions;
 import net.minecraft.util.datafix.DataFixers;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.Mob;
-import net.minecraft.world.entity.MobCategory;
 import net.minecraft.world.entity.ai.village.VillageSiege;
 import net.minecraft.world.entity.npc.CatSpawner;
 import net.minecraft.world.entity.npc.wanderingtrader.WanderingTraderSpawner;
@@ -84,7 +82,6 @@ import java.util.UUID;
 import java.util.concurrent.Callable;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.ThreadLocalRandom;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 
@@ -165,37 +162,6 @@ public final class WorldManager {
 		if (level == null) return false;
 		return level.dimension().identifier().getPath().equalsIgnoreCase("lobby")
 				&& level.dimension().identifier().getNamespace().equalsIgnoreCase(DIMENSION_NAMESPACE);
-	}
-
-	/**
-	 * Returns the {@link WorldConfig} for a level:
-	 * <ul>
-	 *   <li>a managed world (under {@code worlds/}) → its {@code world.json}</li>
-	 *   <li>the main overworld → {@code world/world.json}</li>
-	 *   <li>anything else (the shared Nether/End, lobby handled above, client) → {@code null}</li>
-	 * </ul>
-	 * A {@code null} means "no per-world rules": portals stay open.
-	 */
-	public WorldConfig configOf(Level level) {
-		if (level == null) return null;
-		synchronized (worlds) {
-			for (WorldDefinition def : worlds.values()) {
-				if (def.level() == level || def.netherLevel() == level || def.endLevel() == level) {
-					WorldConfig cfg = def.config();
-					if (cfg == null) {
-						def.reloadConfig();
-						cfg = def.config();
-					}
-					return cfg;
-				}
-			}
-		}
-		if (level.dimension() == Level.OVERWORLD
-				|| level.dimension() == Level.NETHER
-				|| level.dimension() == Level.END) {
-			return mainWorldConfig();
-		}
-		return null;
 	}
 
 	/**
@@ -281,14 +247,6 @@ public final class WorldManager {
 	public String directory() {
 		Path dir = directory;
 		return dir == null ? config.worldDirectory : dir.toString();
-	}
-
-	public int scanSeconds() {
-		return config.worldScanSeconds;
-	}
-
-	public int idleSeconds() {
-		return config.worldIdleUnloadSeconds;
 	}
 
 	public void start(MinecraftServer server) {
@@ -1733,17 +1691,6 @@ public final class WorldManager {
 		return 1;
 	}
 
-	private int createCommand(CommandSourceStack source, String name) {
-		try {
-			WorldInfo info = createWorld(name);
-			source.sendSuccess(() -> Component.literal("สร้างโลก " + info.name() + " สำเร็จแล้ว พิมพ์ /" + info.name() + " เพื่อย้ายไป"), true);
-			return 1;
-		} catch (Exception e) {
-			source.sendFailure(Component.literal("สร้างโลกไม่สำเร็จ: " + e.getMessage()));
-			return 0;
-		}
-	}
-
 	private void unregisterWorldCommand(WorldDefinition def) {
 		MinecraftServer s = server;
 		if (s == null || !def.commandAvailable) return;
@@ -1839,28 +1786,6 @@ public final class WorldManager {
 					+ " §7time=§f" + time + " §7players=§f" + level.players().size()), false);
 		}
 		return 1;
-	}
-
-	private int loadCommand(CommandSourceStack source, String name) {
-		try {
-			load(name);
-			source.sendSuccess(() -> Component.literal("โหลดโลก " + name + " แล้ว"), false);
-			return 1;
-		} catch (Exception e) {
-			source.sendFailure(Component.literal(e.getMessage()));
-			return 0;
-		}
-	}
-
-	private int unloadCommand(CommandSourceStack source, String name) {
-		try {
-			unload(name);
-			source.sendSuccess(() -> Component.literal("ปิดโลก " + name + " แล้ว"), false);
-			return 1;
-		} catch (Exception e) {
-			source.sendFailure(Component.literal(e.getMessage()));
-			return 0;
-		}
 	}
 
 	// ---- utilities ---------------------------------------------------------

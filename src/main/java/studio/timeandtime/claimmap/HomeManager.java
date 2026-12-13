@@ -220,17 +220,6 @@ public class HomeManager {
 		return costs[owned];
 	}
 
-	/** Free homes the player still has left in this dimension (never negative). */
-	public int freeHomesRemaining(UUID uuid, String dimensionId, ClaimMapConfig config) {
-		long[] costs = costsFor(dimensionId);
-		int free = 0;
-		for (long c : costs) {
-			if (c == 0L) free++;
-			else break;
-		}
-		return Math.max(0, free - homeCount(uuid, dimensionId));
-	}
-
 	public HomeEntry getHome(UUID uuid, String dimensionId, String name) {
 		if (name == null) return null;
 		String dim = normalizeDim(dimensionId);

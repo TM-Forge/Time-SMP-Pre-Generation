@@ -49,10 +49,6 @@ public final class DiscordRest {
 		return !token.isBlank();
 	}
 
-	public CompletableFuture<JsonObject> getSelf() {
-		return request("GET", "/users/@me", null);
-	}
-
 	/** Sends a plain channel message; mentions are always disabled. */
 	public CompletableFuture<JsonObject> sendMessage(String channelId, String content) {
 		if (channelId == null || channelId.isBlank() || content == null || content.isBlank()) {
