@@ -1246,6 +1246,7 @@ public final class DiscordBridge implements DiscordGateway.Listener {
 									+ Money.format(amountUnits) + " " + config.currencyName
 									+ " §fจาก §b" + linked + " §9(Discord)"
 									+ " §7(คงเหลือ §a" + Money.format(economy.balance(to.get())) + "§7)"));
+							NotifySounds.moneyIn(recipient);
 						}
 					});
 				}

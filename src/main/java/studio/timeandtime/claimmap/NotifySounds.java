@@ -1,5 +1,7 @@
 package studio.timeandtime.claimmap;
 
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.network.protocol.game.ClientboundSoundPacket;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvent;
 import net.minecraft.sounds.SoundEvents;
@@ -27,7 +29,17 @@ public final class NotifySounds {
 	private static void play(ServerPlayer player, SoundEvent sound, float volume, float pitch) {
 		if (player == null || sound == null) return;
 		if (!enabled()) return;
-		player.playSound(sound, volume, pitch);
+		// NOTE: do NOT use player.playSound(...). Connecting to a Player, the
+		// vanilla override routes through Level.playSound(this, ...), which passes
+		// the player as the "except" entity of the broadcast — so the player never
+		// hears their own notification. Send the packet to this one connection
+		// instead, so the sound is always audible to its target.
+		if (player.connection == null) return;
+		player.connection.send(new ClientboundSoundPacket(
+				BuiltInRegistries.SOUND_EVENT.wrapAsHolder(sound),
+				SoundSource.PLAYERS,
+				player.getX(), player.getY(), player.getZ(),
+				volume, pitch, player.getRandom().nextLong()));
 	}
 
 	/**
@@ -63,6 +75,29 @@ public final class NotifySounds {
 	/** Generic attention alert with a custom pitch. */
 	public static void alert(ServerPlayer player, float pitch) {
 		play(player, SoundEvents.NOTE_BLOCK_BELL.value(), 0.7f, pitch);
+	}
+
+	/**
+	 * Money received (a /pay transfer, sale proceeds, an order payout): the bright
+	 * experience-orb chime, the classic "coins arrived" cue.
+	 */
+	public static void moneyIn(ServerPlayer player) {
+		play(player, SoundEvents.EXPERIENCE_ORB_PICKUP, 0.7f, 1.2f);
+	}
+
+	/** Someone bought the player's goods (market / auction / warehouse sale). */
+	public static void sale(ServerPlayer player) {
+		play(player, SoundEvents.NOTE_BLOCK_BELL.value(), 0.7f, 1.2f);
+	}
+
+	/** An order was posted or a delivery landed (order board activity). */
+	public static void orderUpdate(ServerPlayer player) {
+		play(player, SoundEvents.NOTE_BLOCK_PLING.value(), 0.7f, 1.4f);
+	}
+
+	/** A purchase completed successfully (buyer side of a shop/market trade). */
+	public static void purchase(ServerPlayer player) {
+		play(player, SoundEvents.EXPERIENCE_ORB_PICKUP, 0.6f, 1.5f);
 	}
 
 	/** A quiet UI click for confirmations. */

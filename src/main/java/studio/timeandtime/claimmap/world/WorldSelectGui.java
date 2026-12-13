@@ -197,11 +197,14 @@ public final class WorldSelectGui {
 
 	private static ItemStack entry(ServerPlayer player, WorldManager.WorldInfo info) {
 		boolean main = MAIN_SENTINEL.equals(info.name());
+		boolean lobby = "lobby".equalsIgnoreCase(info.name());
 		boolean here = main
 				? player.level().dimension().identifier().getPath().equalsIgnoreCase("overworld")
 				: player.level().dimension().identifier().getPath().equalsIgnoreCase(info.name());
-		ItemStack stack = new ItemStack(main ? Items.GRASS_BLOCK : Items.FILLED_MAP);
-		String label = main ? "main §7(โลกหลัก/Overworld)" : info.name();
+		// Distinct icons so the special worlds stand out: main = grass block,
+		// lobby = bell (the hub/spawn), every other world = filled map.
+		ItemStack stack = new ItemStack(main ? Items.GRASS_BLOCK : lobby ? Items.BELL : Items.FILLED_MAP);
+		String label = main ? "main §7(โลกหลัก/Overworld)" : lobby ? "lobby §7(ล็อบบี้)" : info.name();
 		stack.set(DataComponents.CUSTOM_NAME, Component.literal(
 				(here ? "§a▶ " : "§e") + label + (here ? " §7(โลกที่คุณอยู่)" : "")));
 		List<Component> lore = new ArrayList<>();

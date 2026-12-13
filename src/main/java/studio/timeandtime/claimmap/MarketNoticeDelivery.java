@@ -59,7 +59,7 @@ public final class MarketNoticeDelivery {
 		for (MarketNoticeStore.Notice n : pending) ids.add(n.id);
 
 		player.sendSystemMessage(Component.literal("§6[ตลาด] §fคุณมีการแจ้งเตือนใหม่ §e" + pending.size() + " §fรายการ"));
-		NotifySounds.click(player);
+		playNoticeSound(player, pending);
 		int shown = 0;
 		for (MarketNoticeStore.Notice n : pending) {
 			if (shown >= MAX_LINES) {
@@ -70,6 +70,36 @@ public final class MarketNoticeDelivery {
 			shown++;
 		}
 		store.markDelivered(ids);
+	}
+
+	/**
+	 * Plays one sound for the whole summary, picked from the most action-worthy
+	 * notice: a sale first, then an order delivery, then an auction win. Falls
+	 * back to a quiet click for anything else.
+	 */
+	private void playNoticeSound(ServerPlayer player, List<MarketNoticeStore.Notice> pending) {
+		boolean sale = false;
+		boolean order = false;
+		boolean won = false;
+		for (MarketNoticeStore.Notice n : pending) {
+			String type = n.type == null ? "" : n.type;
+			switch (type) {
+				case "market_sale", "auction_sold", "server_sale" -> sale = true;
+				case "order_filled" -> order = true;
+				case "auction_won" -> won = true;
+				default -> {
+				}
+			}
+		}
+		if (sale) {
+			NotifySounds.sale(player);
+		} else if (order) {
+			NotifySounds.orderUpdate(player);
+		} else if (won) {
+			NotifySounds.purchase(player);
+		} else {
+			NotifySounds.click(player);
+		}
 	}
 
 	private String line(MarketNoticeStore.Notice n) {

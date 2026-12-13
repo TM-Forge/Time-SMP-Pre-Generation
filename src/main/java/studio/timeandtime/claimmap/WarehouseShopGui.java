@@ -248,6 +248,7 @@ public final class WarehouseShopGui {
 			player.sendSystemMessage(Component.literal("§a[คลังเซิร์ฟเวอร์] ซื้อ " + outcome.label()
 					+ " x" + outcome.qty() + " สำเร็จ! จ่ายไป " + Money.format(outcome.spent()) + " "
 					+ currency + " §7(รับของได้ที่ /mail)"));
+			NotifySounds.purchase(player);
 		} else {
 			player.sendSystemMessage(Component.literal("§c[คลังเซิร์ฟเวอร์] ซื้อไม่สำเร็จ: "
 					+ errorText(outcome.result())));

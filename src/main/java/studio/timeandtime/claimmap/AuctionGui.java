@@ -387,6 +387,7 @@ public final class AuctionGui {
 									sp.sendSystemMessage(Component.literal("§aปิดประมูลตอนนี้สำเร็จ! §f"
 											+ (closed.highBidderName == null ? "ผู้เสนอราคาสูงสุด" : closed.highBidderName)
 											+ " ได้รับของ และเงินถูกโอนให้คุณแล้ว"));
+									NotifySounds.moneyIn(sp);
 								}
 								openMyAuctions(sp, auctions, economy, currency);
 							} else {
@@ -432,6 +433,7 @@ public final class AuctionGui {
 						AuctionManager.BidOutcome bo = auctions.bid(sp.getUUID(), sp.getGameProfile().name(), a.id, targetBid);
 						if (bo.result() == AuctionManager.Result.OK) {
 							sp.sendSystemMessage(Component.literal("§aเสนอราคาประมูลสำเร็จ! ยอดเสนอ " + Money.format(targetBid) + " " + currency));
+							NotifySounds.purchase(sp);
 							AuctionManager.Auction updated = auctions.byId(a.id);
 							if (updated != null && updated.isActive()) {
 								openAuctionDetail(sp, updated, auctions, economy, currency, returnPage, returnMode);

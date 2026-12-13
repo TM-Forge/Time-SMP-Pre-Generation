@@ -294,6 +294,7 @@ public final class BuyGui {
 								player.sendSystemMessage(Component.literal("§a[ตลาดผู้เล่น] ซื้อไอเท็ม " + listing.label
 										+ " x" + listing.count + " สำเร็จ! จ่ายไป " + Money.format(listing.price) + " " + currency
 										+ " §7(ตรวจสอบไอเท็มได้ที่ /mail)"));
+								NotifySounds.purchase(player);
 							} else {
 								player.sendSystemMessage(Component.literal("§c[ตลาดผู้เล่น] ไม่สามารถซื้อได้: " + marketError(r)));
 							}

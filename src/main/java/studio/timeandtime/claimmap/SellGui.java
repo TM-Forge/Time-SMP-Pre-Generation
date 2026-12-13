@@ -129,6 +129,7 @@ public final class SellGui {
 					"§aขายไอเท็มสำเร็จ " + outcome.soldCount() + " ชิ้น! รวมเป็นเงิน +"
 							+ Money.format(outcome.totalEarned()) + " " + currency
 							+ " §7(ยอดเงินคงเหลือ: " + Money.format(outcome.balance()) + ")"));
+			NotifySounds.moneyIn(sp);
 		}
 		if (outcome.returnedCount() > 0) {
 			sp.sendSystemMessage(Component.literal(

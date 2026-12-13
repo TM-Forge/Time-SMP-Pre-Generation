@@ -215,6 +215,7 @@ public final class OrderGui {
 			sp.sendSystemMessage(Component.literal("§a[ออเดอร์] ส่งของสำเร็จ! ส่ง " + send + " ชิ้น ได้รับ "
 					+ Money.format(payout) + " " + (ClaimMap.instance() == null ? "Coin"
 							: ClaimMap.instance().config().currencyName)));
+			NotifySounds.moneyIn(sp);
 		}
 		open(sp, 0);
 	}
@@ -334,6 +335,7 @@ public final class OrderGui {
 		if (outcome.result() == OrderManager.Result.OK) {
 			sp.sendSystemMessage(Component.literal("§a[ออเดอร์] ลงออเดอร์แล้ว: รหัส " + outcome.orderId()
 					+ " §7(กันเงิน " + Money.format(safeTotal(unit, qty)) + ")"));
+			NotifySounds.orderUpdate(sp);
 			open(sp, 0);
 		} else {
 			sp.sendSystemMessage(Component.literal("§cลงออเดอร์ไม่สำเร็จ: " + errorText(outcome.result())));

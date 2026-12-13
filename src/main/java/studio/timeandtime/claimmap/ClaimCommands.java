@@ -819,6 +819,7 @@ public final class ClaimCommands {
 					recipient.sendSystemMessage(Component.literal("§a[โอนเงิน] §fได้รับเงิน §e" + Money.format(amount)
 							+ " " + config.currencyName + " §fจาก §b" + player.getScoreboardName()
 							+ " §7(คงเหลือ §a" + Money.format(economy.balance(target.get())) + "§7)"));
+					NotifySounds.moneyIn(recipient);
 				}
 			}
 			case INSUFFICIENT -> player.sendSystemMessage(Component.literal("ยอดเงินไม่พอ"));
@@ -845,6 +846,7 @@ public final class ClaimCommands {
 		if (o.result() == ShopManager.Result.OK) {
 			player.sendSystemMessage(Component.literal("ขาย " + qty + " ชิ้น ได้ " + Money.format(o.earned()) + " "
 					+ config.currencyName + " (คงเหลือ " + Money.format(o.balance()) + ")"));
+			NotifySounds.moneyIn(player);
 		} else {
 			player.sendSystemMessage(Component.literal("ขายไม่ได้: " + sellErrorText(o.result())));
 		}
@@ -911,6 +913,7 @@ public final class ClaimCommands {
 		}
 		player.sendSystemMessage(Component.literal("ขายแล้ว " + sold + " ชิ้น ได้ " + Money.format(earned) + " "
 				+ config.currencyName + " (คงเหลือ " + Money.format(economy.balance(player.getUUID())) + ")"));
+		NotifySounds.moneyIn(player);
 		return 1;
 	}
 
@@ -1346,6 +1349,7 @@ public final class ClaimCommands {
 		if (o.result() == AuctionManager.Result.OK) {
 			player.sendSystemMessage(Component.literal("ประมูล " + id + " ที่ " + Money.format(amount) + " " + config.currencyName
 					+ " (คงเหลือ " + Money.format(economy.balance(player.getUUID())) + ")"));
+			NotifySounds.purchase(player);
 		} else if (o.result() == AuctionManager.Result.BID_TOO_LOW) {
 			player.sendSystemMessage(Component.literal("ต้องประมูลอย่างน้อย " + Money.format(o.minBid()) + " " + config.currencyName));
 		} else {
