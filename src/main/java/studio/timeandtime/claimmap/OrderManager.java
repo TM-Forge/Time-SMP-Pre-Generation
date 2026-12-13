@@ -24,6 +24,11 @@ import java.util.function.LongSupplier;
  * escrowed money; the goods go to the poster's mailbox, so an offline poster is
  * fine.
  *
+ * <p>Orders never expire: they stay open until the poster cancels them or the
+ * wanted amount is fully delivered. Delivery may be partial — a filler can hand
+ * over some of the remaining units and is paid only for what they delivered, so
+ * the escrow shrinks as the order fills.
+ *
  * <p>Every money movement goes through {@link EconomyManager#apply}, exactly
  * like {@link AuctionManager}, so a create/deliver that cannot be paid changes
  * nothing. The escrow ids are the order ids, and money never touches
@@ -36,11 +41,9 @@ public final class OrderManager {
 	public static final String OPEN = "OPEN";
 	public static final String FILLED = "FILLED";
 	public static final String CANCELLED = "CANCELLED";
+	/** Legacy status from the old expiry system; orders no longer expire. */
 	public static final String EXPIRED = "EXPIRED";
 
-	/** An order lives a week unless the poster cancels it earlier. */
-	public static final int DEFAULT_HOURS = 7 * 24;
-	public static final int MAX_HOURS = 30 * 24;
 	/** One poster may hold this many OPEN orders at once. */
 	public static final int MAX_ACTIVE_PER_PLAYER = 10;
 	/** Hard cap on OPEN orders server-wide; the list is paged. */
@@ -59,9 +62,12 @@ public final class OrderManager {
 		public String itemId;
 		public String label;
 		public int count;
+		/** How many units have already been handed over (partial fills allowed). */
+		public int delivered;
 		/** Price per unit, in minor units. */
 		public long price;
 		public long createdAt;
+		/** Legacy field from the old expiry system; kept for reading old files, unused. */
 		public long expiresAt;
 		public String status = OPEN;
 		public String filler;
@@ -75,10 +81,33 @@ public final class OrderManager {
 			return OPEN.equals(status);
 		}
 
-		/** Total escrow for this order: unit price times the wanted count. */
+		/** Units still wanted (never negative). */
+		public int remaining() {
+			return Math.max(0, count - delivered);
+		}
+
+		public boolean isComplete() {
+			return delivered >= count;
+		}
+
+		/** Total escrow for a fresh order: unit price times the wanted count. */
 		public long total() {
 			try {
 				return Math.multiplyExact(price, (long) count);
+			} catch (ArithmeticException e) {
+				return Long.MAX_VALUE;
+			}
+		}
+
+		/** Escrow still held: unit price times the units still wanted. */
+		public long remainingEscrow() {
+			return escrowFor(remaining());
+		}
+
+		/** Escrow for {@code units} units at this order's unit price. */
+		public long escrowFor(int units) {
+			try {
+				return Math.multiplyExact(price, (long) Math.max(0, units));
 			} catch (ArithmeticException e) {
 				return Long.MAX_VALUE;
 			}
@@ -253,16 +282,16 @@ public final class OrderManager {
 	}
 
 	/**
-	 * Checks that each OPEN order still has exactly its full escrow held. Runs
-	 * after the economy loaded; a mismatch disables the board so no half-paid
-	 * order can ever be filled.
+	 * Checks that each OPEN order still has exactly the escrow for its
+	 * outstanding units held. Runs after the economy loaded; a mismatch disables
+	 * the board so no half-paid order can ever be filled.
 	 */
 	public boolean validateEscrow() {
 		synchronized (Market.LOCK) {
 			if (disabled) return false;
 			for (Order o : orders) {
 				long held = economy.escrowBalance(o.id);
-				long expected = o.isOpen() ? o.total() : 0L;
+				long expected = o.isOpen() ? o.remainingEscrow() : 0L;
 				if (held != expected) {
 					corrupt("escrow mismatch for " + o.id + " (held=" + held + ", expected=" + expected
 							+ ", status=" + o.status + ")");
@@ -291,13 +320,12 @@ public final class OrderManager {
 		}
 	}
 
-	/** OPEN orders that have not passed their deadline, newest first. */
+	/** OPEN orders, newest first. Orders never expire. */
 	public List<Order> openOrders() {
-		long nowMs = now.getAsLong();
 		synchronized (Market.LOCK) {
 			List<Order> out = new ArrayList<>();
 			for (Order o : orders) {
-				if (o.isOpen() && nowMs < o.expiresAt) out.add(o);
+				if (o.isOpen()) out.add(o);
 			}
 			out.sort(Comparator.comparingLong((Order o) -> o.createdAt).reversed());
 			return out;
@@ -332,8 +360,7 @@ public final class OrderManager {
 		if (p.price() < 1 || p.price() > EconomyManager.MAX_MONEY) {
 			return new CreateOutcome(Result.BAD_REQUEST, null);
 		}
-		int hours = p.hours() <= 0 ? DEFAULT_HOURS : p.hours();
-		if (hours < 1 || hours > MAX_HOURS) return new CreateOutcome(Result.BAD_REQUEST, null);
+		// Orders never expire, so any hours value is ignored.
 		return new CreateOutcome(Result.OK, null);
 	}
 
@@ -359,7 +386,6 @@ public final class OrderManager {
 			if (active >= MAX_ACTIVE_PER_PLAYER) return new CreateOutcome(Result.LIMIT_REACHED, null);
 			if (open >= MAX_OPEN) return new CreateOutcome(Result.LIMIT_REACHED, null);
 
-			int hours = p.hours() <= 0 ? DEFAULT_HOURS : p.hours();
 			long nowMs = now.getAsLong();
 			String id = newId();
 			long total;
@@ -381,8 +407,8 @@ public final class OrderManager {
 			o.count = p.count();
 			o.price = p.price();
 			o.createdAt = nowMs;
-			o.expiresAt = nowMs + hours * 3_600_000L;
 			o.status = OPEN;
+			o.delivered = 0;
 
 			TxResult r = economy.apply(List.of(new Move(Acct.player(buyer), Acct.escrow(id), total,
 					"order.escrow:" + id, id)), false);
@@ -400,10 +426,12 @@ public final class OrderManager {
 	// ---- fill ---------------------------------------------------------------
 
 	/**
-	 * Delivers an order: the goods go to the poster's mailbox, the escrow is
-	 * paid to the filler, and the order becomes FILLED. The caller has already
-	 * removed the item stacks from the filler's inventory (the manager is
-	 * Minecraft-free); exactly {@code order.count} units must be delivered.
+	 * Delivers (part of) an order: the goods go to the poster's mailbox, the
+	 * filler is paid {@code price * delivered} from the escrow, and the order is
+	 * marked FILLED once every unit has arrived — otherwise it stays OPEN with a
+	 * larger {@link Order#delivered}. The caller has already removed the item
+	 * stacks from the filler's inventory (the manager is Minecraft-free).
+	 * Delivering more than the order still wants is rejected.
 	 */
 	public Result fill(UUID fillerUuid, String fillerName, String orderId, List<Delivery> items) {
 		if (fillerUuid == null) return Result.BAD_REQUEST;
@@ -411,26 +439,29 @@ public final class OrderManager {
 			if (disabled) return Result.DISABLED;
 			Order o = byId(orderId);
 			if (o == null) return Result.NOT_FOUND;
-			long nowMs = now.getAsLong();
-			if (!o.isOpen() || nowMs >= o.expiresAt) return Result.CLOSED;
+			if (!o.isOpen()) return Result.CLOSED;
 			if (o.buyer.equals(fillerUuid.toString())) return Result.OWN_ORDER;
 			if (items == null || items.isEmpty()) return Result.BAD_REQUEST;
 
-			int delivered = 0;
+			int delivering = 0;
 			for (Delivery d : items) {
 				if (d == null || d.itemJson() == null || d.count() < 1) return Result.BAD_REQUEST;
 				if (!o.itemId.equals(d.itemId())) return Result.ITEM_MISMATCH;
-				delivered += d.count();
+				delivering += d.count();
 			}
-			if (delivered != o.count) return Result.ITEM_MISMATCH;
+			if (delivering < 1 || delivering > o.remaining()) return Result.ITEM_MISMATCH;
 
+			long nowMs = now.getAsLong();
 			UUID buyer = UUID.fromString(o.buyer);
 			if (mailbox.isDisabled()) return Result.IO_ERROR;
 
+			// Mail ids stay unique across partial fills: the running delivered
+			// count is the sequence base, and each fill advances it by at least
+			// the number of mail rows it creates.
 			List<String> mailIds = new ArrayList<>();
-			int index = 0;
+			int seq = o.delivered;
 			for (Delivery d : items) {
-				String mailId = "mb_ord_" + o.id + "_" + index++;
+				String mailId = "mb_ord_" + o.id + "_" + seq++;
 				if (mailbox.exists(buyer, mailId)) {
 					mailIds.add(mailId);
 					continue;
@@ -444,21 +475,31 @@ public final class OrderManager {
 				mailIds.add(mailId);
 			}
 
+			long payout = o.escrowFor(delivering);
 			TxResult r = economy.apply(List.of(new Move(Acct.escrow(o.id), Acct.player(fillerUuid),
-					o.total(), "order.payout:" + o.id, o.id)), true);
+					payout, "order.payout:" + o.id, o.id)), true);
 			if (r != TxResult.OK) {
 				for (String undo : mailIds) mailbox.remove(buyer, undo);
 				return Result.IO_ERROR;
 			}
 
-			o.status = FILLED;
-			o.filler = fillerUuid.toString();
-			o.fillerName = fillerName;
-			o.filledAt = nowMs;
-			save();
-			MarketNotifier n = notifier;
-			if (n != null) {
-				n.orderFilled(o.buyer, o.itemId, o.label, o.count, o.total(), safe(fillerName), o.id);
+			o.delivered += delivering;
+			if (o.isComplete()) {
+				o.status = FILLED;
+				o.filler = fillerUuid.toString();
+				o.fillerName = fillerName;
+				o.filledAt = nowMs;
+				save();
+				MarketNotifier n = notifier;
+				if (n != null) {
+					n.orderFilled(o.buyer, o.itemId, o.label, o.count, o.total(), safe(fillerName), o.id);
+				}
+			} else {
+				save();
+				MarketNotifier n = notifier;
+				if (n != null) {
+					n.orderFilled(o.buyer, o.itemId, o.label, delivering, payout, safe(fillerName), o.id);
+				}
 			}
 			updated(o);
 			return Result.OK;
@@ -477,8 +518,9 @@ public final class OrderManager {
 			if (actor != null && !admin && !o.buyer.equals(actor.toString())) return Result.OWN_ORDER;
 			String reason = admin && actor != null && !o.buyer.equals(actor.toString())
 					? "order.admin_cancel:" + o.id : "order.refund:" + o.id;
+			long refund = o.remainingEscrow();
 			TxResult r = economy.apply(List.of(new Move(Acct.escrow(o.id), Acct.player(UUID.fromString(o.buyer)),
-					o.total(), reason, o.id)), true);
+					refund, reason, o.id)), true);
 			if (r != TxResult.OK) return Result.IO_ERROR;
 			o.status = CANCELLED;
 			o.closedAt = now.getAsLong();
@@ -488,26 +530,16 @@ public final class OrderManager {
 		}
 	}
 
-	/** Refunds and closes OPEN orders past their deadline. Idempotent. */
-	public void closeExpired(long nowMs) {
+	// ---- maintenance --------------------------------------------------------
+
+	/**
+	 * Periodic maintenance. Orders never expire, so this only prunes old
+	 * FILLED/CANCELLED rows from the history after {@link #HISTORY_KEEP_MS}.
+	 * Idempotent and cheap to call every tick.
+	 */
+	public void pruneHistory(long nowMs) {
 		synchronized (Market.LOCK) {
 			if (disabled) return;
-			boolean changed = false;
-			for (Order o : orders) {
-				if (o.isOpen() && nowMs >= o.expiresAt) {
-					TxResult r = economy.apply(List.of(new Move(Acct.escrow(o.id), Acct.player(UUID.fromString(o.buyer)),
-							o.total(), "order.refund:" + o.id, o.id)), true);
-					if (r != TxResult.OK) {
-						ClaimMap.LOGGER.error("[timesmp] Order refund failed for {} ({}); retrying next tick", o.id, r);
-						continue;
-					}
-					o.status = EXPIRED;
-					o.closedAt = nowMs;
-					changed = true;
-					updated(o);
-				}
-			}
-			if (changed) save();
 			if (nowMs - lastPruneMs > 3_600_000L) {
 				lastPruneMs = nowMs;
 				if (pruneOld(nowMs)) save();

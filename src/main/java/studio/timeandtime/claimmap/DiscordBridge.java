@@ -946,10 +946,13 @@ public final class DiscordBridge implements DiscordGateway.Listener {
 				out.append("… และอีก ").append(orders.size() - 10).append(" ใบ\n");
 				break;
 			}
-			out.append("• `").append(o.id).append("` **").append(o.label).append("** x").append(o.count)
-					.append(" — ").append(Money.format(o.price)).append(' ').append(currency)
-					.append("/ชิ้น (รวม ").append(Money.format(o.total())).append(") · ผู้ลง ").append(o.buyerName)
-					.append(" · สถานะ ").append(o.status).append('\n');
+			out.append("• `").append(o.id).append("` **").append(o.label).append("** x").append(o.count);
+			if (o.delivered > 0) {
+				out.append(" (ส่งแล้ว ").append(o.delivered).append("/").append(o.count).append(")");
+			}
+			out.append(" — ").append(Money.format(o.price)).append(' ').append(currency)
+					.append("/ชิ้น (คงเหลือ ").append(Money.format(o.remainingEscrow())).append(") · ผู้ลง ")
+					.append(o.buyerName).append(" · สถานะ ").append(o.status).append('\n');
 		}
 		if (orders.isEmpty()) out.append("_(ว่าง)_\n");
 		out.append("อ่านอย่างเดียว — ลงออเดอร์/ส่งของทําในเกมด้วย `/order`");

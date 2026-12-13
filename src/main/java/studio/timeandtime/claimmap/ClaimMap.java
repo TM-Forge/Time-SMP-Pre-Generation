@@ -452,7 +452,7 @@ public class ClaimMap implements ModInitializer {
 			if (worldManager != null) worldManager.tick();
 			if (groundItemCleaner != null) groundItemCleaner.tick(srv);
 			if (heldPriceTicker != null) heldPriceTicker.tick(srv);
-			if (orders != null) orders.closeExpired(System.currentTimeMillis());
+			if (orders != null) orders.pruneHistory(System.currentTimeMillis());
 			if (staticAntiCheat != null) staticAntiCheat.tick(srv);
 			if (staticCombatTag != null) staticCombatTag.tick(srv);
 			if (staticPlaytime != null) staticPlaytime.tick(srv);

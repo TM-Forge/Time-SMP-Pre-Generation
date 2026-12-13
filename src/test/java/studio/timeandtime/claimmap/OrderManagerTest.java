@@ -98,12 +98,57 @@ class OrderManagerTest {
 	}
 
 	@Test
-	void aWrongItemOrCountIsRejected() {
+	void aWrongItemIsRejected() {
 		String id = post(alice, "Alice", 5, 1000L);
-		assertEquals(OrderManager.Result.ITEM_MISMATCH, orders.fill(bob, "Bob", id, deliver(4)));
 		assertEquals(OrderManager.Result.ITEM_MISMATCH, orders.fill(bob, "Bob", id,
 				List.of(new OrderManager.Delivery(ITEM, "minecraft:emerald", 5, "Emerald"))));
 		assertEquals(5000L, econ.escrowBalance(id));
+	}
+
+	@Test
+	void overDeliveryIsRejected() {
+		String id = post(alice, "Alice", 5, 1000L);
+		assertEquals(OrderManager.Result.ITEM_MISMATCH, orders.fill(bob, "Bob", id, deliver(6)));
+		assertEquals(5000L, econ.escrowBalance(id));
+		assertEquals(OrderManager.OPEN, orders.find(id).status);
+	}
+
+	@Test
+	void partialDeliveryPaysOnlyForWhatWasDelivered() {
+		String id = post(alice, "Alice", 5, 1000L);
+		long bobBefore = econ.balance(bob);
+
+		assertEquals(OrderManager.Result.OK, orders.fill(bob, "Bob", id, deliver(2)));
+		OrderManager.Order o = orders.find(id);
+		assertEquals(OrderManager.OPEN, o.status);
+		assertEquals(2, o.delivered);
+		assertEquals(3, o.remaining());
+		assertEquals(bobBefore + 2000L, econ.balance(bob));
+		assertEquals(3000L, econ.escrowBalance(id));
+		assertTrue(orders.validateEscrow());
+
+		assertEquals(OrderManager.Result.OK, orders.fill(bob, "Bob", id, deliver(3)));
+		o = orders.find(id);
+		assertEquals(OrderManager.FILLED, o.status);
+		assertEquals(5, o.delivered);
+		assertEquals(bobBefore + 5000L, econ.balance(bob));
+		assertEquals(0L, econ.escrowBalance(id));
+
+		List<MailboxManager.MailEntry> mail = mailbox.list(alice);
+		assertEquals(2, mail.size());
+		assertEquals(5, mail.get(0).count() + mail.get(1).count());
+	}
+
+	@Test
+	void partialDeliveryRefundsOnlyTheRemainderOnCancel() {
+		long before = econ.balance(alice);
+		String id = post(alice, "Alice", 5, 1000L);
+		assertEquals(OrderManager.Result.OK, orders.fill(bob, "Bob", id, deliver(2)));
+		// The poster cancels the rest: gets back the 3 units still escrowed.
+		assertEquals(OrderManager.Result.OK, orders.cancel(alice, false, id));
+		assertEquals(before - 2000L, econ.balance(alice));
+		assertEquals(0L, econ.escrowBalance(id));
+		assertEquals(OrderManager.CANCELLED, orders.find(id).status);
 	}
 
 	@Test
@@ -131,14 +176,15 @@ class OrderManagerTest {
 	}
 
 	@Test
-	void expiryRefundsThePoster() {
-		long before = econ.balance(alice);
+	void ordersNeverExpireAndStayOpen() {
 		String id = post(alice, "Alice", 5, 1000L);
-		clock += OrderManager.DEFAULT_HOURS * 3_600_000L + 1000L;
-		orders.closeExpired(clock);
-		assertEquals(OrderManager.EXPIRED, orders.find(id).status);
-		assertEquals(before, econ.balance(alice));
-		assertEquals(0L, econ.escrowBalance(id));
+		clock += 90L * 24 * 3_600_000L; // 90 days later
+		orders.pruneHistory(clock);
+		OrderManager.Order o = orders.find(id);
+		assertNotNull(o);
+		assertEquals(OrderManager.OPEN, o.status);
+		assertFalse(orders.openOrders().isEmpty());
+		assertEquals(5000L, econ.escrowBalance(id));
 	}
 
 	@Test

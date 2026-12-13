@@ -10,7 +10,7 @@ import java.time.format.DateTimeFormatter;
 /**
  * Renders the order board as colored Discord embed cards in a dedicated channel
  * ({@link ClaimMapConfig#discordOrderChannelId}). A new order posts a blue
- * "new" card; filling, cancelling or expiry edits that same message into the
+ * "new" card; filling (in full) or cancelling edits that same message into the
  * matching color. The poster is still told in-game by the existing
  * {@link MarketNotifier}; nothing is announced in the main Discord channel.
  *
@@ -22,7 +22,6 @@ public final class OrderBoardDiscord implements OrderManager.Board {
 	private static final int COLOR_NEW = 0x5865F2;
 	private static final int COLOR_FILLED = 0x57F287;
 	private static final int COLOR_CANCELLED = 0xED4245;
-	private static final int COLOR_EXPIRED = 0x99AAB5;
 
 	private static final String FOOTER = "Time SMP • Order Board";
 	/** Thai wall-clock formatting for the card timestamps. */
@@ -89,9 +88,13 @@ public final class OrderBoardDiscord implements OrderManager.Board {
 		fields.add(field("ผู้ลง", safe(o.buyerName)));
 		fields.add(field("ไอเท็ม", safe(o.label) + " x" + o.count));
 		fields.add(field("ราคา/ชิ้น", Money.format(o.price)));
-		fields.add(field("รวม (escrow)", Money.format(o.total())));
-		fields.add(field("หมดอายุ", TIME.format(Instant.ofEpochMilli(o.expiresAt))));
-		if (OrderManager.FILLED.equals(o.status)) {
+		boolean filled = OrderManager.FILLED.equals(o.status);
+		fields.add(field(filled ? "จ่ายรวม" : "คงเหลือ (escrow)",
+				Money.format(filled ? o.total() : o.remainingEscrow())));
+		if (o.delivered > 0) {
+			fields.add(field("ส่งแล้ว", o.delivered + "/" + o.count));
+		}
+		if (filled) {
 			fields.add(field("เต็มโดย", safe(o.fillerName)));
 			if (o.filledAt != null) {
 				fields.add(field("เวลาที่เติม", TIME.format(Instant.ofEpochMilli(o.filledAt))));
@@ -116,15 +119,18 @@ public final class OrderBoardDiscord implements OrderManager.Board {
 	private static String title(OrderManager.Order o) {
 		String suffix = " • " + o.id;
 		if (OrderManager.FILLED.equals(o.status)) return "✅ ออเดอร์เต็มแล้ว" + suffix;
-		if (OrderManager.CANCELLED.equals(o.status)) return "❌ ยกเลิก" + suffix;
-		if (OrderManager.EXPIRED.equals(o.status)) return "⌛ หมดอายุ" + suffix;
+		if (OrderManager.CANCELLED.equals(o.status) || OrderManager.EXPIRED.equals(o.status)) {
+			return "❌ ปิด/ยกเลิก" + suffix;
+		}
+		if (o.delivered > 0) return "🛒 ออเดอร์ใหม่ (ส่งแล้ว " + o.delivered + "/" + o.count + ")" + suffix;
 		return "🛒 ออเดอร์ใหม่" + suffix;
 	}
 
 	private static int color(OrderManager.Order o) {
 		if (OrderManager.FILLED.equals(o.status)) return COLOR_FILLED;
-		if (OrderManager.CANCELLED.equals(o.status)) return COLOR_CANCELLED;
-		if (OrderManager.EXPIRED.equals(o.status)) return COLOR_EXPIRED;
+		if (OrderManager.CANCELLED.equals(o.status) || OrderManager.EXPIRED.equals(o.status)) {
+			return COLOR_CANCELLED;
+		}
 		return COLOR_NEW;
 	}
 

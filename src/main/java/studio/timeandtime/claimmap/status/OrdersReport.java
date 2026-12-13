@@ -52,18 +52,18 @@ public final class OrdersReport {
 	public String csv(Map<String, String> query) {
 		List<OrderManager.Order> rows = filter(query);
 		StringBuilder out = new StringBuilder(256);
-		out.append("id,item,itemId,count,unitPrice,total,buyer,status,createdAt,expiresAt,filler\n");
+		out.append("id,item,itemId,count,delivered,unitPrice,total,buyer,status,createdAt,filler\n");
 		for (OrderManager.Order o : rows) {
 			out.append(csvCell(o.id)).append(',')
 					.append(csvCell(o.label)).append(',')
 					.append(csvCell(o.itemId)).append(',')
 					.append(o.count).append(',')
+					.append(o.delivered).append(',')
 					.append(money(o.price)).append(',')
 					.append(money(o.total())).append(',')
 					.append(csvCell(o.buyerName)).append(',')
 					.append(csvCell(o.status)).append(',')
 					.append(o.createdAt).append(',')
-					.append(o.expiresAt).append(',')
 					.append(csvCell(o.fillerName)).append('\n');
 		}
 		return out.toString();
@@ -75,12 +75,13 @@ public final class OrdersReport {
 		j.addProperty("item", o.label);
 		j.addProperty("itemId", o.itemId);
 		j.addProperty("count", o.count);
+		j.addProperty("delivered", o.delivered);
+		j.addProperty("remaining", o.remaining());
 		j.addProperty("price", Money.toEria(o.price));
 		j.addProperty("total", Money.toEria(o.total()));
 		j.addProperty("buyer", o.buyerName);
 		j.addProperty("status", o.status);
 		j.addProperty("createdAt", o.createdAt);
-		j.addProperty("expiresAt", o.expiresAt);
 		if (o.fillerName != null) j.addProperty("filler", o.fillerName);
 		if (o.filledAt != null) j.addProperty("filledAt", o.filledAt);
 		if (o.closedAt != null) j.addProperty("closedAt", o.closedAt);

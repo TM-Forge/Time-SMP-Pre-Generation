@@ -753,7 +753,7 @@
         '<td>' + esc(o.buyer || "-") + '</td>' +
         '<td class="muted-cell">' + esc(o.filler || "-") + '</td>' +
         '<td class="muted-cell">' + esc(o.status || "-") + '</td>' +
-        '<td class="muted-cell">' + (o.expiresAt ? esc(fmtDateTime(o.expiresAt)) : "-") + '</td>' +
+        '<td class="muted-cell">' + esc((o.delivered || 0) + "/" + (o.count || 0)) + '</td>' +
         '</tr>';
     }).join("") : '<tr><td colspan="9" class="muted-cell">ยังไม่มีออเดอร์</td></tr>');
   }

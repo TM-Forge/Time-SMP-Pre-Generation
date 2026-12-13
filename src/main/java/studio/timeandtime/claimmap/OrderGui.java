@@ -75,16 +75,24 @@ public final class OrderGui {
 			lore.add(Component.literal("§7------------------------"));
 			lore.add(Component.literal("§eผู้ลง: §f" + safe(o.buyerName) + (own ? " §a(ของคุณ)" : "")));
 			lore.add(Component.literal("§eต้องการ: §f" + o.count + " §7ชิ้น"));
+			if (o.delivered > 0) {
+				lore.add(Component.literal("§eส่งแล้ว: §a" + o.delivered + "§7/§f" + o.count
+						+ " §7(เหลือ §f" + o.remaining() + "§7)"));
+			}
 			lore.add(Component.literal("§eราคา/ชิ้น: §6" + Money.format(o.price) + " " + currency));
-			lore.add(Component.literal("§eรวมทั้งสิ้น: §6" + Money.format(o.total()) + " " + currency));
-			lore.add(Component.literal("§eเหลือเวลา: §f" + timeLeft(o.expiresAt)));
+			lore.add(Component.literal("§eเงินที่กันไว้: §6" + Money.format(o.remainingEscrow()) + " " + currency));
+			lore.add(Component.literal("§8ออเดอร์ไม่หมดอายุ — อยู่จนกว่าจะเต็มหรือผู้ลงยกเลิก"));
 			lore.add(Component.literal("§7------------------------"));
 			if (own) {
 				lore.add(Component.literal("§c[คลิก] ยกเลิกออเดอร์นี้ (คืนเงินที่กันไว้)"));
-			} else if (have >= o.count) {
-				lore.add(Component.literal("§a[คลิกซ้าย] ส่งของให้ออเดอร์นี้"));
+			} else if (have >= 1) {
+				int send = Math.min(have, o.remaining());
+				lore.add(Component.literal("§a[คลิกซ้าย] ส่งของให้ออเดอร์นี้ §7(ส่ง " + send + " ชิ้น)"));
+				if (have < o.remaining()) {
+					lore.add(Component.literal("§7ส่งบางส่วนได้ — ของในกระเป๋า " + have + " ชิ้น"));
+				}
 			} else {
-				lore.add(Component.literal("§cของคุณมี " + have + "/" + o.count + " ชิ้น — ยังส่งไม่ได้"));
+				lore.add(Component.literal("§cคุณไม่มี " + ItemRegistryAdapter.label(o.itemId) + " ในกระเป๋า"));
 			}
 			display.set(DataComponents.LORE, new ItemLore(lore));
 			container.setItem(slot, display);
@@ -120,10 +128,13 @@ public final class OrderGui {
 		String selectedId = pending.get(player.getUUID());
 		OrderManager.Order selected = selectedId == null ? null : orders.find(selectedId);
 		if (selected != null && selected.isOpen() && !selected.buyer.equals(player.getUUID().toString())) {
+			int have = countInInventory(player, selected.itemId);
+			int send = Math.min(have, selected.remaining());
+			long payout = safeTotal(selected.price, send);
 			container.setItem(48, GuiButtons.button(GuiButtons.TAG,
 					Component.literal("§a[✔ ยืนยันส่งของ]"),
-					List.of(Component.literal("§7ส่ง §f" + selected.label + " §7x" + selected.count),
-							Component.literal("§7รับเงิน §6" + Money.format(selected.total()) + " " + currency))));
+					List.of(Component.literal("§7ส่ง §f" + selected.label + " §7x" + send),
+							Component.literal("§7รับเงิน §6" + Money.format(payout) + " " + currency))));
 			container.setItem(50, GuiButtons.button(GuiButtons.ABANDON,
 					Component.literal("§c[✘ ยกเลิกการส่ง]"), List.of()));
 		} else if (selectedId != null) {
@@ -165,9 +176,9 @@ public final class OrderGui {
 			open(sp, page);
 			return;
 		}
-		if (countInInventory(sp, o.itemId) < o.count) {
-			sp.sendSystemMessage(Component.literal("§cคุณต้องมี " + o.count + " ชิ้นของ "
-					+ ItemRegistryAdapter.label(o.itemId) + " ไว้ในกระเป๋าก่อน"));
+		if (countInInventory(sp, o.itemId) < 1) {
+			sp.sendSystemMessage(Component.literal("§cคุณต้องมี " + ItemRegistryAdapter.label(o.itemId)
+					+ " อย่างน้อย 1 ชิ้นในกระเป๋าก่อน (ส่งบางส่วนได้)"));
 			return;
 		}
 		pending.put(sp.getUUID(), o.id);
@@ -183,19 +194,26 @@ public final class OrderGui {
 			open(sp, 0);
 			return;
 		}
-		List<OrderManager.Delivery> deliveries = takeItems(sp, o.itemId, o.count);
+		int send = Math.min(countInInventory(sp, o.itemId), o.remaining());
+		if (send < 1) {
+			sp.sendSystemMessage(Component.literal("§cของคุณมีของไม่ครบแล้ว กรุณาลองใหม่"));
+			open(sp, 0);
+			return;
+		}
+		List<OrderManager.Delivery> deliveries = takeItems(sp, o.itemId, send);
 		if (deliveries == null) {
 			sp.sendSystemMessage(Component.literal("§cของคุณมีของไม่ครบแล้ว กรุณาลองใหม่"));
 			open(sp, 0);
 			return;
 		}
+		long payout = safeTotal(o.price, send);
 		OrderManager.Result r = mgr.fill(sp.getUUID(), sp.getGameProfile().name(), o.id, deliveries);
 		if (r != OrderManager.Result.OK) {
 			giveBack(sp, deliveries);
 			sp.sendSystemMessage(Component.literal("§cส่งของไม่สำเร็จ: " + errorText(r)));
 		} else {
-			sp.sendSystemMessage(Component.literal("§a[ออเดอร์] ส่งของสำเร็จ! ได้รับ "
-					+ Money.format(o.total()) + " " + (ClaimMap.instance() == null ? "Coin"
+			sp.sendSystemMessage(Component.literal("§a[ออเดอร์] ส่งของสำเร็จ! ส่ง " + send + " ชิ้น ได้รับ "
+					+ Money.format(payout) + " " + (ClaimMap.instance() == null ? "Coin"
 							: ClaimMap.instance().config().currencyName)));
 		}
 		open(sp, 0);
@@ -402,17 +420,6 @@ public final class OrderGui {
 		ItemStack held = player.getMainHandItem();
 		if (held == null || held.isEmpty()) return "§7(มือหลักว่างเปล่า)";
 		return "§7ในมือ: §f" + held.getHoverName().getString() + " x" + held.getCount();
-	}
-
-	private static String timeLeft(long expiresAt) {
-		long ms = expiresAt - System.currentTimeMillis();
-		if (ms <= 0) return "หมดอายุแล้ว";
-		long m = ms / 60_000L;
-		long h = m / 60L;
-		long d = h / 24L;
-		if (d > 0) return d + " วัน " + (h % 24) + " ชม.";
-		if (h > 0) return h + " ชม. " + (m % 60) + " นาที";
-		return Math.max(1, m) + " นาที";
 	}
 
 	private static String safe(String s) {
