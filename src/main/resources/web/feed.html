@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
+<title>Time SMP - แชท &amp; ประกาศ</title>
+<link rel="stylesheet" href="app.css">
+</head>
+<body data-page="feed">
+<div class="wrap">
+
+<header class="topbar" id="topbar"></header>
+
+  <section class="block anchor" id="chat">
+    <div class="block-head"><h2>แชทในเกม</h2><span class="muted">ข้อความที่ผู้เล่นพิมพ์ในเกม (รวมข้อความที่ส่งเข้ามาจาก Discord) — อ่านอย่างเดียว</span></div>
+    <div class="panel">
+      <div class="sales-top">
+        <div class="sales-filters">
+          <input id="chat-player" type="search" placeholder="กรองตามชื่อผู้เล่น" autocomplete="off">
+          <button type="button" class="btn" id="chat-apply">กรอง</button>
+          <button type="button" class="btn" id="chat-clear">ล้าง</button>
+        </div>
+        <div class="sales-kpis">
+          <div class="sales-kpi"><span>ข้อความที่แสดง</span><b id="c-lines">-</b><small id="c-lines-sub">&nbsp;</small></div>
+        </div>
+      </div>
+      <div class="chat-log" id="chat-log"><div class="muted-cell">Waiting for data...</div></div>
+      <div class="note">
+        หน้านี้ดึงจากบันทึกเหตุการณ์ของเซิร์ฟเวอร์ (<code>/api/events</code>) เฉพาะบรรทัดแชท จึงเป็นประวัติจริงและคงอยู่ข้ามการรีสตาร์ท
+      </div>
+    </div>
+  </section>
+
+  <section class="block anchor" id="feed">
+    <div class="block-head"><h2>ประกาศออเดอร์ &amp; ประมูล</h2><span class="muted">การแจ้งเตือนเดียวกับที่ม็อดโพสต์ลง Discord (การ์ดสี) — อัปเดตเมื่อมีออเดอร์ใหม่/ส่งของ/ยกเลิก และเมื่อมีผู้บิด/ปิดประมูล</span></div>
+    <div class="panel">
+      <div class="sales-top">
+        <div class="sales-filters">
+          <select id="feed-kind">
+            <option value="">ทั้งหมด</option>
+            <option value="order">ออเดอร์</option>
+            <option value="auction">ประมูล</option>
+          </select>
+          <button type="button" class="btn" id="feed-apply">กรอง</button>
+        </div>
+        <div class="sales-kpis">
+          <div class="sales-kpi"><span>ประกาศที่แสดง</span><b id="f-count">-</b><small id="f-count-sub">&nbsp;</small></div>
+        </div>
+      </div>
+      <div class="feed-cards" id="feed-cards"><div class="muted-cell">Waiting for data...</div></div>
+      <div class="note">
+        การ์ดเหล่านี้คือสำเนาของประกาศที่ส่งลงช่อง Discord — <strong>ไม่ต้องเปิด Discord ก็ดูได้</strong>
+        สีขอบการ์ดสื่อสถานะ: ฟ้า = ใหม่, เขียว = สำเร็จ/ขายแล้ว, แดง = ยกเลิก, เทา = จบโดยไม่มีผู้สนใจ
+      </div>
+    </div>
+  </section>
+
+<div class="foot">Time SMP status dashboard &middot; chat &amp; board feed are read-only &middot; served by the mod's Java HttpServer</div>
+</div>
+<script src="app.js"></script>
+</body>
+</html>

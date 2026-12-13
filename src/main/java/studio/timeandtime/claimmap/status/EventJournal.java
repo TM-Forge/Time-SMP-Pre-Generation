@@ -147,6 +147,10 @@ public final class EventJournal {
 	}
 
 	public List<JsonObject> readRecent(int limit, String catFilter, String playerFilter) {
+		return readRecent(limit, catFilter, playerFilter, null);
+	}
+
+	public List<JsonObject> readRecent(int limit, String catFilter, String playerFilter, String eventFilter) {
 		List<JsonObject> out = new ArrayList<>();
 		if (!Files.exists(dir)) return out;
 		List<Path> files = new ArrayList<>();
@@ -174,6 +178,10 @@ public final class EventJournal {
 								&& (!o.has("player") || !playerFilter.equalsIgnoreCase(o.get("player").getAsString()))) {
 							continue;
 						}
+						if (eventFilter != null && !eventFilter.isBlank()
+								&& (!o.has("event") || !eventFilter.equalsIgnoreCase(o.get("event").getAsString()))) {
+							continue;
+						}
 						buf.add(o);
 					} catch (RuntimeException ignored) {
 					}
@@ -189,9 +197,13 @@ public final class EventJournal {
 	}
 
 	public String toJson(int limit, String cat, String player) {
+		return toJson(limit, cat, player, null);
+	}
+
+	public String toJson(int limit, String cat, String player, String event) {
 		JsonObject root = new JsonObject();
 		JsonArray arr = new JsonArray();
-		for (JsonObject o : readRecent(limit, cat, player)) arr.add(o);
+		for (JsonObject o : readRecent(limit, cat, player, event)) arr.add(o);
 		root.add("events", arr);
 		return GSON.toJson(root);
 	}

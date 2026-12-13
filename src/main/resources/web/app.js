@@ -1864,6 +1864,106 @@
     });
   }
 
+  /* ---------------- chat & board feed ---------------- */
+
+  var chatPlayer = "";
+  var feedKind = "";
+
+  function chatQuery() {
+    var p = ["cat=player", "event=CHAT", "limit=300"];
+    if (chatPlayer) p.push("player=" + encodeURIComponent(chatPlayer));
+    return p.join("&");
+  }
+
+  function fetchChat() {
+    fetch(withToken("/api/events?" + chatQuery()), { cache: "no-store" })
+      .then(function (r) { if (!r.ok) throw new Error(String(r.status)); return r.json(); })
+      .then(renderChat)
+      .catch(function () {
+        setHTML("chat-log", '<div class="muted-cell">โหลดแชทไม่ได้</div>');
+      });
+  }
+
+  function renderChat(d) {
+    // The API returns newest first; show oldest first like a chat window.
+    var rows = (d.events || []).slice().reverse();
+    setText("c-lines", rows.length);
+    setText("c-lines-sub", "บรรทัด");
+    setHTML("chat-log", rows.length ? rows.map(function (e) {
+      return '<div class="chat-line">'
+        + '<span class="chat-time">' + esc(fmtTime(e.t)) + '</span>'
+        + '<span class="chat-name" title="' + esc(e.player || "") + '">' + esc(e.player || "?") + '</span>'
+        + '<span class="chat-text">' + esc(e.detail || "") + '</span>'
+        + '</div>';
+    }).join("") : '<div class="muted-cell">ยังไม่มีข้อความแชท</div>');
+    var log = $("chat-log");
+    if (log) log.scrollTop = log.scrollHeight;
+  }
+
+  function fetchFeed() {
+    var url = "/api/feed?limit=100" + (feedKind ? "&kind=" + encodeURIComponent(feedKind) : "");
+    fetch(withToken(url), { cache: "no-store" })
+      .then(function (r) { if (!r.ok) throw new Error(String(r.status)); return r.json(); })
+      .then(renderFeed)
+      .catch(function () {
+        setHTML("feed-cards", '<div class="muted-cell">โหลดประกาศไม่ได้</div>');
+      });
+  }
+
+  function dcColor(c) {
+    if (typeof c === "number") return "#" + ("000000" + (c & 0xffffff).toString(16)).slice(-6);
+    return "#5b8cff";
+  }
+
+  function renderFeed(d) {
+    var rows = d.feed || [];
+    setText("f-count", rows.length);
+    setText("f-count-sub", "รายการ");
+    setHTML("feed-cards", rows.length ? rows.map(function (e) {
+      var em = e.embed || {};
+      var fields = em.fields || [];
+      var kindLabel = e.kind === "auction" ? "ประมูล" : "ออเดอร์";
+      return '<div class="dc-card" style="border-left-color:' + esc(dcColor(em.color)) + '">'
+        + '<div class="dc-head"><span class="dc-kind">' + esc(kindLabel) + '</span>'
+        + '<span class="dc-title">' + esc(em.title || "-") + '</span>'
+        + '<span class="dc-time">' + esc(e.t ? new Date(e.t).toLocaleString() : "") + '</span></div>'
+        + '<div class="dc-fields">' + fields.map(function (f) {
+            return '<div class="dc-field"><span>' + esc(f.name || "")
+              + '</span><b>' + esc(f.value || "-") + '</b></div>';
+          }).join("") + '</div>'
+        + (em.footer && em.footer.text ? '<div class="dc-foot">' + esc(em.footer.text) + '</div>' : '')
+        + '</div>';
+    }).join("") : '<div class="muted-cell">ยังไม่มีประกาศออเดอร์หรือประมูล</div>');
+  }
+
+  function bindFeedControls() {
+    var apply = $("chat-apply");
+    if (apply) apply.addEventListener("click", function () {
+      var el = $("chat-player");
+      chatPlayer = el ? el.value.trim() : "";
+      fetchChat();
+    });
+    var clear = $("chat-clear");
+    if (clear) clear.addEventListener("click", function () {
+      var el = $("chat-player");
+      if (el) el.value = "";
+      chatPlayer = "";
+      fetchChat();
+    });
+    var p = $("chat-player");
+    if (p) p.addEventListener("keydown", function (ev) {
+      if (ev.key === "Enter") { chatPlayer = p.value.trim(); fetchChat(); }
+    });
+    var fk = $("feed-kind");
+    if (fk) fk.addEventListener("change", function () { feedKind = fk.value; fetchFeed(); });
+    var fa = $("feed-apply");
+    if (fa) fa.addEventListener("click", function () {
+      var el = $("feed-kind");
+      feedKind = el ? el.value : "";
+      fetchFeed();
+    });
+  }
+
   /* ---------------- pages & navigation ---------------- */
 
   var PAGES = [
@@ -1872,6 +1972,7 @@
     { id: "fees", href: "fees.html", label: "ค่าธรรมเนียม" },
     { id: "market", href: "market.html", label: "ร้านค้าเซิร์ฟเวอร์" },
     { id: "orders", href: "orders.html", label: "กระดานออเดอร์" },
+    { id: "feed", href: "feed.html", label: "แชท & ประกาศ" },
     { id: "integrations", href: "integrations.html", label: "Discord & ม็อด" },
     { id: "admin", href: "admin.html", label: "ผู้ดูแล" },
     { id: "about", href: "about.html", label: "เกี่ยวกับ" }
@@ -1932,6 +2033,12 @@
     } else if (PAGE === "orders") {
       fetchOrders();
       setInterval(fetchOrders, 60000);
+    } else if (PAGE === "feed") {
+      bindFeedControls();
+      fetchChat();
+      fetchFeed();
+      setInterval(fetchChat, 15000);
+      setInterval(fetchFeed, 15000);
     } else if (PAGE === "integrations") {
       fetchDiscord();
       fetchMods();

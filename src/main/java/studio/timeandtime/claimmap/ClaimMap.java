@@ -107,6 +107,7 @@ public class ClaimMap implements ModInitializer {
 	private static volatile studio.timeandtime.claimmap.antixray.AntiXrayEngine staticAntiXray;
 	private static volatile studio.timeandtime.claimmap.anticheat.AntiCheatManager staticAntiCheat;
 	private static volatile studio.timeandtime.claimmap.status.EventJournal staticEvents;
+	private static volatile studio.timeandtime.claimmap.status.BoardFeed staticFeed;
 	private static volatile studio.timeandtime.claimmap.status.PlaytimeStore staticPlaytime;
 	private static volatile studio.timeandtime.claimmap.status.PlacedTracker staticPlaced;
 	private static volatile studio.timeandtime.claimmap.image.ImageStore staticImages;
@@ -131,6 +132,11 @@ public class ClaimMap implements ModInitializer {
 
 	public static studio.timeandtime.claimmap.status.EventJournal events() {
 		return staticEvents;
+	}
+
+	/** Order/auction notification feed behind the web dashboard. */
+	public static studio.timeandtime.claimmap.status.BoardFeed feed() {
+		return staticFeed;
 	}
 
 	public static studio.timeandtime.claimmap.status.PlaytimeStore playtime() {
@@ -315,9 +321,10 @@ public class ClaimMap implements ModInitializer {
 		playerMarket = new PlayerMarket(config.dataDir(), config, economy, mailbox, System::currentTimeMillis);
 		playerMarket.load();
 		salesTracker = new SalesTracker(config.dataDir(), System::currentTimeMillis, config.statusSalesMaxScan);
+		staticFeed = new studio.timeandtime.claimmap.status.BoardFeed(config.dataDir().resolve("feed.jsonl"));
 		discordBridge = new DiscordBridge(config, accounts, economy, salesTracker);
 		discordBridge.register();
-		orders.attachBoard(new OrderBoardDiscord(config, orders));
+		orders.attachBoard(new OrderBoardDiscord(config, orders, staticFeed));
 		purchasesTracker = new PurchaseTracker(config.dataDir(), System::currentTimeMillis);
 		shop = new ShopManager(config, economy, mailbox, prices, System::currentTimeMillis);
 		shop.attachAuctions(auctions);
@@ -335,7 +342,7 @@ public class ClaimMap implements ModInitializer {
 		marketNotifier = new MarketNotifier(noticeStore, config, System::currentTimeMillis);
 		noticeDelivery = new MarketNoticeDelivery(noticeStore, config);
 		auctions.attachNotifier(marketNotifier);
-		auctions.attachBoard(new AuctionBoardDiscord(config, auctions));
+		auctions.attachBoard(new AuctionBoardDiscord(config, auctions, staticFeed));
 		playerMarket.attachNotifier(marketNotifier);
 		orders.attachNotifier(marketNotifier);
 		auctions.attachPurchases(purchasesTracker);

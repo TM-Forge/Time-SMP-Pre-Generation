@@ -463,6 +463,12 @@ public final class DiscordBridge implements DiscordGateway.Listener {
 		String authorId = string(author, "id");
 		String linked = authorId.isBlank() ? null : config.discordLinksById().get(authorId);
 		final String name = linked != null && !linked.isBlank() ? linked : displayName(author);
+		// Keep the dashboard's in-game chat feed complete: a message relayed from
+		// Discord is chat in game too, so journal it alongside the world's own.
+		var journal = ClaimMap.events();
+		if (journal != null) {
+			journal.log("player", "CHAT", name, null, null, null, null, null, cleaned);
+		}
 		MinecraftServer server = ClaimMap.getServer();
 		if (server == null) return;
 		// Rendered exactly like a normal player chat line ("<name> message")

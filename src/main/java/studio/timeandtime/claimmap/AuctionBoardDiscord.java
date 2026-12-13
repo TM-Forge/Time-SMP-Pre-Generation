@@ -2,6 +2,7 @@ package studio.timeandtime.claimmap;
 
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
+import studio.timeandtime.claimmap.status.BoardFeed;
 
 import java.time.Instant;
 import java.time.ZoneId;
@@ -34,15 +35,23 @@ public final class AuctionBoardDiscord implements AuctionManager.Board {
 	private final ClaimMapConfig config;
 	private final AuctionManager auctions;
 	private final DiscordRest rest;
+	/** Optional dashboard feed; the same card is mirrored there for the web UI. */
+	private final BoardFeed feed;
 
 	public AuctionBoardDiscord(ClaimMapConfig config, AuctionManager auctions) {
+		this(config, auctions, null);
+	}
+
+	public AuctionBoardDiscord(ClaimMapConfig config, AuctionManager auctions, BoardFeed feed) {
 		this.config = config;
 		this.auctions = auctions;
+		this.feed = feed;
 		this.rest = new DiscordRest(config.discordBotToken);
 	}
 
 	@Override
 	public void onPosted(AuctionManager.Auction a) {
+		if (feed != null && a != null) feed.record("auction", a.id, embed(a));
 		String channel = channelId();
 		if (channel == null || a == null) return;
 		rest.postMessage(channel, card(a)).thenAccept(response -> {
@@ -56,6 +65,7 @@ public final class AuctionBoardDiscord implements AuctionManager.Board {
 
 	@Override
 	public void onUpdated(AuctionManager.Auction a) {
+		if (feed != null && a != null) feed.record("auction", a.id, embed(a));
 		String channel = channelId();
 		if (channel == null || a == null) return;
 		String messageId = a.discordMessageId;
@@ -83,6 +93,23 @@ public final class AuctionBoardDiscord implements AuctionManager.Board {
 
 	/** Builds the full message payload for one auction card. */
 	private JsonObject card(AuctionManager.Auction a) {
+		JsonObject embed = embed(a);
+
+		JsonArray embeds = new JsonArray();
+		embeds.add(embed);
+		JsonObject payload = new JsonObject();
+		payload.add("embeds", embeds);
+		JsonObject mentions = new JsonObject();
+		mentions.add("parse", new JsonArray());
+		payload.add("allowed_mentions", mentions);
+		return payload;
+	}
+
+	/**
+	 * The embed shown on the card. Shared with the dashboard feed so the web
+	 * page and Discord render the same notification.
+	 */
+	public static JsonObject embed(AuctionManager.Auction a) {
 		JsonObject embed = new JsonObject();
 		embed.addProperty("title", title(a));
 		embed.addProperty("color", color(a));
@@ -108,15 +135,7 @@ public final class AuctionBoardDiscord implements AuctionManager.Board {
 		JsonObject footer = new JsonObject();
 		footer.addProperty("text", FOOTER);
 		embed.add("footer", footer);
-
-		JsonArray embeds = new JsonArray();
-		embeds.add(embed);
-		JsonObject payload = new JsonObject();
-		payload.add("embeds", embeds);
-		JsonObject mentions = new JsonObject();
-		mentions.add("parse", new JsonArray());
-		payload.add("allowed_mentions", mentions);
-		return payload;
+		return embed;
 	}
 
 	private static String title(AuctionManager.Auction a) {

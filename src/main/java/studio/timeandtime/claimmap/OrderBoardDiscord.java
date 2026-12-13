@@ -2,6 +2,7 @@ package studio.timeandtime.claimmap;
 
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
+import studio.timeandtime.claimmap.status.BoardFeed;
 
 import java.time.Instant;
 import java.time.ZoneId;
@@ -31,15 +32,23 @@ public final class OrderBoardDiscord implements OrderManager.Board {
 	private final ClaimMapConfig config;
 	private final OrderManager orders;
 	private final DiscordRest rest;
+	/** Optional dashboard feed; the same card is mirrored there for the web UI. */
+	private final BoardFeed feed;
 
 	public OrderBoardDiscord(ClaimMapConfig config, OrderManager orders) {
+		this(config, orders, null);
+	}
+
+	public OrderBoardDiscord(ClaimMapConfig config, OrderManager orders, BoardFeed feed) {
 		this.config = config;
 		this.orders = orders;
+		this.feed = feed;
 		this.rest = new DiscordRest(config.discordBotToken);
 	}
 
 	@Override
 	public void onPosted(OrderManager.Order o) {
+		if (feed != null && o != null) feed.record("order", o.id, embed(o));
 		String channel = channelId();
 		if (channel == null || o == null) return;
 		rest.postMessage(channel, card(o)).thenAccept(response -> {
@@ -53,6 +62,7 @@ public final class OrderBoardDiscord implements OrderManager.Board {
 
 	@Override
 	public void onUpdated(OrderManager.Order o) {
+		if (feed != null && o != null) feed.record("order", o.id, embed(o));
 		String channel = channelId();
 		if (channel == null || o == null) return;
 		String messageId = o.discordMessageId;
@@ -80,6 +90,23 @@ public final class OrderBoardDiscord implements OrderManager.Board {
 
 	/** Builds the full message payload for one order card. */
 	private JsonObject card(OrderManager.Order o) {
+		JsonObject embed = embed(o);
+
+		JsonArray embeds = new JsonArray();
+		embeds.add(embed);
+		JsonObject payload = new JsonObject();
+		payload.add("embeds", embeds);
+		JsonObject mentions = new JsonObject();
+		mentions.add("parse", new JsonArray());
+		payload.add("allowed_mentions", mentions);
+		return payload;
+	}
+
+	/**
+	 * The embed shown on the card. Shared with the dashboard feed so the web
+	 * page and Discord render the same notification.
+	 */
+	public static JsonObject embed(OrderManager.Order o) {
 		JsonObject embed = new JsonObject();
 		embed.addProperty("title", title(o));
 		embed.addProperty("color", color(o));
@@ -105,15 +132,7 @@ public final class OrderBoardDiscord implements OrderManager.Board {
 		JsonObject footer = new JsonObject();
 		footer.addProperty("text", FOOTER);
 		embed.add("footer", footer);
-
-		JsonArray embeds = new JsonArray();
-		embeds.add(embed);
-		JsonObject payload = new JsonObject();
-		payload.add("embeds", embeds);
-		JsonObject mentions = new JsonObject();
-		mentions.add("parse", new JsonArray());
-		payload.add("allowed_mentions", mentions);
-		return payload;
+		return embed;
 	}
 
 	private static String title(OrderManager.Order o) {

@@ -110,6 +110,7 @@ public final class StatusHttpServer {
 		pages.put("fees", loadAsset("fees.html", 0));
 		pages.put("market", loadAsset("market.html", 0));
 		pages.put("orders", loadAsset("orders.html", 0));
+		pages.put("feed", loadAsset("feed.html", 0));
 		pages.put("integrations", loadAsset("integrations.html", 0));
 		pages.put("about", loadAsset("about.html", 0));
 		pages.put("admin", loadAsset("admin.html", 0));
@@ -208,6 +209,7 @@ public final class StatusHttpServer {
 				case "/fees", "/fees.html" -> send(exchange, 200, HTML, page("fees"));
 				case "/market", "/market.html" -> send(exchange, 200, HTML, page("market"));
 				case "/orders", "/orders.html" -> send(exchange, 200, HTML, page("orders"));
+				case "/feed", "/feed.html", "/chat" -> send(exchange, 200, HTML, page("feed"));
 				case "/integrations", "/integrations.html" -> send(exchange, 200, HTML, page("integrations"));
 				case "/about", "/about.html" -> send(exchange, 200, HTML, page("about"));
 				case "/admin", "/admin.html" -> send(exchange, 200, HTML, page("admin"));
@@ -402,7 +404,14 @@ public final class StatusHttpServer {
 					var ev = studio.timeandtime.claimmap.ClaimMap.events();
 					if (ev == null) { send(exchange, 503, TEXT, "events api disabled"); break; }
 					Map<String, String> q = query(exchange);
-					send(exchange, 200, JSON, ev.toJson(200, q.get("cat"), q.get("player")));
+					send(exchange, 200, JSON, ev.toJson(intParam(q.get("limit"), 200, 1, 5000),
+							q.get("cat"), q.get("player"), q.get("event")));
+				}
+				case "/api/feed" -> {
+					var feed = studio.timeandtime.claimmap.ClaimMap.feed();
+					if (feed == null) { send(exchange, 503, TEXT, "feed api disabled"); break; }
+					Map<String, String> q = query(exchange);
+					send(exchange, 200, JSON, feed.toJson(intParam(q.get("limit"), 100, 1, 1000), q.get("kind")));
 				}
 				case "/api/events.csv" -> {
 					var ev = studio.timeandtime.claimmap.ClaimMap.events();
@@ -721,7 +730,8 @@ public final class StatusHttpServer {
 				|| path.equals("/api/discord")
 				|| path.equals("/api/weather") || path.equals("/api/weather.csv")
 				|| path.equals("/api/warehouse") || path.equals("/api/warehouse.csv")
-				|| path.equals("/api/orders") || path.equals("/api/orders.csv");
+				|| path.equals("/api/orders") || path.equals("/api/orders.csv")
+				|| path.equals("/api/feed");
 	}
 
 	private static String writeAction(String path) {
@@ -815,6 +825,16 @@ public final class StatusHttpServer {
 		exchange.getResponseHeaders().set("Content-Disposition",
 				"attachment; filename=\"" + filename + "\"");
 		send(exchange, 200, CSV, body);
+	}
+
+	/** Parses a bounded integer query parameter, falling back to {@code def}. */
+	private static int intParam(String raw, int def, int min, int max) {
+		if (raw == null || raw.isBlank()) return def;
+		try {
+			return Math.max(min, Math.min(max, Integer.parseInt(raw.trim())));
+		} catch (NumberFormatException e) {
+			return def;
+		}
 	}
 
 	private static Map<String, String> query(HttpExchange exchange) {
