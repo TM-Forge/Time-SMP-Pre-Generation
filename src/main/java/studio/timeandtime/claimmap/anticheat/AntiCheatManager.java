@@ -248,8 +248,13 @@ public final class AntiCheatManager {
 			// charge) always happen in open air, so only flag when the swept path
 			// is actually blocked — or when the delta is so large that no survival
 			// mechanic could produce it (elytra / levitation are already skipped).
+			// Ladders, vines and scaffolding are all in minecraft:climbable, so
+			// `skipPhysics` (onClimbable) already bypasses this; keep the guard here
+			// too so climbing can never be mistaken for a vertical clip.
 			// The block sweep only runs once the delta is already suspicious.
-			if (dy > 2.0 + vclipAllowance(ping) && !player.hasEffect(MobEffects.JUMP_BOOST)) {
+			if (dy > 2.0 + vclipAllowance(ping)
+					&& !player.hasEffect(MobEffects.JUMP_BOOST)
+					&& !player.onClimbable()) {
 				boolean clipPath = clipsThroughBlocks(player, d.lastX, d.lastY, d.lastZ, x, y, z);
 				if (isVclip(dy, ping, clipPath, false)) {
 					cancel = flag(player, "VClip", 6,
