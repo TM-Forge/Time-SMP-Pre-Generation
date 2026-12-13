@@ -309,7 +309,19 @@ public final class AntiCheatManager {
 
 		if (cancel && d.hasSafePos && currentDim.equals(d.safeDimension)
 				&& d.safeY >= player.level().getMinY() && isEnforce()) {
-			player.teleportTo(d.safeX, d.safeY, d.safeZ);
+			double sx = d.safeX, sy = d.safeY, sz = d.safeZ;
+			player.teleportTo(sx, sy, sz);
+			// Re-base the movement tracker on the position we just forced the
+			// player to. Without this the next packet is still compared with the
+			// pre-rubberband position, so the same delta is measured again and
+			// the check re-flags itself forever (one honest desync could snowball
+			// into a Speed kick). Streaks are cleared for the same reason.
+			d.lastX = sx;
+			d.lastY = sy;
+			d.lastZ = sz;
+			d.speedStreak = 0;
+			d.airTicks = 0;
+			d.hoverStreak = 0;
 			d.grantGrace(now, 1_000L);
 			return true;
 		}
