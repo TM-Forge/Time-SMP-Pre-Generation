@@ -242,9 +242,19 @@ public final class AntiCheatManager {
 
 		boolean cancel = false;
 		if (!skipPhysics) {
-			// 3. VClip / Impossible vertical jump
-			if (dy > 2.2 + vclipAllowance(ping) && !player.hasEffect(MobEffects.JUMP_BOOST)) {
-				cancel = flag(player, "VClip", 10, String.format("dy=%.2f", dy), true);
+			// 3. VClip / Impossible vertical jump.
+			// A real VClip pushes the player UP THROUGH solid blocks. Legit upward
+			// bursts (slime/honey/bed bounce, explosion or mob knockback, wind
+			// charge) always happen in open air, so only flag when the swept path
+			// is actually blocked — or when the delta is so large that no survival
+			// mechanic could produce it (elytra / levitation are already skipped).
+			// The block sweep only runs once the delta is already suspicious.
+			if (dy > 2.0 + vclipAllowance(ping) && !player.hasEffect(MobEffects.JUMP_BOOST)) {
+				boolean clipPath = clipsThroughBlocks(player, d.lastX, d.lastY, d.lastZ, x, y, z);
+				if (isVclip(dy, ping, clipPath, false)) {
+					cancel = flag(player, "VClip", 6,
+							String.format("dy=%.2f%s", dy, clipPath ? " clip" : ""), true);
+				}
 			}
 
 			// 4. Speed check (generous survival cap + Speed potion + Ice/Soul blocks; requires 2 consecutive ticks)
@@ -306,6 +316,44 @@ public final class AntiCheatManager {
 	private static boolean isNearGround(ServerPlayer player) {
 		AABB box = player.getBoundingBox().inflate(0.3, 0.0, 0.3).move(0, -0.5, 0);
 		return !player.level().noCollision(player, box);
+	}
+
+	/**
+	 * Pure decision for the VClip check (unit-tested). A jump is only a VClip
+	 * when it rises further than survival movement allows AND either the swept
+	 * path goes through a solid block ({@code blockedPath}) or the delta is so
+	 * large that no survival mechanic could produce it.
+	 */
+	public static boolean isVclip(double dy, int pingMs, boolean blockedPath, boolean hasJumpBoost) {
+		if (hasJumpBoost) return false;
+		double allowance = vclipAllowance(pingMs);
+		if (dy <= 2.0 + allowance) return false;
+		return blockedPath || dy > 6.0 + allowance * 2.0;
+	}
+
+	/**
+	 * True when the straight path from the previous position to the new one
+	 * passes through a block that has collision. A genuine VClip moves the player
+	 * up through a floor/wall; a legit upward boost (slime/bed bounce, knockback,
+	 * wind charge) happens in open air and never trips this. Feet and head are
+	 * both sampled because the player is ~1.8 blocks tall.
+	 */
+	private static boolean clipsThroughBlocks(ServerPlayer player, double x0, double y0, double z0,
+			double x1, double y1, double z1) {
+		var level = player.level();
+		double reach = Math.max(Math.abs(x1 - x0), Math.max(Math.abs(y1 - y0), Math.abs(z1 - z0)));
+		int steps = (int) Math.min(32, Math.max(2, Math.ceil(reach * 3.0)));
+		for (int i = 1; i <= steps; i++) {
+			double t = (double) i / steps;
+			double sx = x0 + (x1 - x0) * t;
+			double sy = y0 + (y1 - y0) * t;
+			double sz = z0 + (z1 - z0) * t;
+			BlockPos feet = BlockPos.containing(new Vec3(sx, sy + 0.1, sz));
+			if (!level.getBlockState(feet).getCollisionShape(level, feet).isEmpty()) return true;
+			BlockPos head = BlockPos.containing(new Vec3(sx, sy + 1.5, sz));
+			if (!level.getBlockState(head).getCollisionShape(level, head).isEmpty()) return true;
+		}
+		return false;
 	}
 
 	// ---- Combat Checks ------------------------------------------------------

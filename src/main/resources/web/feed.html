@@ -13,19 +13,23 @@
 <header class="topbar" id="topbar"></header>
 
   <section class="block anchor" id="chat">
-    <div class="block-head"><h2>แชทในเกม</h2><span class="muted">ข้อความที่ผู้เล่นพิมพ์ในเกม (รวมข้อความที่ส่งเข้ามาจาก Discord) — อ่านอย่างเดียว</span></div>
+    <div class="block-head">
+      <h2>แชทในเกม</h2>
+      <span class="muted">ข้อความที่ผู้เล่นพิมพ์ในเกม (รวมข้อความที่ส่งเข้ามาจาก Discord) — อ่านอย่างเดียว</span>
+    </div>
     <div class="panel">
-      <div class="sales-top">
-        <div class="sales-filters">
-          <input id="chat-player" type="search" placeholder="กรองตามชื่อผู้เล่น" autocomplete="off">
-          <button type="button" class="btn" id="chat-apply">กรอง</button>
+      <div class="feed-toolbar">
+        <div class="feed-filters">
+          <input id="chat-player" type="search" placeholder="กรองตามชื่อผู้เล่น…" autocomplete="off">
+          <button type="button" class="btn accent" id="chat-apply">กรอง</button>
           <button type="button" class="btn" id="chat-clear">ล้าง</button>
         </div>
-        <div class="sales-kpis">
-          <div class="sales-kpi"><span>ข้อความที่แสดง</span><b id="c-lines">-</b><small id="c-lines-sub">&nbsp;</small></div>
+        <div class="feed-tools">
+          <span class="feed-live" title="รีเฟรชอัตโนมัติทุก 15 วินาที"><span class="feed-live-dot"></span>live</span>
+          <span class="feed-count" id="c-lines" title="จำนวนข้อความที่แสดง">-</span>
         </div>
       </div>
-      <div class="chat-log" id="chat-log"><div class="muted-cell">Waiting for data...</div></div>
+      <div class="chat-log" id="chat-log"><div class="chat-empty">กำลังโหลด…</div></div>
       <div class="note">
         หน้านี้ดึงจากบันทึกเหตุการณ์ของเซิร์ฟเวอร์ (<code>/api/events</code>) เฉพาะบรรทัดแชท จึงเป็นประวัติจริงและคงอยู่ข้ามการรีสตาร์ท
       </div>
@@ -33,22 +37,26 @@
   </section>
 
   <section class="block anchor" id="feed">
-    <div class="block-head"><h2>ประกาศออเดอร์ &amp; ประมูล</h2><span class="muted">การแจ้งเตือนเดียวกับที่ม็อดโพสต์ลง Discord (การ์ดสี) — อัปเดตเมื่อมีออเดอร์ใหม่/ส่งของ/ยกเลิก และเมื่อมีผู้บิด/ปิดประมูล</span></div>
+    <div class="block-head">
+      <h2>ประกาศออเดอร์ &amp; ประมูล</h2>
+      <span class="muted">สำเนาการ์ดเดียวกับที่ม็อดโพสต์ลง Discord — อัปเดตเมื่อมีออเดอร์ใหม่/ส่งของ/ยกเลิก และเมื่อมีผู้บิด/ปิดประมูล</span>
+    </div>
     <div class="panel">
-      <div class="sales-top">
-        <div class="sales-filters">
+      <div class="feed-toolbar">
+        <div class="feed-filters">
           <select id="feed-kind">
-            <option value="">ทั้งหมด</option>
+            <option value="">ทุกประเภท</option>
             <option value="order">ออเดอร์</option>
             <option value="auction">ประมูล</option>
           </select>
-          <button type="button" class="btn" id="feed-apply">กรอง</button>
+          <button type="button" class="btn accent" id="feed-apply">กรอง</button>
         </div>
-        <div class="sales-kpis">
-          <div class="sales-kpi"><span>ประกาศที่แสดง</span><b id="f-count">-</b><small id="f-count-sub">&nbsp;</small></div>
+        <div class="feed-tools">
+          <span class="feed-live" title="รีเฟรชอัตโนมัติทุก 15 วินาที"><span class="feed-live-dot"></span>live</span>
+          <span class="feed-count" id="f-count" title="จำนวนประกาศที่แสดง">-</span>
         </div>
       </div>
-      <div class="feed-cards" id="feed-cards"><div class="muted-cell">Waiting for data...</div></div>
+      <div class="feed-cards" id="feed-cards"><div class="chat-empty">กำลังโหลด…</div></div>
       <div class="note">
         การ์ดเหล่านี้คือสำเนาของประกาศที่ส่งลงช่อง Discord — <strong>ไม่ต้องเปิด Discord ก็ดูได้</strong>
         สีขอบการ์ดสื่อสถานะ: ฟ้า = ใหม่, เขียว = สำเร็จ/ขายแล้ว, แดง = ยกเลิก, เทา = จบโดยไม่มีผู้สนใจ

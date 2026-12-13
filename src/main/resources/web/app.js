@@ -1884,20 +1884,52 @@
       });
   }
 
+  // Avatar colour + initial derived from the player name (stable per name).
+  function nameColor(name) {
+    var h = 0, s = String(name || "?");
+    for (var i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) & 0xffff;
+    return "hsl(" + (h % 360) + ",62%,62%)";
+  }
+
+  function initial(name) {
+    var s = String(name == null ? "" : name).trim();
+    return s ? s.charAt(0).toUpperCase() : "?";
+  }
+
+  // Discord embeds carry light markdown (**bold**, __underline__, `code`);
+  // strip it and collapse whitespace so cards read cleanly on the web.
+  function dcText(s) {
+    return String(s == null ? "" : s)
+      .replace(/\*\*/g, "").replace(/__/g, "").replace(/`/g, "")
+      .replace(/\s+/g, " ").trim();
+  }
+
   function renderChat(d) {
     // The API returns newest first; show oldest first like a chat window.
     var rows = (d.events || []).slice().reverse();
-    setText("c-lines", rows.length);
-    setText("c-lines-sub", "บรรทัด");
-    setHTML("chat-log", rows.length ? rows.map(function (e) {
-      return '<div class="chat-line">'
-        + '<span class="chat-time">' + esc(fmtTime(e.t)) + '</span>'
-        + '<span class="chat-name" title="' + esc(e.player || "") + '">' + esc(e.player || "?") + '</span>'
-        + '<span class="chat-text">' + esc(e.detail || "") + '</span>'
-        + '</div>';
-    }).join("") : '<div class="muted-cell">ยังไม่มีข้อความแชท</div>');
+    setText("c-lines", rows.length ? String(rows.length) : "0");
     var log = $("chat-log");
-    if (log) log.scrollTop = log.scrollHeight;
+    if (!log) return;
+    if (!rows.length) {
+      log.innerHTML = '<div class="chat-empty">ยังไม่มีข้อความแชท</div>';
+      return;
+    }
+    var lastPlayer = null;
+    log.innerHTML = rows.map(function (e) {
+      var name = e.player || "?";
+      var grouped = name === lastPlayer;
+      lastPlayer = name;
+      return '<div class="chat-msg' + (grouped ? " grouped" : "") + '">'
+        + '<span class="chat-avatar' + (grouped ? " ghost" : "") + '"'
+        + (grouped ? "" : ' style="background:' + esc(nameColor(name)) + '"') + '>'
+        + (grouped ? "" : esc(initial(name))) + '</span>'
+        + '<span class="chat-name' + (grouped ? " ghost" : "") + '" title="' + esc(name) + '">'
+        + esc(name) + '</span>'
+        + '<span class="chat-text">' + esc(e.detail || "") + '</span>'
+        + '<span class="chat-time">' + esc(fmtTime(e.t)) + '</span>'
+        + '</div>';
+    }).join("");
+    log.scrollTop = log.scrollHeight;
   }
 
   function fetchFeed() {
@@ -1917,23 +1949,26 @@
 
   function renderFeed(d) {
     var rows = d.feed || [];
-    setText("f-count", rows.length);
-    setText("f-count-sub", "รายการ");
+    setText("f-count", rows.length ? String(rows.length) : "0");
     setHTML("feed-cards", rows.length ? rows.map(function (e) {
       var em = e.embed || {};
       var fields = em.fields || [];
-      var kindLabel = e.kind === "auction" ? "ประมูล" : "ออเดอร์";
-      return '<div class="dc-card" style="border-left-color:' + esc(dcColor(em.color)) + '">'
-        + '<div class="dc-head"><span class="dc-kind">' + esc(kindLabel) + '</span>'
-        + '<span class="dc-title">' + esc(em.title || "-") + '</span>'
-        + '<span class="dc-time">' + esc(e.t ? new Date(e.t).toLocaleString() : "") + '</span></div>'
-        + '<div class="dc-fields">' + fields.map(function (f) {
+      var isAuction = e.kind === "auction";
+      var color = dcColor(em.color);
+      return '<article class="dc-card" style="--dc-accent:' + esc(color) + '">'
+        + '<header class="dc-head">'
+        + '<span class="dc-kind ' + (isAuction ? "auction" : "order") + '">'
+        + (isAuction ? "🔨 ประมูล" : "📦 ออเดอร์") + '</span>'
+        + '<span class="dc-title">' + esc(dcText(em.title) || "-") + '</span>'
+        + '<time class="dc-time">' + esc(e.t ? new Date(e.t).toLocaleString() : "") + '</time>'
+        + '</header>'
+        + (fields.length ? '<div class="dc-fields">' + fields.map(function (f) {
             return '<div class="dc-field"><span>' + esc(f.name || "")
-              + '</span><b>' + esc(f.value || "-") + '</b></div>';
-          }).join("") + '</div>'
-        + (em.footer && em.footer.text ? '<div class="dc-foot">' + esc(em.footer.text) + '</div>' : '')
-        + '</div>';
-    }).join("") : '<div class="muted-cell">ยังไม่มีประกาศออเดอร์หรือประมูล</div>');
+              + '</span><b>' + esc(dcText(f.value) || "-") + '</b></div>';
+          }).join("") + '</div>' : '')
+        + (em.footer && em.footer.text ? '<footer class="dc-foot">' + esc(dcText(em.footer.text)) + '</footer>' : '')
+        + '</article>';
+    }).join("") : '<div class="chat-empty">ยังไม่มีประกาศออเดอร์หรือประมูล</div>');
   }
 
   function bindFeedControls() {

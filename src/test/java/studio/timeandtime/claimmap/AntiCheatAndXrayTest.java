@@ -11,10 +11,27 @@ import studio.timeandtime.claimmap.antixray.AntiXrayEngine;
 import java.nio.file.Path;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class AntiCheatAndXrayTest {
+	@Test
+	void vclipOnlyFlagsBlockedOrImpossibleJumps() {
+		// The reported false positives: a small upward burst (slime/bed/knockback)
+		// in open air must never be a VClip.
+		assertFalse(AntiCheatManager.isVclip(2.42, 43, false, false));
+		assertFalse(AntiCheatManager.isVclip(3.13, 73, false, false));
+		// Real VClip: moving up through a solid block.
+		assertTrue(AntiCheatManager.isVclip(2.5, 0, true, false));
+		// So large no survival mechanic produces it.
+		assertTrue(AntiCheatManager.isVclip(8.0, 0, false, false));
+		// Jump Boost explains a big jump.
+		assertFalse(AntiCheatManager.isVclip(8.0, 0, false, true));
+		// A tiny delta is left alone even when the path looked blocked.
+		assertFalse(AntiCheatManager.isVclip(1.2, 0, true, false));
+	}
+
 	@Test
 	void mixHashIsDeterministicAndVaried() {
 		int h1 = AntiXrayEngine.mixHash(10, -20, 30);
