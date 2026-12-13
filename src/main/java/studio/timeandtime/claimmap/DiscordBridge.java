@@ -1275,8 +1275,8 @@ public final class DiscordBridge implements DiscordGateway.Listener {
 	private static String[] discordCommandHelp(String name) {
 		return switch (name) {
 			case "sb" -> new String[]{"/sb", """
-					ดูกระดานคะแนน 13 หน้า
-					• `page` — deaths, money, sales, playtime, walked, mined, mobs, pvp, fish, crafted, broken, bred, traded (ค่าเริ่มต้น deaths)
+					ดูกระดานคะแนน 14 หน้า
+					• `page` — deaths, money, sales, playtime, walked, mined, placed, mobs, pvp, fish, crafted, broken, bred, traded (ค่าเริ่มต้น deaths)
 					• `limit` — จํานวนอันดับ 5-25 (ค่าเริ่มต้น 10)
 					ตัวอย่าง: `/sb page:money limit:10`"""};
 			case "time" -> new String[]{"/time", """
@@ -1312,7 +1312,7 @@ public final class DiscordBridge implements DiscordGateway.Listener {
 		out.append("**ระบบประมูลในเกม (`/ah`)** — แข่งราคา ไม่มีซื้อทันที\n");
 		out.append("ลงประมูลฟรี • ขายได้หักค่าธรรมเนียม 5% • เจ้าของกดปิดประมูลตอนไหนก็ได้ที่ราคาสูงสุด\n\n");
 		out.append("**คําสั่งใน Discord**\n");
-		out.append("• `/sb [page] [limit]` — กระดานคะแนน deaths/money/sales/playtime/walked/mined/mobs/pvp/fish/crafted/broken/bred/traded\n");
+		out.append("• `/sb [page] [limit]` — กระดานคะแนน deaths/money/sales/playtime/walked/mined/placed/mobs/pvp/fish/crafted/broken/bred/traded\n");
 		out.append("• `/time [world]` — เวลาในเกมและเวลาจริงของแต่ละโลก\n");
 		out.append("• `/m` — ยอดเงินในเกมของบัญชีที่ผูกไว้\n");
 		out.append("• `/pay <ผู้เล่น> <จํานวน>` — โอนเงินในเกมให้ผู้เล่นคนอื่นจากบัญชีที่ผูกไว้\n");

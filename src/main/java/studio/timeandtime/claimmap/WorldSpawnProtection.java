@@ -304,6 +304,10 @@ public final class WorldSpawnProtection {
 			if (shown != null && shown == secondsLeft) continue;
 			protectionCountdown.put(uuid, secondsLeft);
 			ActionBar.send(sp, protectionCountdownText(secondsLeft));
+			// Only chirp on the final few seconds so the 30s countdown is not noisy.
+			if (secondsLeft <= 5) {
+				NotifySounds.teleportCountdown(sp, secondsLeft);
+			}
 		}
 		if (server != null) {
 			long serverTick = ClaimMap.getServer().getTickCount();
@@ -546,6 +550,7 @@ public final class WorldSpawnProtection {
 		player.addEffect(new MobEffectInstance(MobEffects.FIRE_RESISTANCE, PROTECTION_SECONDS * 20, 0, false, false, true));
 		player.addEffect(new MobEffectInstance(MobEffects.WATER_BREATHING, PROTECTION_SECONDS * 20, 0, false, false, true));
 		ActionBar.send(player, "§a[ระบบคุ้มครอง] คุณได้รับการคุ้มครองความปลอดภัย 30 วินาที");
+		NotifySounds.alert(player);
 	}
 
 	/** Action-bar line with a shrinking bar and the remaining protection seconds. */

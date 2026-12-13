@@ -184,7 +184,11 @@ public final class ClaimCommands {
 					.then(Commands.literal("traded")
 							.executes(ctx -> runScoreboard(ctx.getSource(), ScoreboardGui.PAGE_TRADED)))
 					.then(Commands.literal("trade")
-							.executes(ctx -> runScoreboard(ctx.getSource(), ScoreboardGui.PAGE_TRADED))));
+							.executes(ctx -> runScoreboard(ctx.getSource(), ScoreboardGui.PAGE_TRADED)))
+					.then(Commands.literal("placed")
+							.executes(ctx -> runScoreboard(ctx.getSource(), ScoreboardGui.PAGE_PLACED)))
+					.then(Commands.literal("place")
+							.executes(ctx -> runScoreboard(ctx.getSource(), ScoreboardGui.PAGE_PLACED))));
 
 			dispatcher.register(Commands.literal("pay").requires(src -> src.getPlayer() != null)
 					.executes(ctx -> showPayList(ctx.getSource()))

@@ -30,7 +30,8 @@
 		"PlayerListLobbyMixin",
 		"AntiXrayChunkPacketMixin",
 		"AntiXrayBlockBreakMixin",
-		"AntiCheatPacketMixin"
+		"AntiCheatPacketMixin",
+		"BlockPlaceCountMixin"
 	],
 	"injectors": {
 		"defaultRequire": 1

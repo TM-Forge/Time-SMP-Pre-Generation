@@ -108,6 +108,7 @@ public class ClaimMap implements ModInitializer {
 	private static volatile studio.timeandtime.claimmap.anticheat.AntiCheatManager staticAntiCheat;
 	private static volatile studio.timeandtime.claimmap.status.EventJournal staticEvents;
 	private static volatile studio.timeandtime.claimmap.status.PlaytimeStore staticPlaytime;
+	private static volatile studio.timeandtime.claimmap.status.PlacedTracker staticPlaced;
 	private static volatile studio.timeandtime.claimmap.image.ImageStore staticImages;
 	private static volatile LastDeathStore staticLastDeaths;
 	private static volatile CombatTagManager staticCombatTag;
@@ -134,6 +135,11 @@ public class ClaimMap implements ModInitializer {
 
 	public static studio.timeandtime.claimmap.status.PlaytimeStore playtime() {
 		return staticPlaytime;
+	}
+
+	/** Block-placement counters behind the {@code /sb} placed page. */
+	public static studio.timeandtime.claimmap.status.PlacedTracker placed() {
+		return staticPlaced;
 	}
 
 	public static studio.timeandtime.claimmap.image.ImageStore images() {
@@ -355,6 +361,8 @@ public class ClaimMap implements ModInitializer {
 				config.dataDir().resolve("events"), 30);
 		staticPlaytime = new studio.timeandtime.claimmap.status.PlaytimeStore(
 				config.dataDir().resolve("playtime.json"));
+		staticPlaced = new studio.timeandtime.claimmap.status.PlacedTracker(
+				config.dataDir().resolve("places.json"));
 		staticImages = new studio.timeandtime.claimmap.image.ImageStore(
 				config.dataDir().resolve("images"));
 		staticAntiCheat = new studio.timeandtime.claimmap.anticheat.AntiCheatManager(
@@ -457,6 +465,7 @@ public class ClaimMap implements ModInitializer {
 			if (staticAntiCheat != null) staticAntiCheat.tick(srv);
 			if (staticCombatTag != null) staticCombatTag.tick(srv);
 			if (staticPlaytime != null) staticPlaytime.tick(srv);
+			if (staticPlaced != null) staticPlaced.tick(srv);
 			dynamicDistance.tick(srv);
 			clumpOptimizer.tick(srv);
 			// Keep the per-player item JSON warm when items are used or picked up.

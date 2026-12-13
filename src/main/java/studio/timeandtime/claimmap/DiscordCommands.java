@@ -16,13 +16,13 @@ public final class DiscordCommands {
 
 		JsonObject sb = new JsonObject();
 		sb.addProperty("name", "sb");
-		sb.addProperty("description", "ดูกระดานคะแนน Time SMP (13 หน้า)");
+		sb.addProperty("description", "ดูกระดานคะแนน Time SMP (14 หน้า)");
 		JsonArray sbOptions = new JsonArray();
 
 		JsonObject page = new JsonObject();
 		page.addProperty("type", 3); // STRING
 		page.addProperty("name", "page");
-		page.addProperty("description", "เลือกหน้า: deaths, money, sales, playtime, walked, mined, mobs, pvp, fish, crafted, broken, bred, traded");
+		page.addProperty("description", "เลือกหน้า: deaths, money, sales, playtime, walked, mined, placed, mobs, pvp, fish, crafted, broken, bred, traded");
 		page.addProperty("required", false);
 		JsonArray choices = new JsonArray();
 		choices.add(choice("deaths", "จำนวนการตาย"));
@@ -31,6 +31,7 @@ public final class DiscordCommands {
 		choices.add(choice("playtime", "เวลาเล่น (ชั่วโมง)"));
 		choices.add(choice("walked", "การเดินทาง (ไม่รวมวาป)"));
 		choices.add(choice("mined", "การขุด/ทำลาย"));
+		choices.add(choice("placed", "วางบล็อก"));
 		choices.add(choice("mobs", "มอนที่สังหาร"));
 		choices.add(choice("pvp", "PvP (สังหารผู้เล่น)"));
 		choices.add(choice("fish", "ปลาที่ตกได้"));
@@ -314,6 +315,7 @@ public final class DiscordCommands {
 			case "sales", "sell", "sold" -> ScoreboardGui.PAGE_SALES;
 			case "playtime", "time", "hours" -> ScoreboardGui.PAGE_PLAYTIME;
 			case "mined", "mine", "mining", "blocks" -> ScoreboardGui.PAGE_MINING;
+			case "placed", "place", "blocks_placed" -> ScoreboardGui.PAGE_PLACED;
 			case "mobs", "mob", "kills" -> ScoreboardGui.PAGE_MOBS;
 			case "pvp", "playerkills" -> ScoreboardGui.PAGE_PVP;
 			case "fish", "fishing" -> ScoreboardGui.PAGE_FISH;
@@ -327,6 +329,6 @@ public final class DiscordCommands {
 
 	public static List<String> pageChoices() {
 		return List.of("deaths", "money", "sales", "playtime", "walked",
-				"mined", "mobs", "pvp", "fish", "crafted", "broken", "bred", "traded");
+				"mined", "placed", "mobs", "pvp", "fish", "crafted", "broken", "bred", "traded");
 	}
 }

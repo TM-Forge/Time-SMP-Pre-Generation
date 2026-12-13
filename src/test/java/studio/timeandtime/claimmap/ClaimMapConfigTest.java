@@ -77,6 +77,8 @@ class ClaimMapConfigTest {
 		assertTrue(saved.contains("players="), saved);
 		assertTrue(saved.contains("admins="), saved);
 		assertTrue(saved.contains("maxCellsPerPlayer=9"), saved);
+		assertTrue(saved.contains("notifySoundsEnabled="), saved);
+		assertTrue(saved.contains("teleportCountdownSound="), saved);
 		// Web server settings are not written any more.
 		assertFalse(saved.contains("bindAddress="), saved);
 		assertFalse(saved.contains("token="), saved);

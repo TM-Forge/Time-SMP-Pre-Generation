@@ -61,6 +61,7 @@ public final class GroundItemCleaner {
 				String message = String.format(cfg.itemClearMessage, warning);
 				for (ServerPlayer player : server.getPlayerList().getPlayers()) {
 					ActionBar.send(player, message);
+					NotifySounds.click(player);
 				}
 			}
 		}
@@ -87,6 +88,7 @@ public final class GroundItemCleaner {
 			Component message = Component.literal("§c[ล้างไอเท็ม] ล้างไอเท็มบนพื้นแล้ว " + count + " ชิ้น");
 			for (ServerPlayer player : server.getPlayerList().getPlayers()) {
 				player.sendSystemMessage(message);
+				NotifySounds.alert(player);
 			}
 		} else {
 			ClaimMap.LOGGER.debug("[timesmp] Item clear found no dropped items across {} worlds", worlds);

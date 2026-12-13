@@ -136,6 +136,14 @@ public final class ClaimMapConfig {
 	public int itemClearSeconds = 600;
 	public String itemClearWarnings = "60,30,10,5";
 	public String itemClearMessage = "§e[ล้างไอเท็ม] อีก %s วินาที...";
+	/**
+	 * Play short vanilla note-block sounds for countdowns and notifications
+	 * (teleport warmup, item clear, auto-restart, protection). Vanilla sounds
+	 * only — no resource-pack edits required.
+	 */
+	public boolean notifySoundsEnabled = true;
+	/** Play a rising note-block pling on each teleport-warmup second. */
+	public boolean teleportCountdownSound = true;
 	/** Show the sell / warehouse price of the held item on the action bar. */
 	public boolean handPriceActionbarEnabled = true;
 	/** How often (seconds) the held-item price is refreshed on the action bar. */
@@ -493,6 +501,8 @@ public final class ClaimMapConfig {
 		if (itemClearMessage == null || itemClearMessage.isBlank()) {
 			itemClearMessage = "§e[ล้างไอเท็ม] อีก %s วินาที...";
 		}
+		notifySoundsEnabled = getBool("notifySoundsEnabled", notifySoundsEnabled);
+		teleportCountdownSound = getBool("teleportCountdownSound", teleportCountdownSound);
 		creeperBreaksOwnClaim = getBool("creeperBreaksOwnClaim", creeperBreaksOwnClaim);
 		resourcePackAutoPush = getBool("resourcePackAutoPush", resourcePackAutoPush);
 		resourcePackUrl = props.getProperty("resourcePackUrl", resourcePackUrl).trim();
@@ -608,6 +618,7 @@ public final class ClaimMapConfig {
 				"zoneAnnouncements", "resourcePackAutoPush",
 				"resourcePackUrl", "resourcePackHash", "resourcePackPrompt",
 				"itemClearEnabled", "itemClearSeconds", "itemClearWarnings", "itemClearMessage",
+				"notifySoundsEnabled", "teleportCountdownSound",
 				"handPriceActionbarEnabled", "handPriceActionbarSeconds", "handPriceActionbarShowSeconds",
 				"antiXrayEnabled", "antiXrayMode", "antiXrayMaxY", "antiXrayUpdateRadius", "antiXrayFakeDensity",
 				"antiXrayHideChests", "antiCheatEnabled", "antiCheatMode", "antiCheatKickVl",
@@ -694,6 +705,8 @@ public final class ClaimMapConfig {
 					case "itemClearSeconds" -> Integer.toString(itemClearSeconds);
 					case "itemClearWarnings" -> itemClearWarnings;
 					case "itemClearMessage" -> itemClearMessage;
+					case "notifySoundsEnabled" -> Boolean.toString(notifySoundsEnabled);
+					case "teleportCountdownSound" -> Boolean.toString(teleportCountdownSound);
 					case "handPriceActionbarEnabled" -> Boolean.toString(handPriceActionbarEnabled);
 					case "handPriceActionbarSeconds" -> Integer.toString(handPriceActionbarSeconds);
 					case "handPriceActionbarShowSeconds" -> Integer.toString(handPriceActionbarShowSeconds);
@@ -839,6 +852,8 @@ public final class ClaimMapConfig {
 		props.setProperty("itemClearSeconds", Integer.toString(itemClearSeconds));
 		props.setProperty("itemClearWarnings", itemClearWarnings);
 		props.setProperty("itemClearMessage", itemClearMessage);
+		props.setProperty("notifySoundsEnabled", Boolean.toString(notifySoundsEnabled));
+		props.setProperty("teleportCountdownSound", Boolean.toString(teleportCountdownSound));
 		props.setProperty("handPriceActionbarEnabled", Boolean.toString(handPriceActionbarEnabled));
 		props.setProperty("handPriceActionbarSeconds", Integer.toString(handPriceActionbarSeconds));
 		props.setProperty("handPriceActionbarShowSeconds", Integer.toString(handPriceActionbarShowSeconds));

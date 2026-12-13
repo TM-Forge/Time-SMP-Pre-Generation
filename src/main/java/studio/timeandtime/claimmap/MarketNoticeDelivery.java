@@ -59,6 +59,7 @@ public final class MarketNoticeDelivery {
 		for (MarketNoticeStore.Notice n : pending) ids.add(n.id);
 
 		player.sendSystemMessage(Component.literal("§6[ตลาด] §fคุณมีการแจ้งเตือนใหม่ §e" + pending.size() + " §fรายการ"));
+		NotifySounds.click(player);
 		int shown = 0;
 		for (MarketNoticeStore.Notice n : pending) {
 			if (shown >= MAX_LINES) {

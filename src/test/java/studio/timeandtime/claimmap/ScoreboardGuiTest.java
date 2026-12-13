@@ -17,6 +17,7 @@ class ScoreboardGuiTest {
 	void pageConstantsAreDistinctAndWalkedAliasesTravel() {
 		assertEquals(ScoreboardGui.PAGE_TRAVEL, ScoreboardGui.PAGE_WALKED);
 		assertEquals(12, ScoreboardGui.PAGE_TRADED);
+		assertEquals(13, ScoreboardGui.PAGE_PLACED);
 	}
 
 	@Test
@@ -31,6 +32,7 @@ class ScoreboardGuiTest {
 		assertEquals("จำนวนการตาย", ScoreboardGui.pageName(ScoreboardGui.PAGE_DEATHS));
 		assertEquals("การเดินทาง (ไม่รวมวาป)", ScoreboardGui.pageName(ScoreboardGui.PAGE_TRAVEL));
 		assertEquals("การขุด/ทำลาย", ScoreboardGui.pageName(ScoreboardGui.PAGE_MINING));
+		assertEquals("วางบล็อก", ScoreboardGui.pageName(ScoreboardGui.PAGE_PLACED));
 		assertEquals("ค้าขายกับชาวบ้าน", ScoreboardGui.pageName(ScoreboardGui.PAGE_TRADED));
 	}
 

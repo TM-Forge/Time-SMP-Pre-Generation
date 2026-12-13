@@ -63,8 +63,10 @@ public final class ScoreboardGui {
 	public static final int PAGE_BROKEN = 10;
 	public static final int PAGE_BRED = 11;
 	public static final int PAGE_TRADED = 12;
+	/** Block placements counted by our own tracker (vanilla has no such stat). */
+	public static final int PAGE_PLACED = 13;
 
-	private static final int PAGE_COUNT = 13;
+	private static final int PAGE_COUNT = 14;
 
 	private static final int PAGE_SIZE = 36;
 	private static final int FIRST_SLOT = 9;
@@ -73,7 +75,7 @@ public final class ScoreboardGui {
 
 	/** Slots holding the tab buttons: row 0 (flanking the header) + row 5. */
 	private static final int[] TAB_SLOTS = {
-			0, 1, 2, 3, 5, 6, 7, 8, 45, 46, 47, 48, 49
+			0, 1, 2, 3, 5, 6, 7, 8, 45, 46, 47, 48, 49, 51
 	};
 
 	private static final String[] NAMES = {
@@ -89,11 +91,12 @@ public final class ScoreboardGui {
 			"คราฟต์ไอเทม",
 			"เครื่องมือพัง",
 			"เพาะพันธุ์สัตว์",
-			"ค้าขายกับชาวบ้าน"
+			"ค้าขายกับชาวบ้าน",
+			"วางบล็อก"
 	};
 
 	private static final String[] COLORS = {
-			"§c", "§a", "§d", "§e", "§b", "§8", "§4", "§c", "§3", "§6", "§7", "§2", "§5"
+			"§c", "§a", "§d", "§e", "§b", "§8", "§4", "§c", "§3", "§6", "§7", "§2", "§5", "§9"
 	};
 
 	private static final Item[] ICONS = {
@@ -109,7 +112,8 @@ public final class ScoreboardGui {
 			Items.CRAFTING_TABLE,
 			Items.ANVIL,
 			Items.WHEAT,
-			Items.EMERALD
+			Items.EMERALD,
+			Items.BRICKS
 	};
 
 	/** Vanilla distance stats summed for the "travel" page (warp is never counted). */
@@ -257,7 +261,7 @@ public final class ScoreboardGui {
 			case PAGE_SALES -> row.value() + " ชิ้น";
 			case PAGE_PLAYTIME -> studio.timeandtime.claimmap.status.PlaytimeStore.formatThai(row.value());
 			case PAGE_TRAVEL -> formatWalked(row.value());
-			case PAGE_MINING -> row.value() + " บล็อก";
+			case PAGE_MINING, PAGE_PLACED -> row.value() + " บล็อก";
 			case PAGE_MOBS, PAGE_FISH, PAGE_BRED -> row.value() + " ตัว";
 			case PAGE_CRAFTED, PAGE_BROKEN -> row.value() + " ชิ้น";
 			case PAGE_PVP, PAGE_TRADED -> row.value() + " ครั้ง";
@@ -322,6 +326,7 @@ public final class ScoreboardGui {
 			case PAGE_PLAYTIME -> lore.add(Component.literal(
 					"§7เวลาเล่น: §e" + studio.timeandtime.claimmap.status.PlaytimeStore.formatThai(row.value())));
 			case PAGE_MINING -> lore.add(Component.literal("§7ขุด/ทำลาย: §8" + row.value() + " บล็อก"));
+			case PAGE_PLACED -> lore.add(Component.literal("§7วางบล็อก: §9" + row.value() + " บล็อก §8(นับจากที่ม็อดเก็บ)"));
 			case PAGE_MOBS -> lore.add(Component.literal("§7สังหารมอน: §4" + row.value() + " ตัว"));
 			case PAGE_PVP -> lore.add(Component.literal("§7สังหารผู้เล่น: §c" + row.value() + " ครั้ง"));
 			case PAGE_FISH -> lore.add(Component.literal("§7ตกปลาได้: §3" + row.value() + " ตัว"));
@@ -354,6 +359,10 @@ public final class ScoreboardGui {
 				lore.add(Component.literal("§8ไม่นับการวาร์ป และไม่นับการตก"));
 			}
 			case PAGE_MINING -> lore.add(Component.literal("§7นับทุกบล็อกที่ขุด/ทำลาย (วานิลลา)"));
+			case PAGE_PLACED -> {
+				lore.add(Component.literal("§7นับทุกบล็อกที่วางสำเร็จ"));
+				lore.add(Component.literal("§8เก็บโดยม็อดเอง (วานิลลาไม่มีสถิตินี้)"));
+			}
 			case PAGE_MOBS -> lore.add(Component.literal("§7นับมอนทุกชนิดที่สังหาร (ไม่รวมผู้เล่น)"));
 			case PAGE_PVP -> lore.add(Component.literal("§7นับผู้เล่นที่ถูกสังหาร"));
 			case PAGE_FISH -> lore.add(Component.literal("§7นับปลา/ของที่ตกได้ด้วยเบ็ด"));
@@ -457,6 +466,10 @@ public final class ScoreboardGui {
 				case PAGE_MONEY -> value = economy != null ? economy.balance(id) : 0L;
 				case PAGE_TRAVEL -> value = travelCm(server, reader, id);
 				case PAGE_MINING -> value = metric(server, reader, id, Metric.BLOCK_MINED);
+				case PAGE_PLACED -> {
+					var placed = ClaimMap.placed();
+					value = placed == null ? 0L : placed.placedOf(id);
+				}
 				case PAGE_MOBS -> value = metric(server, reader, id, Metric.MOB_KILLS);
 				case PAGE_PVP -> value = metric(server, reader, id, Metric.PLAYER_KILLS);
 				case PAGE_FISH -> value = metric(server, reader, id, Metric.FISH_CAUGHT);

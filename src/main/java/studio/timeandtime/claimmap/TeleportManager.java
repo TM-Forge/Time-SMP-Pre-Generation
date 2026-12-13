@@ -68,6 +68,7 @@ public class TeleportManager {
 		activeWarmups.put(uuid, task);
 		player.sendSystemMessage(Component.literal("§6[Teleport] §eกำลังเตรียมวาร์ปไป §f" + destinationName.getString()
 				+ " §eในอีก §c" + WARMUP_SECONDS + " §eวินาที... §cห้ามขยับตัว"));
+		NotifySounds.alert(player);
 	}
 
 	public void cancelWarmup(UUID uuid, String reason) {
@@ -78,6 +79,7 @@ public class TeleportManager {
 				ServerPlayer player = srv.getPlayerList().getPlayer(uuid);
 				if (player != null) {
 					player.sendSystemMessage(Component.literal("§c[Teleport] " + reason));
+					NotifySounds.cancelled(player);
 				}
 			}
 			if (task.onCancel != null) {
@@ -101,6 +103,7 @@ public class TeleportManager {
 					|| player.position().distanceToSqr(task.startPos) > 0.5) {
 				activeWarmups.remove(uuid);
 				ActionBar.send(player, "§c[Teleport] การวาร์ปถูกยกเลิกเนื่องจากคุณขยับตัว!");
+				NotifySounds.cancelled(player);
 				if (task.onCancel != null) task.onCancel.run();
 				continue;
 			}
@@ -108,6 +111,7 @@ public class TeleportManager {
 			if (task.remainingTicks <= 0) {
 				activeWarmups.remove(uuid);
 				ActionBar.send(player, "§a[Teleport] วาร์ปสำเร็จ!");
+				NotifySounds.teleportSuccess(player);
 				try {
 					task.teleportAction.run();
 				} catch (Exception e) {
@@ -116,6 +120,7 @@ public class TeleportManager {
 			} else if (task.remainingTicks % 20 == 0) {
 				int sec = task.remainingTicks / 20;
 				ActionBar.send(player, "§e[Teleport] กำลังวาร์ปในอีก §c" + sec + " §eวินาที... §7(ห้ามขยับตัว)");
+				NotifySounds.teleportCountdown(player, sec);
 			}
 		}
 	}

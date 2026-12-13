@@ -23,6 +23,7 @@ class DiscordCommandsTest {
 		assertEquals(ScoreboardGui.PAGE_SALES, DiscordCommands.scoreboardPage("sales"));
 		assertEquals(ScoreboardGui.PAGE_SALES, DiscordCommands.scoreboardPage("sold"));
 		assertEquals(ScoreboardGui.PAGE_MINING, DiscordCommands.scoreboardPage("mined"));
+		assertEquals(ScoreboardGui.PAGE_PLACED, DiscordCommands.scoreboardPage("placed"));
 		assertEquals(ScoreboardGui.PAGE_MOBS, DiscordCommands.scoreboardPage("mobs"));
 		assertEquals(ScoreboardGui.PAGE_PVP, DiscordCommands.scoreboardPage("pvp"));
 		assertEquals(ScoreboardGui.PAGE_FISH, DiscordCommands.scoreboardPage("fish"));
@@ -42,6 +43,7 @@ class DiscordCommandsTest {
 		assertTrue(json.contains("\"walked\""));
 		assertTrue(json.contains("\"sales\""));
 		assertTrue(json.contains("\"mined\""));
+		assertTrue(json.contains("\"placed\""));
 		assertTrue(json.contains("\"mobs\""));
 		assertTrue(json.contains("\"pvp\""));
 		assertTrue(json.contains("\"fish\""));

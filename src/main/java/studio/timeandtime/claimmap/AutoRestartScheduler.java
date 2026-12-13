@@ -100,6 +100,14 @@ public final class AutoRestartScheduler {
 			when = seconds + " วินาที";
 		}
 		String msg = "§e[Time SMP] §fเซิร์ฟเวอร์จะรีสตาร์ทอัตโนมัติใน §e" + when;
-		s.execute(() -> s.getPlayerList().broadcastSystemMessage(Component.literal(msg), false));
+		s.execute(() -> {
+			s.getPlayerList().broadcastSystemMessage(Component.literal(msg), false);
+			// A bell note draws attention to the restart countdown; the last
+			// few seconds are emphasised with a pitch that rises as it nears.
+			float pitch = seconds <= 5 ? 1.6f : 1.0f;
+			for (net.minecraft.server.level.ServerPlayer player : s.getPlayerList().getPlayers()) {
+				NotifySounds.alert(player, pitch);
+			}
+		});
 	}
 }
