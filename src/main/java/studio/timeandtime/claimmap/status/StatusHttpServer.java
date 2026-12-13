@@ -217,6 +217,7 @@ public final class StatusHttpServer {
 				case "/admin", "/admin.html" -> send(exchange, 200, HTML, page("admin"));
 				case "/api/admin/whitelist" -> send(exchange, 200, JSON, adminWhitelistJson());
 				case "/api/admin/discord/links" -> send(exchange, 200, JSON, adminDiscordLinksJson());
+				case "/api/admin/prices" -> send(exchange, 200, JSON, adminPricesJson());
 				case "/api/status" -> send(exchange, 200, JSON, collector.statusJson());
 				case "/api/weather" -> {
 					var inst = ClaimMap.instance();
@@ -718,6 +719,28 @@ public final class StatusHttpServer {
 			}
 		}
 		out.add("links", arr);
+		return out.toString();
+	}
+
+	/**
+	 * Price-table status for the admin dashboard: the active buy/sell rates and
+	 * when the table was last (re)loaded. {@code stale} is only meaningful for a
+	 * remotely refreshed table; a local {@code prices.json} is static.
+	 */
+	private String adminPricesJson() {
+		var inst = ClaimMap.instance();
+		var prices = inst == null ? null : inst.prices();
+		JsonObject out = new JsonObject();
+		out.addProperty("currency", config == null ? "เหรียญ" : config.currencyName);
+		out.addProperty("sellPercent", config == null ? 70 : config.sellPercent);
+		out.addProperty("buyPercent", config == null ? 130 : config.buyPercent);
+		out.addProperty("items", prices == null ? 0 : prices.snapshot().size());
+		out.addProperty("updatedAt", prices == null ? 0L : prices.updatedAt());
+		out.addProperty("lastSuccessMs", prices == null ? 0L : prices.lastSuccessMs());
+		out.addProperty("stale", prices == null || prices.staleForApi());
+		out.addProperty("remoteRefresh", config != null
+				&& !config.pricesUrl.isBlank() && !config.pricesAccessKey.isBlank());
+		out.addProperty("serverTime", System.currentTimeMillis());
 		return out.toString();
 	}
 

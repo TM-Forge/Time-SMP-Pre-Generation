@@ -1797,6 +1797,23 @@
       });
   }
 
+  function fetchAdminPrices() {
+    fetch(withToken("/api/admin/prices"), { cache: "no-store" })
+      .then(function (r) { if (!r.ok) throw new Error(String(r.status)); return r.json(); })
+      .then(function (d) {
+        var when = d.updatedAt ? new Date(d.updatedAt).toLocaleString("th-TH") : "—";
+        var badge = d.stale ? " · ⚠ เก่า" : " · ✓ ปัจจุบัน";
+        setText("admin-pr-meta",
+          (d.items || 0) + " ไอเท็ม · สกุล " + (d.currency || "-")
+          + " · ขาย " + d.sellPercent + "% / ซื้อ " + d.buyPercent + "%"
+          + " · อัปเดต " + when + badge);
+        setMsg("admin-pr-msg", d.stale
+          ? "ตารางราคาไม่ได้รับการรีเฟรชมานานกว่าหนึ่งชั่วโมง"
+          : "", d.stale ? "err" : "");
+      })
+      .catch(function () { setText("admin-pr-meta", "โหลดสถานะราคาไม่ได้"); });
+  }
+
   function renderAdminDiscordLinks(d) {
     var links = (d && d.links) || [];
     setText("admin-dc-meta", links.length + " การเชื่อม");
@@ -1869,6 +1886,8 @@
   }
 
   function bindAdminControls() {
+    var prReload = $("admin-pr-reload");
+    if (prReload) prReload.addEventListener("click", fetchAdminPrices);
     var add = $("admin-wl-add");
     if (add) add.addEventListener("click", adminWhitelistAdd);
     var reload = $("admin-wl-reload");
@@ -2115,6 +2134,7 @@
       setInterval(function () { fetchMods(false); }, 300000);
     } else if (PAGE === "admin") {
       bindAdminControls();
+      fetchAdminPrices();
       fetchAdminWhitelist();
       fetchAdminDiscordLinks();
     }

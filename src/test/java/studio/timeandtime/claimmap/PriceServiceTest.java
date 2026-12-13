@@ -152,6 +152,9 @@ class PriceServiceTest {
 
 	@Test
 	void staleFlagsFollowFailuresAndTime() {
+		// Time-based staleness only applies to a remotely refreshed table.
+		cfg.pricesUrl = "https://prices.example.test/table";
+		cfg.pricesAccessKey = "test-key";
 		prices.applyFetched(Map.of("diamond", 10L));
 		assertFalse(prices.usingStaleCache());
 		assertFalse(prices.staleForApi());
@@ -163,6 +166,16 @@ class PriceServiceTest {
 
 		clock[0] += 60L * 60_000L + 1;
 		assertTrue(prices.staleForApi());
+	}
+
+	@Test
+	void localTableIsNeverStale() {
+		// No pricesUrl/pricesAccessKey: prices.json is a static table, not a cache,
+		// so there is nothing to refresh and it must not be reported as stale.
+		prices.applyFetched(Map.of("diamond", 10L));
+		assertFalse(prices.staleForApi());
+		clock[0] += 24L * 60L * 60_000L;
+		assertFalse(prices.staleForApi(), "a local table never goes stale by wall-clock time");
 	}
 
 	@Test
