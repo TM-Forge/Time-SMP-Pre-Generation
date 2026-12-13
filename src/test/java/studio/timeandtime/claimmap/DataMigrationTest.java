@@ -59,10 +59,11 @@ class DataMigrationTest {
 
 		assertEquals(9, config.maxCellsPerPlayer);
 		assertEquals("baht", config.currencyName, "owner value must win");
-		assertEquals("", config.players, "missing keys get their default");
 		assertTrue(config.sessionHours > 0);
 		String saved = Files.readString(file, StandardCharsets.UTF_8);
-		assertTrue(saved.contains("players="));
+		// The removed allowlist keys are never written back.
+		assertFalse(saved.contains("players="), saved);
+		assertFalse(saved.contains("admins="), saved);
 		assertTrue(saved.contains("currencyName=baht"));
 		assertTrue(saved.contains("maxCellsPerPlayer=9"));
 		// Web server settings are gone from the project.
