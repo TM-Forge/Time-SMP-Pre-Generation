@@ -1,7 +1,6 @@
 package studio.timeandtime.claimmap;
 
 import net.minecraft.core.BlockPos;
-import net.minecraft.network.chat.Component;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
@@ -145,8 +144,7 @@ public final class CombatTagManager {
 		// freshly joined/respawned logger would shrug off the penalty; drop it.
 		WorldSpawnProtection protection = ClaimMap.instance() == null ? null : ClaimMap.instance().spawnProtection();
 		if (protection != null) protection.clearProtection(player);
-		player.level().getServer().getPlayerList().broadcastSystemMessage(Component.literal(
-				"§c[Combat] §f" + player.getScoreboardName() + " §cหนีการต่อสู้ (" + reason + ") และถูกสังหาร"), false);
+		notifyCombatLog(player.getScoreboardName(), reason);
 		player.hurtServer(player.level(), player.damageSources().genericKill(), Float.MAX_VALUE);
 	}
 
@@ -167,10 +165,28 @@ public final class CombatTagManager {
 		player.experienceLevel = 0;
 		player.totalExperience = 0;
 		player.experienceProgress = 0.0f;
-		level.getServer().getPlayerList().broadcastSystemMessage(Component.literal(
-				"§c[Combat] §f" + name + " §cหนีการต่อสู้ (" + reason + ") และถูกสังหาร"), false);
+		notifyCombatLog(name, reason);
 		for (ItemStack stack : loot) {
 			Block.popResource(level, pos, stack);
+		}
+	}
+
+	/**
+	 * Reports a combat-log penalty to the Discord anti-cheat channel only
+	 * ({@code discordAnticheatChannelId}). It is deliberately not broadcast in
+	 * game: ordinary players should not get a chat line every time someone
+	 * disconnects mid-fight; the death itself still produces the normal death
+	 * message.
+	 */
+	private static void notifyCombatLog(String name, String reason) {
+		// Server log only (not in-game chat) so admins can still see it when
+		// Discord is offline.
+		ClaimMap.LOGGER.info("[Combat] {} หนีการต่อสู้ ({}) และถูกสังหาร", name, reason);
+		ClaimMap instance = ClaimMap.instance();
+		DiscordBridge bridge = instance == null ? null : instance.discordBridge();
+		if (bridge != null) {
+			bridge.sendAnticheat("⚔️ **[Combat-Log]** `" + name + "` หนีการต่อสู้ (" + reason
+					+ ") และถูกสังหาร");
 		}
 	}
 

@@ -772,6 +772,7 @@ public final class DiscordBridge implements DiscordGateway.Listener {
 				if (linked == null || linked.isBlank()) continue;
 				String content = string(msg, "content");
 				if (content.isBlank() || content.startsWith("/")) continue;
+				if (containsMention(content)) continue; // mentions are not relayed
 				String cleaned = cleanGameText(content, config.discordMessageMaxLength);
 				if (cleaned.isBlank()) continue;
 				pending.add(msg);
@@ -830,11 +831,19 @@ public final class DiscordBridge implements DiscordGateway.Listener {
 		String messageId = string(event, "id");
 		if (!markSeen(messageId)) return;
 		if (hasNonTextContent(event)) {
-			rejectNonTextMessage(event, channel, author);
+			rejectNonTextMessage(event, channel, author, false);
 			return;
 		}
 		String content = string(event, "content");
 		if (content.isBlank() || content.startsWith("/")) return;
+		// The chat channel mirrors plain text only. A mention is not text the
+		// game can render (it would show a raw "<@id>"), so treat it exactly
+		// like an attachment: remove the message and send the sender a private
+		// "not supported" notice.
+		if (containsMention(content)) {
+			rejectNonTextMessage(event, channel, author, true);
+			return;
+		}
 		String cleaned = cleanGameText(content, config.discordMessageMaxLength);
 		if (cleaned.isBlank()) return;
 		// Every message is relayed, in arrival order; there is deliberately no
@@ -927,27 +936,45 @@ public final class DiscordBridge implements DiscordGateway.Listener {
 	}
 
 	/**
-	 * The chat channel only mirrors text. Delete any image/file message (needs
-	 * Manage Messages) and tell the sender that attachments are not supported.
-	 * The notice is removed again after a few seconds to keep the channel clean.
+	 * True when the raw Discord text contains a mention: a user ({@code <@id>} /
+	 * {@code <@!id>}), a role ({@code <@&id>}), a channel ({@code <#id>}) or the
+	 * literal {@code @everyone} / {@code @here}. The game cannot render those,
+	 * so the chat bridge rejects them instead of relaying a raw id.
 	 */
-	private void rejectNonTextMessage(JsonObject event, String channel, JsonObject author) {
+	static boolean containsMention(String text) {
+		if (text == null || text.isEmpty()) return false;
+		for (int i = 0; i + 1 < text.length(); i++) {
+			if (text.charAt(i) == '<') {
+				char next = text.charAt(i + 1);
+				if (next == '@' || next == '#') return true;
+			}
+		}
+		return text.contains("@everyone") || text.contains("@here");
+	}
+
+	/**
+	 * The chat channel only mirrors plain text. Delete a message that carries
+	 * files/images/stickers or a mention (needs Manage Messages) and warn the
+	 * sender privately. The notice is a DM on purpose: a channel message would
+	 * be seen by everyone, which is what this used to do before it was moved
+	 * out of the public chat.
+	 */
+	private void rejectNonTextMessage(JsonObject event, String channel, JsonObject author, boolean mention) {
 		String messageId = string(event, "id");
 		String authorId = string(author, "id");
-		String who = authorId.isBlank() ? "**" + displayName(author) + "**" : "<@" + authorId + ">";
-		String notice = who + " ห้องนี้รองรับเฉพาะข้อความ ไม่รองรับรูปภาพหรือไฟล์";
-		rest.deleteMessage(channel, messageId).whenComplete((deleted, error) ->
-				rest.sendNotice(channel, notice, authorId).thenAccept(sent -> {
-					if (sent == null) return;
-					String noticeId = string(sent, "id");
-					if (noticeId.isBlank()) return;
-					try {
-						worker.schedule(() -> rest.deleteMessage(channel, noticeId),
-								10, TimeUnit.SECONDS);
-					} catch (RuntimeException ignored) {
-						// Worker may be shutting down; leaving the notice is fine.
-					}
-				}));
+		String reason = mention
+				? "ไม่รองรับการแท็ก (@)"
+				: "ไม่รองรับรูปภาพ ไฟล์ หรือสติกเกอร์";
+		String notice = "⚠️ ข้อความของคุณถูกลบ — ห้องนี้รองรับเฉพาะข้อความ " + reason;
+		rest.deleteMessage(channel, messageId).whenComplete((deleted, error) -> {
+			if (authorId.isBlank()) return;
+			rest.sendDirectMessage(authorId, notice).thenAccept(sent -> {
+				if (sent == null) {
+					ClaimMap.LOGGER.warn("[timesmp] Could not DM {} the rejection notice (DMs closed?)",
+							displayName(author));
+				}
+			});
+		});
 	}
 
 	@Override

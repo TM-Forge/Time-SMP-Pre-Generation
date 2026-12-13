@@ -78,22 +78,26 @@ public final class DiscordRest {
 		return request("PATCH", "/channels/" + channelId + "/messages/" + messageId, body);
 	}
 
-	/** Sends a short moderation notice that may ping one specific user. */
-	public CompletableFuture<JsonObject> sendNotice(String channelId, String content, String mentionUserId) {
-		if (channelId == null || channelId.isBlank() || content == null || content.isBlank()) {
+	/**
+	 * Sends a private direct message to one user, opening the DM channel first.
+	 * Used for moderation notices that must be visible only to the sender (a
+	 * normal channel message would be seen by everyone). Returns {@code null}
+	 * when the DM cannot be opened or sent (e.g. the user blocks DMs).
+	 */
+	public CompletableFuture<JsonObject> sendDirectMessage(String userId, String content) {
+		if (userId == null || userId.isBlank() || content == null || content.isBlank()) {
 			return CompletableFuture.completedFuture(null);
 		}
-		JsonObject body = new JsonObject();
-		body.addProperty("content", content);
-		JsonObject mentions = new JsonObject();
-		mentions.add("parse", new JsonArray());
-		if (mentionUserId != null && !mentionUserId.isBlank()) {
-			JsonArray users = new JsonArray();
-			users.add(mentionUserId);
-			mentions.add("users", users);
-		}
-		body.add("allowed_mentions", mentions);
-		return request("POST", "/channels/" + channelId + "/messages", body);
+		JsonObject open = new JsonObject();
+		open.addProperty("recipient_id", userId);
+		return request("POST", "/users/@me/channels", open).thenCompose(dm -> {
+			if (dm == null || !dm.has("id") || dm.get("id").isJsonNull()) {
+				return CompletableFuture.completedFuture(null);
+			}
+			String dmChannel = dm.get("id").getAsString();
+			if (dmChannel.isBlank()) return CompletableFuture.completedFuture(null);
+			return sendMessage(dmChannel, content);
+		});
 	}
 
 	/** Deletes a channel message; needs Manage Messages (returns {@code null} when denied). */
