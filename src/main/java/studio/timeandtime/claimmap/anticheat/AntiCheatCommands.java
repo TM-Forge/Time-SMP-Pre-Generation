@@ -43,7 +43,7 @@ public final class AntiCheatCommands {
 									return 1;
 								})))
 				.then(Commands.literal("xray")
-						.then(Commands.argument("mode", IntegerArgumentType.integer(0, 2))
+						.then(Commands.argument("mode", IntegerArgumentType.integer(0, 1))
 								.executes(ctx -> {
 									int m = IntegerArgumentType.getInteger(ctx, "mode");
 									config.antiXrayMode = m;

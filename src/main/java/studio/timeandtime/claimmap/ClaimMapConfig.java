@@ -29,8 +29,6 @@ public final class ClaimMapConfig {
 	public int cellSize = 500;
 	public int freeCellsPerPlayer = 4;
 	public int maxCellsPerPlayer = 0; // 0 = unlimited
-	/** Comma separated whitelist of player names. Empty = no restriction. */
-	public String players = "";
 	/** Comma separated list of admin names. */
 	public String admins = "";
 	/** Validity of the 6 digit /link code. */
@@ -156,12 +154,11 @@ public final class ClaimMapConfig {
 	public int handPriceActionbarSeconds = 1;
 	/** How long (seconds) the held-item price stays visible before it hides. */
 	public int handPriceActionbarShowSeconds = 3;
-	/** Server-side Anti-Xray (Mode 1 = hide ores, Mode 2 = hide + fake ores). */
+	/** Server-side Anti-Xray (0 = off, 1 = hide buried ores and containers). */
 	public boolean antiXrayEnabled = true;
 	public int antiXrayMode = 1;
 	public int antiXrayMaxY = 256;
 	public int antiXrayUpdateRadius = 2;
-	public int antiXrayFakeDensity = 45;
 	public boolean antiXrayHideChests = true;
 	/** Server-side Anti-Cheat (monitor | enforce | off). */
 	public boolean antiCheatEnabled = true;
@@ -439,7 +436,11 @@ public final class ClaimMapConfig {
 		props.remove("spawnProtectedCells");
 		// Drop the removed auction listing-fee key (the feature was removed).
 		props.remove("auctionListFeePercent");
-		players = props.getProperty("players", players).trim();
+		// Drop the removed player allowlist key; server access is gated by the
+		// vanilla whitelist (white-list + enforce-whitelist + twhite.txt) only.
+		props.remove("players");
+		// Drop the fake-ore density key (Mode 2 was removed; the engine only hides ores).
+		props.remove("antiXrayFakeDensity");
 		admins = props.getProperty("admins", admins).trim();
 		cellSize = getInt("cellSize", cellSize, 16, 10000);
 		freeCellsPerPlayer = getInt("freeCellsPerPlayer", freeCellsPerPlayer, 0, 100000);
@@ -508,10 +509,9 @@ public final class ClaimMapConfig {
 		handPriceActionbarSeconds = getInt("handPriceActionbarSeconds", handPriceActionbarSeconds, 1, 60);
 		handPriceActionbarShowSeconds = getInt("handPriceActionbarShowSeconds", handPriceActionbarShowSeconds, 1, 60);
 		antiXrayEnabled = getBool("antiXrayEnabled", antiXrayEnabled);
-		antiXrayMode = getInt("antiXrayMode", antiXrayMode, 0, 2);
+		antiXrayMode = getInt("antiXrayMode", antiXrayMode, 0, 1);
 		antiXrayMaxY = getInt("antiXrayMaxY", antiXrayMaxY, -64, 320);
 		antiXrayUpdateRadius = getInt("antiXrayUpdateRadius", antiXrayUpdateRadius, 1, 3);
-		antiXrayFakeDensity = getInt("antiXrayFakeDensity", antiXrayFakeDensity, 5, 80);
 		antiXrayHideChests = getBool("antiXrayHideChests", antiXrayHideChests);
 		antiCheatEnabled = getBool("antiCheatEnabled", antiCheatEnabled);
 		antiCheatMode = props.getProperty("antiCheatMode", antiCheatMode).trim();
@@ -626,7 +626,7 @@ public final class ClaimMapConfig {
 
 		boolean changed = false;
 		// Surface the new keys in the owner's file so they can edit them.
-		for (String key : new String[]{"players", "admins", "currencyName", "startingBalance",
+		for (String key : new String[]{"admins", "currencyName", "startingBalance",
 				"pbkdf2Iterations", "pricesUrl", "pricesAccessKey", "priceRefreshSeconds", "sellPercent",
 				"buyPercent", "enchantSellBonusEnabled", "enchantSellBonusPercentPerLevel",
 				"enchantSellBonusMaxPercent", "blockedItems", "shopMaxQtyPerTx", "shopDailyBuyQty", "mailboxMaxEntries",
@@ -646,7 +646,7 @@ public final class ClaimMapConfig {
 				"itemClearEnabled", "itemClearSeconds", "itemClearWarnings", "itemClearMessage",
 				"notifySoundsEnabled", "teleportCountdownSound",
 				"handPriceActionbarEnabled", "handPriceActionbarSeconds", "handPriceActionbarShowSeconds",
-				"antiXrayEnabled", "antiXrayMode", "antiXrayMaxY", "antiXrayUpdateRadius", "antiXrayFakeDensity",
+				"antiXrayEnabled", "antiXrayMode", "antiXrayMaxY", "antiXrayUpdateRadius",
 				"antiXrayHideChests", "antiCheatEnabled", "antiCheatMode", "antiCheatKickVl",
 				"combatTagEnabled", "combatTagSeconds",
 				"creeperBreaksOwnClaim",
@@ -675,7 +675,6 @@ public final class ClaimMapConfig {
 				"statusPowerPricePerKwh", "statusPowerCurrency"}) {
 			if (!props.containsKey(key)) {
 				props.setProperty(key, switch (key) {
-					case "players" -> players;
 					case "admins" -> admins;
 					case "currencyName" -> currencyName;
 					case "startingBalance" -> Long.toString(startingBalance);
@@ -745,7 +744,6 @@ public final class ClaimMapConfig {
 					case "antiXrayMode" -> Integer.toString(antiXrayMode);
 					case "antiXrayMaxY" -> Integer.toString(antiXrayMaxY);
 					case "antiXrayUpdateRadius" -> Integer.toString(antiXrayUpdateRadius);
-					case "antiXrayFakeDensity" -> Integer.toString(antiXrayFakeDensity);
 					case "antiXrayHideChests" -> Boolean.toString(antiXrayHideChests);
 					case "antiCheatEnabled" -> Boolean.toString(antiCheatEnabled);
 					case "antiCheatMode" -> antiCheatMode;
@@ -823,7 +821,6 @@ public final class ClaimMapConfig {
 	}
 
 	public synchronized void save() {
-		props.setProperty("players", players);
 		props.setProperty("admins", admins);
 		props.setProperty("cellSize", Integer.toString(cellSize));
 		props.setProperty("freeCellsPerPlayer", Integer.toString(freeCellsPerPlayer));
@@ -898,7 +895,6 @@ public final class ClaimMapConfig {
 		props.setProperty("antiXrayMode", Integer.toString(antiXrayMode));
 		props.setProperty("antiXrayMaxY", Integer.toString(antiXrayMaxY));
 		props.setProperty("antiXrayUpdateRadius", Integer.toString(antiXrayUpdateRadius));
-		props.setProperty("antiXrayFakeDensity", Integer.toString(antiXrayFakeDensity));
 		props.setProperty("antiXrayHideChests", Boolean.toString(antiXrayHideChests));
 		props.setProperty("antiCheatEnabled", Boolean.toString(antiCheatEnabled));
 		props.setProperty("antiCheatMode", antiCheatMode);
@@ -988,17 +984,6 @@ public final class ClaimMapConfig {
 	/** True when {@code name} is listed in {@code admins} (case-insensitive, trimmed). */
 	public boolean isAdmin(String name) {
 		return containsName(admins, name);
-	}
-
-	/**
-	 * True when {@code name} may use the server: admins always pass, an empty
-	 * {@code players} list means "no restriction", otherwise the name must be listed.
-	 */
-	public boolean isAllowed(String name) {
-		if (name == null || name.isBlank()) return false;
-		if (isAdmin(name)) return true;
-		if (parseNames(players).isEmpty()) return true;
-		return containsName(players, name);
 	}
 
 	static List<String> parseNames(String csv) {

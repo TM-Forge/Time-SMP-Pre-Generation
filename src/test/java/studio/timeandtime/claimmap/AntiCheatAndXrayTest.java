@@ -6,13 +6,11 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import studio.timeandtime.claimmap.anticheat.AntiCheatManager;
 import studio.timeandtime.claimmap.anticheat.ViolationStore;
-import studio.timeandtime.claimmap.antixray.AntiXrayEngine;
 
 import java.nio.file.Path;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class AntiCheatAndXrayTest {
@@ -30,15 +28,6 @@ class AntiCheatAndXrayTest {
 		assertFalse(AntiCheatManager.isVclip(8.0, 0, false, true));
 		// A tiny delta is left alone even when the path looked blocked.
 		assertFalse(AntiCheatManager.isVclip(1.2, 0, true, false));
-	}
-
-	@Test
-	void mixHashIsDeterministicAndVaried() {
-		int h1 = AntiXrayEngine.mixHash(10, -20, 30);
-		int h2 = AntiXrayEngine.mixHash(10, -20, 30);
-		int h3 = AntiXrayEngine.mixHash(11, -20, 30);
-		assertEquals(h1, h2);
-		assertNotEquals(h1, h3);
 	}
 
 	@Test

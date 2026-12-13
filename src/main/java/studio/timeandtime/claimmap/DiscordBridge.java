@@ -1193,10 +1193,6 @@ public final class DiscordBridge implements DiscordGateway.Listener {
 				editOriginal(event, "ไม่พบผู้เล่นชื่อนี้ (ต้องเข้าเกมและตั้งรหัสก่อน)", null);
 				return;
 			}
-			if (!config.isAllowed(target)) {
-				editOriginal(event, "ชื่อนี้ไม่อยู่ในรายชื่อผู้เล่น", null);
-				return;
-			}
 			economy.ensureAccount(from.get());
 			TxResult result = economy.transfer(from.get(), to.get(), amountUnits, "discord-pay", "");
 			String message = switch (result) {

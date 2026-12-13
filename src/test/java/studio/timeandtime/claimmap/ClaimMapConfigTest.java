@@ -19,38 +19,13 @@ class ClaimMapConfigTest {
 	}
 
 	@Test
-	void emptyPlayerListAllowsEveryone() {
+	void adminListIsTrimmedAndCaseInsensitive() {
 		ClaimMapConfig c = config();
-		c.players = "";
-		assertTrue(c.isAllowed("Alice"));
-		assertTrue(c.isAllowed("anyone"));
-		// null / blank names are never allowed
-		assertFalse(c.isAllowed(null));
-		assertFalse(c.isAllowed(""));
-		assertFalse(c.isAllowed("   "));
-	}
-
-	@Test
-	void playerListIsTrimmedAndCaseInsensitive() {
-		ClaimMapConfig c = config();
-		c.players = " Alice , Bob ,, Carol ";
-		assertTrue(c.isAllowed("alice"));
-		assertTrue(c.isAllowed("ALICE"));
-		assertTrue(c.isAllowed("  Bob "));
-		assertTrue(c.isAllowed("carol"));
-		assertFalse(c.isAllowed("Dave"));
-		assertFalse(c.isAllowed("Alicia"));
-	}
-
-	@Test
-	void adminsAlwaysPassEvenOutsidePlayers() {
-		ClaimMapConfig c = config();
-		c.players = "Bob";
 		c.admins = " Alice ";
-		assertTrue(c.isAllowed("alice"));
+		assertTrue(c.isAdmin("alice"));
 		assertTrue(c.isAdmin("ALICE"));
+		assertTrue(c.isAdmin("  Alice "));
 		assertFalse(c.isAdmin("Bob"));
-		assertTrue(c.isAllowed("bob"));
 	}
 
 	@Test
@@ -74,7 +49,7 @@ class ClaimMapConfigTest {
 		assertEquals(9, c.maxCellsPerPlayer);
 		assertEquals("baht", c.currencyName);
 		String saved = Files.readString(file, StandardCharsets.UTF_8);
-		assertTrue(saved.contains("players="), saved);
+		assertFalse(saved.contains("players="), saved);
 		assertTrue(saved.contains("admins="), saved);
 		assertTrue(saved.contains("maxCellsPerPlayer=9"), saved);
 		assertTrue(saved.contains("notifySoundsEnabled="), saved);
@@ -95,7 +70,7 @@ class ClaimMapConfigTest {
 		assertTrue(Files.exists(file));
 		String saved = Files.readString(file, StandardCharsets.UTF_8);
 		assertTrue(saved.contains("maxCellsPerPlayer=0"), saved);
-		assertTrue(saved.contains("players="), saved);
+		assertFalse(saved.contains("players="), saved);
 		assertTrue(saved.contains("admins="), saved);
 	}
 

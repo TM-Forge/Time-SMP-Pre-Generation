@@ -6,7 +6,7 @@ import studio.timeandtime.claimmap.ClaimMap;
 
 /**
  * Forces real block updates to tracking players whenever a block is broken,
- * attacked, or exploded so hidden/faked ores immediately reveal their true state.
+ * attacked, or exploded so hidden ores immediately reveal their true state.
  */
 public final class AntiXrayUpdater {
 	private AntiXrayUpdater() {

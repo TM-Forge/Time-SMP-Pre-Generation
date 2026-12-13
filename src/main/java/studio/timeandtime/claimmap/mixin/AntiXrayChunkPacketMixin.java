@@ -13,8 +13,8 @@ import studio.timeandtime.claimmap.ClaimMap;
 import studio.timeandtime.claimmap.antixray.AntiXrayEngine;
 
 /**
- * Intercepts chunk packet serialization to obfuscate buried ores (and fake ores
- * in Mode 2) without mutating the live {@link LevelChunk}.
+ * Intercepts chunk packet serialization to obfuscate buried ores without
+ * mutating the live {@link LevelChunk}.
  */
 @Mixin(ClientboundLevelChunkPacketData.class)
 public abstract class AntiXrayChunkPacketMixin {

@@ -41,7 +41,6 @@ class AdminServiceTest {
 		cfg = new ClaimMapConfig(tmp.resolve("claimmap.properties"));
 		cfg.startingBalance = 1000L;
 		cfg.admins = "Alice";
-		cfg.players = "Alice,Bob";
 		cfg.auctionFeePercent = 5;
 		cfg.auctionAntiSnipeSeconds = 60;
 		econ = new EconomyManager(tmp, cfg, () -> clock);

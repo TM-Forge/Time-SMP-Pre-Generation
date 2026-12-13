@@ -182,10 +182,6 @@ public final class AuthGate {
 		states.remove(uuid);
 	}
 
-	public boolean allowed(ServerPlayer player) {
-		return config.isAllowed(player.getGameProfile().name());
-	}
-
 	// ---- hooks --------------------------------------------------------------
 
 	public void registerHooks() {
@@ -236,10 +232,6 @@ public final class AuthGate {
 					System.currentTimeMillis()));
 			return;
 		}
-		if (!config.isAllowed(profile.name())) {
-			listener.disconnect(Component.literal("ชื่อนี้ไม่อยู่ในรายชื่อผู้เล่น"));
-			return;
-		}
 		// Fill a missing uuid in an old accounts.json before looking the account up.
 		accounts.bindUuid(profile.name(), profile.id());
 		boolean hasPassword = accounts.hasPassword(profile.id().toString());
@@ -276,10 +268,6 @@ public final class AuthGate {
 	private void onJoin(ServerPlayer player) {
 		UUID uuid = player.getUUID();
 		String name = player.getGameProfile().name();
-		if (!config.isAllowed(name)) {
-			player.connection.disconnect(Component.literal("ชื่อนี้ไม่อยู่ในรายชื่อผู้เล่น"));
-			return;
-		}
 		ConfigState configState = configStates.get(uuid);
 		if (configState == null || configState.phase != Phase.AUTHED) {
 			player.connection.disconnect(Component.literal("ต้องเข้าสู่ระบบก่อนเข้าเกม"));

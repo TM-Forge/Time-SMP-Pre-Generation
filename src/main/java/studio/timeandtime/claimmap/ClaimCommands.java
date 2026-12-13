@@ -805,10 +805,6 @@ public final class ClaimCommands {
 			player.sendSystemMessage(Component.literal("ไม่พบผู้เล่นชื่อนี้ (ต้องเข้าเกมและตั้งรหัสก่อน)"));
 			return 0;
 		}
-		if (!config.isAllowed(targetName)) {
-			player.sendSystemMessage(Component.literal("ชื่อนี้ไม่อยู่ในรายชื่อผู้เล่น"));
-			return 0;
-		}
 		economy.ensureAccount(player.getUUID());
 		TxResult r = economy.transfer(player.getUUID(), target.get(), amount, "pay", "");
 		switch (r) {

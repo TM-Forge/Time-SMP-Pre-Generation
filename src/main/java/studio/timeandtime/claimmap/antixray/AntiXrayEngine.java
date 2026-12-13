@@ -9,7 +9,7 @@ import net.minecraft.world.level.chunk.LevelChunkSection;
 import studio.timeandtime.claimmap.ClaimMapConfig;
 
 /**
- * Server-side Anti-Xray engine (Mode 1: hide ores, Mode 2: hide + fake ores).
+ * Server-side Anti-Xray engine (hides buried ores and containers; no fake ores).
  *
  * <p>Always operates on a copy of {@link LevelChunkSection} during packet
  * serialization; never mutates the live {@link LevelChunk} in memory, so it is
@@ -160,14 +160,5 @@ public final class AntiXrayEngine {
 			if (ss == null || ss.hasOnlyAir() || !pal.isOpaque(ss.getBlockState(x, y, 0))) return false;
 		}
 		return true;
-	}
-
-	/** Pure deterministic coordinate hash (unit-tested). */
-	public static int mixHash(int x, int y, int z) {
-		int h = x * 73856093 ^ y * 19349663 ^ z * 83492791;
-		h ^= (h >>> 16);
-		h *= 0x7feb352d;
-		h ^= (h >>> 15);
-		return h;
 	}
 }

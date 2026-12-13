@@ -42,10 +42,6 @@ public final class AntiXrayPalette {
 	private final boolean[] replaceableBase;
 	private final boolean[] opaqueOccluder;
 
-	private final BlockState[] overworldStoneFakes;
-	private final BlockState[] overworldDeepslateFakes;
-	private final BlockState[] netherFakes;
-
 	private final BlockState stone;
 	private final BlockState deepslate;
 	private final BlockState netherrack;
@@ -75,32 +71,6 @@ public final class AntiXrayPalette {
 		this.stone = Blocks.STONE.defaultBlockState();
 		this.deepslate = Blocks.DEEPSLATE.defaultBlockState();
 		this.netherrack = Blocks.NETHERRACK.defaultBlockState();
-
-		this.overworldStoneFakes = new BlockState[] {
-				Blocks.DIAMOND_ORE.defaultBlockState(),
-				Blocks.IRON_ORE.defaultBlockState(),
-				Blocks.GOLD_ORE.defaultBlockState(),
-				Blocks.COAL_ORE.defaultBlockState(),
-				Blocks.COPPER_ORE.defaultBlockState(),
-				Blocks.REDSTONE_ORE.defaultBlockState(),
-				Blocks.LAPIS_ORE.defaultBlockState(),
-				Blocks.EMERALD_ORE.defaultBlockState()
-		};
-		this.overworldDeepslateFakes = new BlockState[] {
-				Blocks.DEEPSLATE_DIAMOND_ORE.defaultBlockState(),
-				Blocks.DEEPSLATE_IRON_ORE.defaultBlockState(),
-				Blocks.DEEPSLATE_GOLD_ORE.defaultBlockState(),
-				Blocks.DEEPSLATE_REDSTONE_ORE.defaultBlockState(),
-				Blocks.DEEPSLATE_LAPIS_ORE.defaultBlockState(),
-				Blocks.DEEPSLATE_EMERALD_ORE.defaultBlockState(),
-				Blocks.DEEPSLATE_COPPER_ORE.defaultBlockState(),
-				Blocks.DEEPSLATE_COAL_ORE.defaultBlockState()
-		};
-		this.netherFakes = new BlockState[] {
-				Blocks.ANCIENT_DEBRIS.defaultBlockState(),
-				Blocks.NETHER_GOLD_ORE.defaultBlockState(),
-				Blocks.NETHER_QUARTZ_ORE.defaultBlockState()
-		};
 	}
 
 	public boolean isHidden(BlockState state, boolean includeContainers) {
@@ -127,10 +97,5 @@ public final class AntiXrayPalette {
 	public BlockState baseStone(boolean isNether, int worldY) {
 		if (isNether) return netherrack;
 		return worldY < 0 ? deepslate : stone;
-	}
-
-	public BlockState fakeOre(boolean isNether, int worldY, int hash) {
-		BlockState[] pool = isNether ? netherFakes : (worldY < 0 ? overworldDeepslateFakes : overworldStoneFakes);
-		return pool[Math.floorMod(hash, pool.length)];
 	}
 }
