@@ -36,6 +36,7 @@ public final class SkinUrlGuard {
 		this.http = HttpClient.newBuilder()
 				.connectTimeout(Duration.ofSeconds(5))
 				.followRedirects(HttpClient.Redirect.NEVER)
+				.executor(Threads.pool("timesmp-skins-net"))
 				.build();
 	}
 

@@ -494,17 +494,9 @@ public class ClaimMap implements ModInitializer {
 			}
 		});
 
-		backupExecutor = Executors.newSingleThreadScheduledExecutor(r -> {
-			Thread t = new Thread(r, "claimmap-backup");
-			t.setDaemon(true);
-			return t;
-		});
+		backupExecutor = Executors.newSingleThreadScheduledExecutor(Threads.named("timesmp-backup"));
 		economy.startBackups(backupExecutor, BACKUP_INTERVAL_MS);
-		priceExecutor = Executors.newSingleThreadScheduledExecutor(r -> {
-			Thread t = new Thread(r, "claimmap-prices");
-			t.setDaemon(true);
-			return t;
-		});
+		priceExecutor = Executors.newSingleThreadScheduledExecutor(Threads.named("timesmp-prices"));
 		prices.start(priceExecutor);
 		priceExecutor.scheduleWithFixedDelay(() -> {
 			try {

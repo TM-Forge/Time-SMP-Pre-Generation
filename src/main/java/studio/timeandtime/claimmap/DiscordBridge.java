@@ -66,6 +66,9 @@ public final class DiscordBridge implements DiscordGateway.Listener {
 	/** Serializes Discord→webhook reposts so a burst keeps its original order. */
 	private final Object repostLock = new Object();
 	private CompletableFuture<Void> repostChain = CompletableFuture.completedFuture(null);
+	/** Reused clients for the one-off image upload/download interactions (named threads). */
+	private final java.net.http.HttpClient imageUploadHttp;
+	private final java.net.http.HttpClient imageDownloadHttp;
 
 	public DiscordBridge(ClaimMapConfig config, AccountManager accounts, EconomyManager economy,
 			SalesTracker sales) {
@@ -79,11 +82,16 @@ public final class DiscordBridge implements DiscordGateway.Listener {
 		this.attachmentGuard = new SkinUrlGuard(config.discordSkinMaxBytes,
 				"cdn.discordapp.com,media.discordapp.net");
 		this.outbound = new ArrayBlockingQueue<>(Math.max(1, config.discordQueueCapacity));
-		this.worker = Executors.newScheduledThreadPool(2, r -> {
-			Thread t = new Thread(r, "timesmp-discord");
-			t.setDaemon(true);
-			return t;
-		});
+		this.worker = Executors.newScheduledThreadPool(2, Threads.named("timesmp-discord"));
+		this.imageUploadHttp = java.net.http.HttpClient.newBuilder()
+				.connectTimeout(java.time.Duration.ofSeconds(15))
+				.executor(Threads.pool("timesmp-discord-image"))
+				.build();
+		this.imageDownloadHttp = java.net.http.HttpClient.newBuilder()
+				.connectTimeout(java.time.Duration.ofSeconds(10))
+				.followRedirects(java.net.http.HttpClient.Redirect.NORMAL)
+				.executor(Threads.pool("timesmp-discord-image-dl"))
+				.build();
 	}
 
 	public record Status(
@@ -1339,9 +1347,7 @@ public final class DiscordBridge implements DiscordGateway.Listener {
 		worker.execute(() -> {
 			try {
 				var utf8 = java.nio.charset.StandardCharsets.UTF_8;
-				var client = java.net.http.HttpClient.newBuilder()
-						.connectTimeout(java.time.Duration.ofSeconds(15))
-						.build();
+				var client = imageUploadHttp;
 				// Discord allows up to 10 embeds/files per message; send in batches of 10 so all 20 images are shown!
 				int batchNum = 0;
 				for (int start = 0; start < list.size(); start += 10) {
@@ -1524,10 +1530,7 @@ public final class DiscordBridge implements DiscordGateway.Listener {
 		final UUID ownerUuid = uuidOpt.get();
 		worker.execute(() -> {
 			try {
-				var client = java.net.http.HttpClient.newBuilder()
-						.connectTimeout(java.time.Duration.ofSeconds(10))
-						.followRedirects(java.net.http.HttpClient.Redirect.NORMAL)
-						.build();
+				var client = imageDownloadHttp;
 				var req = java.net.http.HttpRequest.newBuilder(java.net.URI.create(dlUrl))
 						.timeout(java.time.Duration.ofSeconds(20))
 						.header("User-Agent", "TimeSMP-Server/1.0")

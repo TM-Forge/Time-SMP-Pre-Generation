@@ -9,6 +9,7 @@ import net.minecraft.world.entity.Entity;
 import studio.timeandtime.claimmap.ClaimMap;
 import studio.timeandtime.claimmap.ClaimMapConfig;
 import studio.timeandtime.claimmap.RegionManager;
+import studio.timeandtime.claimmap.Threads;
 import studio.timeandtime.claimmap.world.WorldLabels;
 
 import java.lang.management.GarbageCollectorMXBean;
@@ -91,11 +92,7 @@ public final class StatusCollector {
 	 */
 	private void startPauseWatch() {
 		if (pauseWatch != null) return;
-		pauseWatch = Executors.newSingleThreadScheduledExecutor(r -> {
-			Thread t = new Thread(r, "timesmp-status-pause");
-			t.setDaemon(true);
-			return t;
-		});
+		pauseWatch = Executors.newSingleThreadScheduledExecutor(Threads.named("timesmp-status-pause"));
 		pauseWatch.scheduleAtFixedRate(this::refreshWhilePaused, 1, 1, TimeUnit.SECONDS);
 	}
 

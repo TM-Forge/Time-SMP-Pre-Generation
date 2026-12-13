@@ -43,6 +43,9 @@ import java.util.UUID;
  * </ul>
  */
 public final class ClaimCommands {
+	/** Off-server-thread worker for /skin downloads so the tick loop never blocks. */
+	private static final java.util.concurrent.ExecutorService SKIN_DOWNLOAD = Threads.pool("timesmp-skin-dl");
+
 	private final RegionManager regions;
 	private final LinkManager links;
 	private final AccountManager accounts;
@@ -532,7 +535,7 @@ public final class ClaimCommands {
 		source.sendSuccess(() -> net.minecraft.network.chat.Component.literal("§e[Skin] กำลังดาวน์โหลดสกินจาก URL..."), false);
 
 		// Asynchronously download and apply skin to prevent blocking server tick
-		java.util.concurrent.CompletableFuture.runAsync(() -> {
+		SKIN_DOWNLOAD.execute(() -> {
 			boolean slim = slimChoice != null
 					? slimChoice
 					: studio.timeandtime.claimmap.skin.SkinRestorerService.isSlim(sp.getGameProfile().name());

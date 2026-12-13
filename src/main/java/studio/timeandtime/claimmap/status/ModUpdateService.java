@@ -4,6 +4,7 @@ import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import studio.timeandtime.claimmap.ClaimMap;
 import studio.timeandtime.claimmap.ClaimMapConfig;
+import studio.timeandtime.claimmap.Threads;
 
 import java.io.IOException;
 import java.io.InputStream;
@@ -58,6 +59,7 @@ public final class ModUpdateService {
 		this.client = HttpClient.newBuilder()
 				.followRedirects(HttpClient.Redirect.NORMAL)
 				.connectTimeout(Duration.ofSeconds(10))
+				.executor(Threads.pool("timesmp-modupdate-net"))
 				.build();
 	}
 

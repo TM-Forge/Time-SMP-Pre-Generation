@@ -7,6 +7,7 @@ import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import net.minecraft.server.level.ServerPlayer;
 import studio.timeandtime.claimmap.ClaimMap;
+import studio.timeandtime.claimmap.Threads;
 
 import java.io.BufferedReader;
 import java.io.IOException;
@@ -46,11 +47,7 @@ public final class EventJournal {
 	public EventJournal(Path dir, int retentionDays) {
 		this.dir = dir;
 		this.retentionDays = Math.max(1, retentionDays);
-		this.writer = Executors.newSingleThreadExecutor(r -> {
-			Thread t = new Thread(r, "timesmp-events");
-			t.setDaemon(true);
-			return t;
-		});
+		this.writer = Executors.newSingleThreadExecutor(Threads.named("timesmp-events"));
 	}
 
 	public void log(String category, String event, String player, String uuid,

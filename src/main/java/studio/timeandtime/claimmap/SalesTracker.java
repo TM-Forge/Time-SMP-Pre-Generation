@@ -96,11 +96,7 @@ public final class SalesTracker {
 		this.totalsFile = dir.resolve("sales-totals.json");
 		this.now = now;
 		this.rebuildMaxScan = Math.max(100, rebuildMaxScan);
-		this.totalsWriter = Executors.newSingleThreadScheduledExecutor(r -> {
-			Thread t = new Thread(r, "timesmp-sales-totals");
-			t.setDaemon(true);
-			return t;
-		});
+		this.totalsWriter = Executors.newSingleThreadScheduledExecutor(Threads.named("timesmp-sales"));
 		loadExisting();
 		loadTotals();
 	}

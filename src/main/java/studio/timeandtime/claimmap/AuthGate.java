@@ -124,11 +124,7 @@ public final class AuthGate {
 	private final EconomyManager economy;
 	private final Map<UUID, State> states = new ConcurrentHashMap<>();
 	private final Map<UUID, ConfigState> configStates = new ConcurrentHashMap<>();
-	private final ExecutorService worker = Executors.newSingleThreadExecutor(r -> {
-		Thread t = new Thread(r, "claimmap-auth");
-		t.setDaemon(true);
-		return t;
-	});
+	private final ExecutorService worker = Executors.newSingleThreadExecutor(Threads.named("timesmp-auth"));
 
 	public AuthGate(ClaimMapConfig config, AccountManager accounts, LinkManager links, EconomyManager economy) {
 		this.config = config;

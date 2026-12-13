@@ -8,6 +8,7 @@ import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import studio.timeandtime.claimmap.ClaimMap;
 import studio.timeandtime.claimmap.ClaimMapConfig;
+import studio.timeandtime.claimmap.Threads;
 
 import java.io.IOException;
 import java.io.InputStream;
@@ -111,12 +112,9 @@ public final class ModrinthUpdater {
 		this.client = HttpClient.newBuilder()
 				.connectTimeout(Duration.ofSeconds(Math.max(3, config.statusModrinthTimeoutSeconds)))
 				.followRedirects(HttpClient.Redirect.NORMAL)
+				.executor(Threads.pool("timesmp-modrinth-net"))
 				.build();
-		this.worker = Executors.newSingleThreadExecutor(r -> {
-			Thread t = new Thread(r, "timesmp-modrinth");
-			t.setDaemon(true);
-			return t;
-		});
+		this.worker = Executors.newSingleThreadExecutor(Threads.named("timesmp-modrinth"));
 		loadCache();
 	}
 

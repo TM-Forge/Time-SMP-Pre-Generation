@@ -77,12 +77,9 @@ public final class DiscordGateway {
 		this.http = HttpClient.newBuilder()
 				.connectTimeout(Duration.ofSeconds(10))
 				.followRedirects(HttpClient.Redirect.NEVER)
+				.executor(Threads.pool("timesmp-discord-gateway-net"))
 				.build();
-		this.scheduler = Executors.newSingleThreadScheduledExecutor(r -> {
-			Thread t = new Thread(r, "timesmp-discord-gateway");
-			t.setDaemon(true);
-			return t;
-		});
+		this.scheduler = Executors.newSingleThreadScheduledExecutor(Threads.named("timesmp-discord-gateway"));
 	}
 
 	public boolean enabled() {

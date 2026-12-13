@@ -13,7 +13,7 @@ import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.concurrent.CompletableFuture;
-import java.util.concurrent.TimeUnit;
+import java.util.concurrent.ExecutorService;
 
 /**
  * Minimal Discord REST client built on the JDK {@link HttpClient}. Only the
@@ -29,13 +29,19 @@ public final class DiscordRest {
 	private static final long MAX_RETRY_WAIT_MS = 6_000L;
 
 	private final HttpClient http;
+	private final ExecutorService executor;
 	private final String token;
 
 	public DiscordRest(String token) {
 		this.token = token == null ? "" : token.trim();
+		// All Discord REST work (and its logs) runs on these named daemon threads so a
+		// log line says "timesmp-discord-rest-N" instead of the JDK's anonymous
+		// "ForkJoinPool.commonPool-worker-N" / "HttpClient-N-Worker-M".
+		this.executor = Threads.pool("timesmp-discord-rest");
 		this.http = HttpClient.newBuilder()
 				.connectTimeout(Duration.ofSeconds(10))
 				.followRedirects(HttpClient.Redirect.NEVER)
+				.executor(executor)
 				.build();
 	}
 
@@ -217,63 +223,72 @@ public final class DiscordRest {
 	}
 
 	private CompletableFuture<JsonObject> request(String method, String path, Object body, boolean auth) {
-		return request(method, path, body, auth, 1);
-	}
-	private CompletableFuture<JsonObject> request(String method, String path, Object body, boolean auth, int attempt) {
 		if (!configured()) return CompletableFuture.completedFuture(null);
 		String resolved = path;
 		if (path.startsWith("/applications/{app}/")) {
 			resolved = path.replace("{app}", applicationId());
 		}
 		final String target = resolved;
-		HttpRequest.Builder builder = HttpRequest.newBuilder()
-				.uri(URI.create(API + target))
-				.timeout(Duration.ofSeconds(20))
-				.header("User-Agent", "TimeSMP-Server/1.0")
-				.header("Content-Type", "application/json");
-		if (auth) builder.header("Authorization", "Bot " + token);
-		String json = body == null ? "" : GSON.toJson(body);
-		builder.method(method, body == null
-				? HttpRequest.BodyPublishers.noBody()
-				: HttpRequest.BodyPublishers.ofString(json, StandardCharsets.UTF_8));
-		return http.sendAsync(builder.build(), HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8))
-				.thenCompose(response -> {
-					int status = response.statusCode();
-					String text = response.body();
-					// A rate limit is not a failure: wait the amount Discord asks for
-					// and try again. Without this the bulk delete used to fall back
-					// to per-message deletes, which hit the same limit and left most
-					// of the channel behind.
-					long retryAfterMs = retryAfterMillis(status,
-							response.headers().firstValue("Retry-After").orElse(null), text);
-					if (retryAfterMs >= 0 && attempt < MAX_ATTEMPTS) {
-						ClaimMap.LOGGER.info(
-								"[timesmp] Discord REST {} {} rate limited; retry in {} ms (attempt {}/{})",
-								method, target, retryAfterMs, attempt, MAX_ATTEMPTS);
-						return CompletableFuture
-								.supplyAsync(() -> (JsonObject) null,
-										CompletableFuture.delayedExecutor(retryAfterMs, TimeUnit.MILLISECONDS))
-								.thenCompose(ignored -> request(method, path, body, auth, attempt + 1));
+		final String json = body == null ? "" : GSON.toJson(body);
+		// Run the whole exchange on a named daemon thread. That keeps every log
+		// line from this class reading "timesmp-discord-rest-N" — HttpClient's
+		// sendAsync always resumes dependents on the JDK's shared
+		// ForkJoinPool.commonPool, which is anonymous in the logs.
+		return CompletableFuture.supplyAsync(() -> exchange(method, target, body, json, auth), executor);
+	}
+
+	/** One blocking exchange with 429 retries; never throws, returns {@code null} on failure. */
+	private JsonObject exchange(String method, String target, Object body, String json, boolean auth) {
+		for (int attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
+			HttpRequest.Builder builder = HttpRequest.newBuilder()
+					.uri(URI.create(API + target))
+					.timeout(Duration.ofSeconds(20))
+					.header("User-Agent", "TimeSMP-Server/1.0")
+					.header("Content-Type", "application/json");
+			if (auth) builder.header("Authorization", "Bot " + token);
+			builder.method(method, body == null
+					? HttpRequest.BodyPublishers.noBody()
+					: HttpRequest.BodyPublishers.ofString(json, StandardCharsets.UTF_8));
+			try {
+				HttpResponse<String> response = http.send(builder.build(),
+						HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
+				int status = response.statusCode();
+				String text = response.body();
+				// A rate limit is not a failure: wait the amount Discord asks for
+				// and try again. Without this the bulk delete used to fall back to
+				// per-message deletes, which hit the same limit and left most of
+				// the channel behind.
+				long retryAfterMs = retryAfterMillis(status,
+						response.headers().firstValue("Retry-After").orElse(null), text);
+				if (retryAfterMs >= 0 && attempt < MAX_ATTEMPTS) {
+					ClaimMap.LOGGER.info(
+							"[timesmp] Discord REST {} {} rate limited; retry in {} ms (attempt {}/{})",
+							method, target, retryAfterMs, attempt, MAX_ATTEMPTS);
+					Thread.sleep(retryAfterMs);
+					continue;
+				}
+				if (status >= 200 && status < 300) {
+					if (text == null || text.isBlank()) return new JsonObject();
+					try {
+						return JsonParser.parseString(text).getAsJsonObject();
+					} catch (RuntimeException e) {
+						JsonObject wrapped = new JsonObject();
+						wrapped.addProperty("raw", text);
+						return wrapped;
 					}
-					if (status >= 200 && status < 300) {
-						if (text == null || text.isBlank()) return CompletableFuture.completedFuture(new JsonObject());
-						try {
-							return CompletableFuture.completedFuture(JsonParser.parseString(text).getAsJsonObject());
-						} catch (RuntimeException e) {
-							JsonObject wrapped = new JsonObject();
-							wrapped.addProperty("raw", text);
-							return CompletableFuture.completedFuture(wrapped);
-						}
-					}
-					ClaimMap.LOGGER.warn("[timesmp] Discord REST {} {} -> HTTP {}: {}",
-							method, target, status, abbreviate(text));
-					return CompletableFuture.completedFuture((JsonObject) null);
-				})
-				.exceptionally(error -> {
-					ClaimMap.LOGGER.warn("[timesmp] Discord REST {} {} failed: {}", method, target,
-							error.getMessage());
-					return null;
-				});
+				}
+				ClaimMap.LOGGER.warn("[timesmp] Discord REST {} {} -> HTTP {}: {}",
+						method, target, status, abbreviate(text));
+				return null;
+			} catch (InterruptedException e) {
+				Thread.currentThread().interrupt();
+				return null;
+			} catch (Exception e) {
+				ClaimMap.LOGGER.warn("[timesmp] Discord REST {} {} failed: {}", method, target, e.getMessage());
+				return null;
+			}
+		}
+		return null;
 	}
 
 	/**

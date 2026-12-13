@@ -112,7 +112,8 @@ public final class PriceService {
 		this.dynamicsFile = dir.resolve("price-dynamics.json");
 		this.cfg = cfg;
 		this.now = now;
-		this.http = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(5)).build();
+		this.http = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(5))
+				.executor(Threads.pool("timesmp-prices-net")).build();
 		for (String id : ClaimMapConfig.parseNames(cfg.blockedItems)) {
 			configBlocked.add(normalize(id));
 		}

@@ -48,11 +48,7 @@ public final class AutoRestartScheduler {
 		nextRestartAt = System.currentTimeMillis() + config.autoRestartHours * 3_600_000L;
 		warned.clear();
 		stopping = false;
-		executor = Executors.newSingleThreadScheduledExecutor(r -> {
-			Thread t = new Thread(r, "timesmp-autorestart");
-			t.setDaemon(true);
-			return t;
-		});
+		executor = Executors.newSingleThreadScheduledExecutor(Threads.named("timesmp-autorestart"));
 		executor.scheduleAtFixedRate(this::tick, 1, 1, TimeUnit.SECONDS);
 		LOGGER.info("[timesmp] Auto-restart every {}h (warn {}s before)",
 				config.autoRestartHours, config.autoRestartWarnSeconds);

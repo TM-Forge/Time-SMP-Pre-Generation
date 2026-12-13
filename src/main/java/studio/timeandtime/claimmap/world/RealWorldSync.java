@@ -6,6 +6,7 @@ import com.google.gson.JsonParser;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import studio.timeandtime.claimmap.ClaimMapConfig;
+import studio.timeandtime.claimmap.Threads;
 
 import java.net.URI;
 import java.net.http.HttpClient;
@@ -52,6 +53,7 @@ public final class RealWorldSync {
 	private final HttpClient http = HttpClient.newBuilder()
 			.connectTimeout(Duration.ofSeconds(6))
 			.followRedirects(HttpClient.Redirect.NORMAL)
+			.executor(Threads.pool("timesmp-realworld-net"))
 			.build();
 
 	private volatile long timeBaseMillis;
@@ -229,11 +231,7 @@ public final class RealWorldSync {
 	 */
 	public synchronized void start() {
 		if (executor != null) return;
-		executor = Executors.newSingleThreadScheduledExecutor(r -> {
-			Thread t = new Thread(r, "timesmp-realworld");
-			t.setDaemon(true);
-			return t;
-		});
+		executor = Executors.newSingleThreadScheduledExecutor(Threads.named("timesmp-realworld"));
 		if (config.lobbyRealTime) {
 			executor.execute(this::syncTime);
 			executor.scheduleWithFixedDelay(this::syncTime, config.lobbyTimeSyncSeconds,

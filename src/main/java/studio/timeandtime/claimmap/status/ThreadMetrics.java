@@ -72,8 +72,9 @@ public final class ThreadMetrics {
 		return last;
 	}
 
-	private static String group(String name) {
+	static String group(String name) {
 		String n = name == null ? "" : name.toLowerCase(Locale.ROOT);
+		if (n.startsWith("timesmp-") || n.startsWith("claimmap-")) return modGroup(n);
 		if (n.contains("server thread")) return "Server thread";
 		if (n.contains("netty")) return "Netty";
 		if (n.contains("c2me") || n.contains("chunk") || n.contains("worldgen")) return "Chunk/worldgen";
@@ -85,6 +86,26 @@ public final class ThreadMetrics {
 			return "JVM housekeeping";
 		}
 		return "Other";
+	}
+
+	/**
+	 * Maps one of our own {@code timesmp-<area>} threads to a human-readable
+	 * group, so the dashboard lists them by subsystem instead of lumping every
+	 * mod thread into "Other".
+	 */
+	private static String modGroup(String n) {
+		if (n.contains("discord")) return "Discord";
+		if (n.contains("realworld")) return "World/Weather";
+		if (n.contains("skin")) return "Skins";
+		if (n.contains("prices")) return "Prices";
+		if (n.contains("backup")) return "Backup";
+		if (n.contains("auth")) return "Auth";
+		if (n.contains("status") || n.contains("http")) return "Status web";
+		if (n.contains("events")) return "Events";
+		if (n.contains("sales")) return "Sales";
+		if (n.contains("modrinth") || n.contains("modupdate")) return "Mod update";
+		if (n.contains("autorestart")) return "Auto-restart";
+		return "timesmp";
 	}
 
 	private static double round(double v) {

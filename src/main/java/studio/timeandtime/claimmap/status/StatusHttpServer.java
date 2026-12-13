@@ -12,6 +12,7 @@ import studio.timeandtime.claimmap.ClaimMap;
 import studio.timeandtime.claimmap.ClaimMapConfig;
 import studio.timeandtime.claimmap.DiscordBridge;
 import studio.timeandtime.claimmap.TWhiteCommand;
+import studio.timeandtime.claimmap.Threads;
 
 import java.io.IOException;
 import java.io.InputStream;
@@ -128,11 +129,7 @@ public final class StatusHttpServer {
 					? new InetSocketAddress(config.statusWebPort)
 					: new InetSocketAddress(bind, config.statusWebPort);
 			http = HttpServer.create(address, 0);
-			executor = Executors.newFixedThreadPool(2, r -> {
-				Thread t = new Thread(r, "timesmp-status-http");
-				t.setDaemon(true);
-				return t;
-			});
+			executor = Executors.newFixedThreadPool(2, Threads.named("timesmp-status-http"));
 			http.setExecutor(executor);
 			http.createContext("/", this::handle);
 			http.start();
