@@ -20,6 +20,12 @@ import java.util.UUID;
  * action bar. Selecting a different item shows its price again. The line is
  * also skipped while another overlay (teleport countdown, zone announcement,
  * spawn protection, world switch) owns the action bar.
+ *
+ * <p>The item the player holds is checked every server tick, so switching to
+ * a priced item shows its line on the very next tick instead of waiting for
+ * the refresh interval. Only the (heavier, warehouse-locked) price lookup is
+ * throttled to {@code handPriceActionbarSeconds}, which is enough to keep a
+ * changing price current without recomputing it 20 times a second.
  */
 public final class HeldItemPriceTicker {
 	private final ClaimMapConfig config;
@@ -28,8 +34,6 @@ public final class HeldItemPriceTicker {
 	private final WarehouseShop warehouseShop;
 	/** Per-player visibility state of the price line. */
 	private final Map<UUID, ShowState> states = new HashMap<>();
-
-	private long lastRunMs;
 
 	public HeldItemPriceTicker(ClaimMapConfig config, PriceService prices, ShopManager shop,
 							   WarehouseShop warehouseShop) {
@@ -41,9 +45,6 @@ public final class HeldItemPriceTicker {
 
 	public void tick(MinecraftServer server) {
 		long now = System.currentTimeMillis();
-		long interval = Math.max(1, config.handPriceActionbarSeconds) * 1000L;
-		if (now - lastRunMs < interval) return;
-		lastRunMs = now;
 
 		Map<UUID, ShowState> next = new HashMap<>();
 		for (ServerPlayer p : server.getPlayerList().getPlayers()) {
@@ -60,9 +61,10 @@ public final class HeldItemPriceTicker {
 		}
 
 		long showMs = Math.max(1, config.handPriceActionbarShowSeconds) * 1000L;
+		long refreshMs = Math.max(1, config.handPriceActionbarSeconds) * 1000L;
 		for (ServerPlayer player : server.getPlayerList().getPlayers()) {
 			try {
-				render(player, now, showMs);
+				render(player, now, showMs, refreshMs);
 			} catch (RuntimeException e) {
 				ClaimMap.LOGGER.warn("[timesmp] Held-item price overlay failed for {}: {}",
 						player.getScoreboardName(), e.getMessage());
@@ -70,15 +72,23 @@ public final class HeldItemPriceTicker {
 		}
 	}
 
-	private void render(ServerPlayer player, long now, long showMs) {
+	private void render(ServerPlayer player, long now, long showMs, long refreshMs) {
 		if (ActionBar.busy(player.getUUID())) return;
 		if (!player.isAlive()) return;
 
 		ItemStack stack = player.getMainHandItem();
 		String itemId = (stack == null || stack.isEmpty()) ? "" : ItemCodecs.idOf(stack);
-		String line = itemId.isEmpty() ? null : lineFor(stack, itemId);
+		String key = itemId.isEmpty() ? null : itemId;
 		ShowState state = states.computeIfAbsent(player.getUUID(), k -> new ShowState());
-		String action = state.update(itemId.isEmpty() ? null : itemId, line, now, showMs);
+
+		// Rebuild the price line only when the held item changed (show it right
+		// away) or the refresh interval elapsed (keep a moving price current).
+		String line = state.line;
+		if (state.shouldProbe(key, now, refreshMs)) {
+			line = lineFor(stack, itemId);
+		}
+
+		String action = state.update(key, line, now, showMs);
 		if (action != null) ActionBar.sendPrice(player, action);
 	}
 
@@ -139,6 +149,27 @@ public final class HeldItemPriceTicker {
 		private long shownAt;
 		/** The line text currently associated with {@link #key}. */
 		private String line;
+		/** When {@link #line} was last looked up (for the refresh interval). */
+		private long lineAt;
+		/** Last held item id we looked up a price for, priced or not. */
+		private String probedKey;
+
+		/**
+		 * Marks and reports whether the price for {@code key} should be looked
+		 * up now: always for a newly held item (so the line appears instantly),
+		 * and otherwise only while it is visible and the refresh interval has
+		 * passed. Unpriced items are remembered too, so a held item with no
+		 * price is not re-looked-up every tick. Pure logic, unit-tested.
+		 */
+		boolean shouldProbe(String key, long now, long refreshMs) {
+			if (key == null) return false;
+			if (!key.equals(probedKey) || (visible && now - lineAt >= refreshMs)) {
+				probedKey = key;
+				lineAt = now;
+				return true;
+			}
+			return false;
+		}
 
 		/**
 		 * @param newKey  held item id, or {@code null} when there is no priced item

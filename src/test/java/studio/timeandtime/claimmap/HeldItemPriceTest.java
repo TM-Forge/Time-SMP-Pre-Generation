@@ -98,4 +98,50 @@ class HeldItemPriceTest {
 		assertEquals("", s.clear());
 		assertNull(s.clear());
 	}
+
+	// ---- probe cadence: instant on item change, throttled refresh -----------
+
+	@Test
+	void probesImmediatelyForANewItem() {
+		// A freshly selected item is looked up on the same tick it is held.
+		assertTrue(new HeldItemPriceTicker.ShowState().shouldProbe("minecraft:diamond", 0, 1_000));
+	}
+
+	@Test
+	void doesNotReprobeTheSameVisibleItemEveryTick() {
+		HeldItemPriceTicker.ShowState s = new HeldItemPriceTicker.ShowState();
+		assertTrue(s.shouldProbe("minecraft:diamond", 0, 1_000));
+		s.update("minecraft:diamond", "LINE", 0, SHOW_MS);
+		// Still inside the refresh window: no extra price lookups.
+		assertFalse(s.shouldProbe("minecraft:diamond", 500, 1_000));
+	}
+
+	@Test
+	void refreshesAVisibleLineAfterTheInterval() {
+		HeldItemPriceTicker.ShowState s = new HeldItemPriceTicker.ShowState();
+		assertTrue(s.shouldProbe("minecraft:diamond", 0, 1_000));
+		s.update("minecraft:diamond", "LINE", 0, SHOW_MS);
+		assertTrue(s.shouldProbe("minecraft:diamond", 1_000, 1_000));
+	}
+
+	@Test
+	void probesAgainWhenTheHeldItemChanges() {
+		HeldItemPriceTicker.ShowState s = new HeldItemPriceTicker.ShowState();
+		assertTrue(s.shouldProbe("minecraft:diamond", 0, 1_000));
+		assertTrue(s.shouldProbe("minecraft:stone", 5, 1_000));
+	}
+
+	@Test
+	void unpricedItemIsProbedOnceNotEveryTick() {
+		HeldItemPriceTicker.ShowState s = new HeldItemPriceTicker.ShowState();
+		assertTrue(s.shouldProbe("minecraft:dirt", 0, 1_000));
+		// Unpriced: update() clears the line and keeps nothing visible.
+		s.update("minecraft:dirt", null, 0, SHOW_MS);
+		assertFalse(s.shouldProbe("minecraft:dirt", 1, 1_000));
+	}
+
+	@Test
+	void emptyHandIsNeverProbed() {
+		assertFalse(new HeldItemPriceTicker.ShowState().shouldProbe(null, 0, 1_000));
+	}
 }
