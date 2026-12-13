@@ -3,6 +3,7 @@ package studio.timeandtime.claimmap;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
 import net.fabricmc.fabric.api.message.v1.ServerMessageEvents;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.MinecraftServer;
@@ -138,14 +139,12 @@ public final class DiscordBridge implements DiscordGateway.Listener {
 	}
 
 	public void stop() {
-		if (announcedStart && !config.discordChatChannelId.isBlank()) {
-			try {
-				rest.sendMessage(config.discordChatChannelId, "🔴 **เซิร์ฟเวอร์กำลังปิด / รีสตาร์ท...**")
-						.get(3, TimeUnit.SECONDS);
-			} catch (Exception ignored) {
-			}
-		}
+		// New events must not arrive while we clean up the channel.
 		gateway.stop();
+		// Empty the chat channel and hide it so it stays quiet (and unreadable)
+		// until the next start. Best-effort and time-bounded: the JVM is about
+		// to exit, so this blocks briefly instead of racing shutdown.
+		offlineChatCleanup();
 		worker.shutdownNow();
 	}
 
@@ -354,12 +353,196 @@ public final class DiscordBridge implements DiscordGateway.Listener {
 		}
 		if (!announcedStart && !config.discordChatChannelId.isBlank()) {
 			announcedStart = true;
-			if (config.discordWebhookChat && config.discordRepostAsPlayer) {
-				repostPendingMessages().whenComplete((count, err) ->
-						rest.sendMessage(config.discordChatChannelId, "🟢 **เซิร์ฟเวอร์เปิดให้บริการแล้ว!**"));
-			} else {
-				rest.sendMessage(config.discordChatChannelId, "🟢 **เซิร์ฟเวอร์เปิดให้บริการแล้ว!**");
+			// Un-hide the channel first (it was made private on shutdown), then
+			// welcome players back exactly as before.
+			restoreChatChannel().whenComplete((ignored, error) -> announceStart());
+		}
+	}
+
+	/** Posts the "server is online" notice, converting offline messages first when enabled. */
+	private void announceStart() {
+		if (config.discordChatChannelId.isBlank()) return;
+		if (config.discordWebhookChat && config.discordRepostAsPlayer) {
+			repostPendingMessages().whenComplete((count, err) ->
+					rest.sendMessage(config.discordChatChannelId, "🟢 **เซิร์ฟเวอร์เปิดให้บริการแล้ว!**"));
+		} else {
+			rest.sendMessage(config.discordChatChannelId, "🟢 **เซิร์ฟเวอร์เปิดให้บริการแล้ว!**");
+		}
+	}
+
+	/** File that stores the channel's original permission overwrites across a restart. */
+	private Path chatStatePath() {
+		return config.dataDir().resolve("discord-chat-state.json");
+	}
+
+	/**
+	 * Empties the chat channel and hides it while the server is offline. The
+	 * channel's current overwrites are snapshotted to disk first (so startup can
+	 * restore them), then every message is deleted, then {@code @everyone} is
+	 * denied view/send. Best-effort: on any failure the channel is left alone.
+	 * Messages are deleted before the channel is hidden because hiding it can
+	 * also cut off the bot's own access to them.
+	 */
+	private void offlineChatCleanup() {
+		if (!config.discordChatPrivateWhenOffline || config.discordChatChannelId.isBlank()) return;
+		if (!config.discordEnabled || config.discordBotToken.isBlank()) return;
+		String channel = config.discordChatChannelId;
+		long budgetSeconds = Math.max(5, config.discordChatCleanupSeconds);
+		long deadline = System.currentTimeMillis() + budgetSeconds * 1000L;
+		try {
+			if (!saveChatOverwrites(channel)) return;
+			int deleted = wipeMessages(channel, deadline);
+			boolean hidden = hideChannel(channel);
+			ClaimMap.LOGGER.info("[timesmp] Offline chat cleanup: deleted {} message(s), hidden={}",
+					deleted, hidden);
+		} catch (RuntimeException e) {
+			ClaimMap.LOGGER.warn("[timesmp] Offline chat cleanup failed: {}", e.getMessage());
+		}
+	}
+
+	/**
+	 * Writes the channel's original {@code permission_overwrites} to disk. Keeps
+	 * an existing snapshot (a previous shutdown already captured the real state).
+	 * @return true when a snapshot now exists.
+	 */
+	private boolean saveChatOverwrites(String channel) {
+		Path path = chatStatePath();
+		if (Files.exists(path)) return true;
+		try {
+			JsonObject channelObj = rest.getChannel(channel).get(10, TimeUnit.SECONDS);
+			if (channelObj == null) {
+				ClaimMap.LOGGER.warn("[timesmp] Could not read chat channel for offline cleanup");
+				return false;
 			}
+			JsonObject state = new JsonObject();
+			state.addProperty("channelId", channel);
+			JsonArray overwrites = channelObj.has("permission_overwrites")
+					&& channelObj.get("permission_overwrites").isJsonArray()
+					? channelObj.getAsJsonArray("permission_overwrites").deepCopy() : new JsonArray();
+			state.add("overwrites", overwrites);
+			Path parent = path.getParent();
+			if (parent != null) Files.createDirectories(parent);
+			Files.writeString(path, state.toString());
+			return true;
+		} catch (Exception e) {
+			ClaimMap.LOGGER.warn("[timesmp] Could not snapshot chat channel permissions: {}", e.getMessage());
+			return false;
+		}
+	}
+
+	/** Deletes every message in the channel until it is empty (or the time budget runs out). */
+	private int wipeMessages(String channel, long deadlineMs) {
+		int deleted = 0;
+		// Messages younger than this can be removed in bulk (100 per call).
+		long bulkCutoff = System.currentTimeMillis() - 13L * 24 * 3600 * 1000;
+		while (System.currentTimeMillis() < deadlineMs) {
+			JsonArray messages;
+			try {
+				messages = rest.getChannelMessages(channel, 100).get(10, TimeUnit.SECONDS);
+			} catch (Exception e) {
+				break;
+			}
+			if (messages == null || messages.isEmpty()) break;
+			JsonArray bulk = new JsonArray();
+			List<String> singles = new ArrayList<>();
+			for (JsonElement element : messages) {
+				if (!element.isJsonObject()) continue;
+				String id = string(element.getAsJsonObject(), "id");
+				if (id.isBlank()) continue;
+				if (snowflakeMillis(id) >= bulkCutoff) bulk.add(id);
+				else singles.add(id);
+			}
+			int before = deleted;
+			if (!bulk.isEmpty()) {
+				JsonObject result = null;
+				try {
+					result = rest.bulkDeleteMessages(channel, bulk).get(15, TimeUnit.SECONDS);
+				} catch (Exception ignored) {
+				}
+				if (result != null) {
+					deleted += bulk.size();
+				} else {
+					// Bulk refused (e.g. an older message slipped in): delete one by one.
+					for (JsonElement id : bulk) singles.add(id.getAsString());
+				}
+			}
+			for (String id : singles) {
+				if (System.currentTimeMillis() >= deadlineMs) break;
+				try {
+					if (rest.deleteMessage(channel, id).get(10, TimeUnit.SECONDS) != null) deleted++;
+				} catch (Exception ignored) {
+				}
+			}
+			// Nothing removed this round -> stop instead of spinning on the same messages.
+			if (deleted == before) break;
+		}
+		return deleted;
+	}
+
+	/** Denies {@code @everyone} view/send on the channel, making it private. */
+	private boolean hideChannel(String channel) {
+		try {
+			JsonObject channelObj = rest.getChannel(channel).get(10, TimeUnit.SECONDS);
+			if (channelObj == null) return false;
+			JsonArray current = channelObj.has("permission_overwrites")
+					&& channelObj.get("permission_overwrites").isJsonArray()
+					? channelObj.getAsJsonArray("permission_overwrites") : new JsonArray();
+			JsonObject body = new JsonObject();
+			body.add("permission_overwrites",
+					DiscordRest.privateOverwrites(current, config.discordGuildId));
+			return rest.modifyChannel(channel, body).get(15, TimeUnit.SECONDS) != null;
+		} catch (Exception e) {
+			ClaimMap.LOGGER.warn("[timesmp] Could not hide chat channel: {}", e.getMessage());
+			return false;
+		}
+	}
+
+	/**
+	 * Restores the chat channel's original permissions after a restart, then
+	 * drops the snapshot. No-op when the channel was not hidden on shutdown, or
+	 * when the configured channel changed.
+	 */
+	private CompletableFuture<Void> restoreChatChannel() {
+		if (!config.discordChatPrivateWhenOffline) return CompletableFuture.completedFuture(null);
+		Path path = chatStatePath();
+		if (!Files.exists(path)) return CompletableFuture.completedFuture(null);
+		JsonObject state;
+		try {
+			state = JsonParser.parseString(Files.readString(path)).getAsJsonObject();
+		} catch (Exception e) {
+			return CompletableFuture.completedFuture(null);
+		}
+		String savedChannel = string(state, "channelId");
+		String target = config.discordChatChannelId;
+		if (savedChannel.isBlank() || target.isBlank() || !savedChannel.equals(target)) {
+			try {
+				Files.deleteIfExists(path);
+			} catch (Exception ignored) {
+			}
+			return CompletableFuture.completedFuture(null);
+		}
+		JsonObject body = new JsonObject();
+		body.add("permission_overwrites", state.has("overwrites") && state.get("overwrites").isJsonArray()
+				? state.getAsJsonArray("overwrites").deepCopy() : new JsonArray());
+		return rest.modifyChannel(savedChannel, body).thenAccept(result -> {
+			if (result == null) {
+				ClaimMap.LOGGER.warn("[timesmp] Could not restore chat channel permissions (will retry)");
+				return;
+			}
+			try {
+				Files.deleteIfExists(path);
+			} catch (Exception ignored) {
+			}
+			ClaimMap.LOGGER.info("[timesmp] Restored chat channel permissions after restart");
+		});
+	}
+
+	/** Discord snowflake id -> creation time in epoch millis. */
+	private static long snowflakeMillis(String id) {
+		try {
+			return (Long.parseUnsignedLong(id) >>> 22) + 1420070400000L;
+		} catch (NumberFormatException e) {
+			return 0L;
 		}
 	}
 

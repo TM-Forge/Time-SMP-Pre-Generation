@@ -264,6 +264,12 @@ public final class ClaimMapConfig {
 	 * skin. Needs the bot's Manage Messages permission; unlinked users and
 	 * channels without the permission are left untouched. */
 	public boolean discordRepostAsPlayer = true;
+	/** When true, the chat channel is emptied and made private while the server
+	 * is offline, then restored on the next start. Needs the bot's Manage
+	 * Messages + Manage Channels permissions. */
+	public boolean discordChatPrivateWhenOffline = true;
+	/** Time budget (seconds) for the offline chat wipe; the JVM waits this long. */
+	public int discordChatCleanupSeconds = 20;
 
 	/** Aggregate plain (no-NBT) warehouse items per itemId (option A). */
 	public boolean warehouseAggregatePlain = true;
@@ -566,6 +572,8 @@ public final class ClaimMapConfig {
 		discordWebhookChat = getBool("discordWebhookChat", discordWebhookChat);
 		discordWebhookNamePrefix = props.getProperty("discordWebhookNamePrefix", discordWebhookNamePrefix).trim();
 		discordRepostAsPlayer = getBool("discordRepostAsPlayer", discordRepostAsPlayer);
+		discordChatPrivateWhenOffline = getBool("discordChatPrivateWhenOffline", discordChatPrivateWhenOffline);
+		discordChatCleanupSeconds = getInt("discordChatCleanupSeconds", discordChatCleanupSeconds, 5, 300);
 		warehouseAggregatePlain = getBool("warehouseAggregatePlain", warehouseAggregatePlain);
 		warehouseShardMaxEntries = getInt("warehouseShardMaxEntries", warehouseShardMaxEntries, 1_000, 10_000_000);
 		chatNotifyMarket = getBool("chatNotifyMarket", chatNotifyMarket);
@@ -639,6 +647,7 @@ public final class ClaimMapConfig {
 				"autoRestartEnabled", "autoRestartHours", "autoRestartWarnSeconds",
 				"discordOrderChannelId",
 				"discordAuctionChannelId",
+				"discordChatPrivateWhenOffline", "discordChatCleanupSeconds",
 				"warehouseAggregatePlain", "warehouseShardMaxEntries",
 				"chatNotifyMarket", "chatNotifyOutbid", "webNotifyServerSales",
 				"chatNotifyThrottleSeconds", "marketNoticeKeepDays",
@@ -756,6 +765,8 @@ public final class ClaimMapConfig {
 					case "autoRestartWarnSeconds" -> Integer.toString(autoRestartWarnSeconds);
 					case "discordOrderChannelId" -> discordOrderChannelId;
 					case "discordAuctionChannelId" -> discordAuctionChannelId;
+					case "discordChatPrivateWhenOffline" -> Boolean.toString(discordChatPrivateWhenOffline);
+					case "discordChatCleanupSeconds" -> Integer.toString(discordChatCleanupSeconds);
 					case "warehouseAggregatePlain" -> Boolean.toString(warehouseAggregatePlain);
 					case "warehouseShardMaxEntries" -> Integer.toString(warehouseShardMaxEntries);
 					case "chatNotifyMarket" -> Boolean.toString(chatNotifyMarket);
@@ -920,6 +931,8 @@ public final class ClaimMapConfig {
 		props.setProperty("discordWebhookChat", Boolean.toString(discordWebhookChat));
 		props.setProperty("discordWebhookNamePrefix", discordWebhookNamePrefix);
 		props.setProperty("discordRepostAsPlayer", Boolean.toString(discordRepostAsPlayer));
+		props.setProperty("discordChatPrivateWhenOffline", Boolean.toString(discordChatPrivateWhenOffline));
+		props.setProperty("discordChatCleanupSeconds", Integer.toString(discordChatCleanupSeconds));
 		props.setProperty("warehouseAggregatePlain", Boolean.toString(warehouseAggregatePlain));
 		props.setProperty("warehouseShardMaxEntries", Integer.toString(warehouseShardMaxEntries));
 		props.setProperty("chatNotifyMarket", Boolean.toString(chatNotifyMarket));

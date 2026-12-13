@@ -2,6 +2,7 @@ package studio.timeandtime.claimmap;
 
 import com.google.gson.Gson;
 import com.google.gson.JsonArray;
+import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 
@@ -113,6 +114,33 @@ public final class DiscordRest {
 		});
 	}
 
+	/** Fetches a channel object (including {@code permission_overwrites}); {@code null} on failure. */
+	public CompletableFuture<JsonObject> getChannel(String channelId) {
+		if (channelId == null || channelId.isBlank()) return CompletableFuture.completedFuture(null);
+		return request("GET", "/channels/" + channelId, null);
+	}
+
+	/** Edits a channel (name, topic, {@code permission_overwrites}); {@code null} on failure. */
+	public CompletableFuture<JsonObject> modifyChannel(String channelId, JsonObject body) {
+		if (channelId == null || channelId.isBlank() || body == null) {
+			return CompletableFuture.completedFuture(null);
+		}
+		return request("PATCH", "/channels/" + channelId, body);
+	}
+
+	/**
+	 * Bulk-deletes up to 100 recent (younger than 14 days) messages; {@code null}
+	 * on failure. Older messages must be deleted one by one.
+	 */
+	public CompletableFuture<JsonObject> bulkDeleteMessages(String channelId, JsonArray messageIds) {
+		if (channelId == null || channelId.isBlank() || messageIds == null || messageIds.isEmpty()) {
+			return CompletableFuture.completedFuture(null);
+		}
+		JsonObject body = new JsonObject();
+		body.add("messages", messageIds);
+		return request("POST", "/channels/" + channelId + "/messages/bulk-delete", body);
+	}
+
 	/** Guild-scoped command registration is immediate (no 1-hour global cache). */
 	public CompletableFuture<JsonObject> registerGuildCommands(String guildId, JsonArray commands) {
 		return request("PUT", "/applications/{app}/guilds/" + guildId + "/commands", commands);
@@ -218,6 +246,62 @@ public final class DiscordRest {
 
 	public String applicationId() {
 		return applicationId;
+	}
+
+	/** Discord permission bits for "view channel". */
+	public static final long PERM_VIEW_CHANNEL = 1L << 10;
+	/** Discord permission bits for "send messages". */
+	public static final long PERM_SEND_MESSAGES = 1L << 11;
+
+	/** Parses a decimal permission bitfield string; {@code 0} when absent/invalid. */
+	static long permBits(String raw) {
+		if (raw == null || raw.isBlank()) return 0L;
+		try {
+			return Long.parseUnsignedLong(raw.trim());
+		} catch (NumberFormatException e) {
+			return 0L;
+		}
+	}
+
+	/**
+	 * Returns a copy of {@code current} with the {@code @everyone} overwrite
+	 * changed to hide the channel (deny view + send). Used to make a channel
+	 * private while the server is offline; the original array is saved first so
+	 * it can be restored on startup.
+	 */
+	static JsonArray privateOverwrites(JsonArray current, String everyoneId) {
+		JsonArray out = new JsonArray();
+		boolean found = false;
+		if (current != null) {
+			for (JsonElement element : current) {
+				if (!element.isJsonObject()) continue;
+				JsonObject overwrite = element.getAsJsonObject().deepCopy();
+				String id = overwrite.has("id") && !overwrite.get("id").isJsonNull()
+						? overwrite.get("id").getAsString() : "";
+				int type = overwrite.has("type") && !overwrite.get("type").isJsonNull()
+						? overwrite.get("type").getAsInt() : 0;
+				if (type == 0 && everyoneId != null && !everyoneId.isBlank() && everyoneId.equals(id)) {
+					found = true;
+					long allow = permBits(overwrite.has("allow") ? overwrite.get("allow").getAsString() : "0")
+							& ~PERM_VIEW_CHANNEL;
+					long deny = permBits(overwrite.has("deny") ? overwrite.get("deny").getAsString() : "0")
+							| PERM_VIEW_CHANNEL | PERM_SEND_MESSAGES;
+					overwrite.addProperty("allow", Long.toUnsignedString(allow));
+					overwrite.addProperty("deny", Long.toUnsignedString(deny));
+				}
+				out.add(overwrite);
+			}
+		}
+		if (!found) {
+			JsonObject overwrite = new JsonObject();
+			overwrite.addProperty("id", everyoneId == null ? "" : everyoneId);
+			overwrite.addProperty("type", 0);
+			overwrite.addProperty("allow", "0");
+			overwrite.addProperty("deny",
+					Long.toUnsignedString(PERM_VIEW_CHANNEL | PERM_SEND_MESSAGES));
+			out.add(overwrite);
+		}
+		return out;
 	}
 
 	private static String abbreviate(String text) {
