@@ -141,10 +141,10 @@ public final class DiscordBridge implements DiscordGateway.Listener {
 	public void stop() {
 		// New events must not arrive while we clean up the channel.
 		gateway.stop();
-		// Empty the chat channel and hide it so it stays quiet (and unreadable)
-		// until the next start. Best-effort and time-bounded: the JVM is about
-		// to exit, so this blocks briefly instead of racing shutdown.
-		offlineChatCleanup();
+		// Empty the chat channel and hide the managed channels so they stay quiet
+		// (and unreadable) until the next start. Best-effort and time-bounded: the
+		// JVM is about to exit, so this blocks briefly instead of racing shutdown.
+		offlinePrivacy();
 		worker.shutdownNow();
 	}
 
@@ -351,11 +351,11 @@ public final class DiscordBridge implements DiscordGateway.Listener {
 						}
 					});
 		}
-		if (!announcedStart && !config.discordChatChannelId.isBlank()) {
+		if (!announcedStart) {
 			announcedStart = true;
-			// Un-hide the channel first (it was made private on shutdown), then
-			// welcome players back exactly as before.
-			restoreChatChannel().whenComplete((ignored, error) -> announceStart());
+			// Un-hide the managed channels first (they were made private on
+			// shutdown), then welcome players back exactly as before.
+			restoreOfflineChannels().whenComplete((ignored, error) -> announceStart());
 		}
 	}
 
@@ -370,79 +370,166 @@ public final class DiscordBridge implements DiscordGateway.Listener {
 		}
 	}
 
-	/** File that stores the channel's original permission overwrites across a restart. */
-	private Path chatStatePath() {
+	/** File that stores the managed channels' original overwrites across a restart. */
+	private Path offlineStatePath() {
 		return config.dataDir().resolve("discord-chat-state.json");
 	}
 
+	/** One channel the offline privacy pass manages, and what to do with it. */
+	record OfflineChannel(String id, boolean wipe, boolean hide) {
+	}
+
 	/**
-	 * Empties the chat channel and hides it while the server is offline. The
-	 * channel's current overwrites are snapshotted to disk first (so startup can
-	 * restore them), then every message is deleted, then {@code @everyone} is
-	 * denied view/send. Best-effort: on any failure the channel is left alone.
-	 * Messages are deleted before the channel is hidden because hiding it can
-	 * also cut off the bot's own access to them.
+	 * Plans the offline privacy pass: the chat (and image) channel is emptied and
+	 * hidden; the order and auction boards are only hidden so their cards survive.
+	 * Duplicates collapse into one entry (a wipe wins). Blank ids are dropped.
 	 */
-	private void offlineChatCleanup() {
-		if (!config.discordChatPrivateWhenOffline || config.discordChatChannelId.isBlank()) return;
+	static List<OfflineChannel> offlineChannelPlan(String chat, String image, String order, String auction) {
+		List<OfflineChannel> out = new ArrayList<>();
+		for (OfflineChannel candidate : List.of(
+				new OfflineChannel(chat, true, true),
+				new OfflineChannel(image, true, true),
+				new OfflineChannel(order, false, true),
+				new OfflineChannel(auction, false, true))) {
+			if (candidate.id() == null || candidate.id().isBlank()) continue;
+			int existing = -1;
+			for (int i = 0; i < out.size(); i++) {
+				if (out.get(i).id().equals(candidate.id())) {
+					existing = i;
+					break;
+				}
+			}
+			if (existing < 0) {
+				out.add(candidate);
+			} else {
+				OfflineChannel prev = out.get(existing);
+				out.set(existing, new OfflineChannel(prev.id(), prev.wipe() || candidate.wipe(),
+						prev.hide() || candidate.hide()));
+			}
+		}
+		return out;
+	}
+
+	private List<OfflineChannel> offlineChannels() {
+		return offlineChannelPlan(config.discordChatChannelId, config.discordImageChannelId,
+				config.discordOrderChannelId, config.discordAuctionChannelId);
+	}
+
+	/**
+	 * Empties the chat channel and hides the managed channels while the server is
+	 * offline. Every channel's current overwrites are snapshotted to disk first
+	 * (so startup can restore them), then the chat channel is wiped and each
+	 * managed channel has the configured role denied view/send. Best-effort: on
+	 * any failure the channel is left alone. Messages are deleted before hiding
+	 * because hiding can also cut off the bot's own access to them.
+	 */
+	private void offlinePrivacy() {
+		if (!config.discordChatPrivateWhenOffline) return;
 		if (!config.discordEnabled || config.discordBotToken.isBlank()) return;
-		String channel = config.discordChatChannelId;
+		List<OfflineChannel> channels = offlineChannels();
+		if (channels.isEmpty()) return;
 		long budgetSeconds = Math.max(5, config.discordChatCleanupSeconds);
 		long deadline = System.currentTimeMillis() + budgetSeconds * 1000L;
 		try {
-			if (!saveChatOverwrites(channel)) return;
-			int deleted = wipeMessages(channel, deadline);
-			boolean hidden = hideChannel(channel);
-			ClaimMap.LOGGER.info("[timesmp] Offline chat cleanup: deleted {} message(s), hidden={}",
-					deleted, hidden);
+			// Only touch channels whose permissions were snapshotted, so a hide can
+			// always be undone on the next start.
+			List<OfflineChannel> managed = saveOfflineOverwrites(channels);
+			if (managed.isEmpty()) return;
+			// Resolve the role once; every channel is hidden from the same role.
+			String roleId = resolveHideRoleId();
+			for (OfflineChannel channel : managed) {
+				int deleted = channel.wipe() ? wipeMessages(channel.id(), deadline) : 0;
+				boolean hidden = channel.hide() && hideChannel(channel.id(), roleId);
+				ClaimMap.LOGGER.info("[timesmp] Offline privacy {}: deleted {} message(s), hidden={}",
+						channel.id(), deleted, hidden);
+			}
 		} catch (RuntimeException e) {
-			ClaimMap.LOGGER.warn("[timesmp] Offline chat cleanup failed: {}", e.getMessage());
+			ClaimMap.LOGGER.warn("[timesmp] Offline privacy cleanup failed: {}", e.getMessage());
 		}
 	}
 
 	/**
-	 * Writes the channel's original {@code permission_overwrites} to disk. Keeps
-	 * an existing snapshot (a previous shutdown already captured the real state).
-	 * @return true when a snapshot now exists.
+	 * Writes the managed channels' original {@code permission_overwrites} to disk.
+	 * Keeps an existing snapshot (a previous shutdown already captured the real
+	 * state). A channel whose state cannot be read is dropped from the result so
+	 * it is neither hidden nor restored.
+	 * @return the channels that are safe to hide, or an empty list on failure.
 	 */
-	private boolean saveChatOverwrites(String channel) {
-		Path path = chatStatePath();
-		if (Files.exists(path)) return true;
+	private List<OfflineChannel> saveOfflineOverwrites(List<OfflineChannel> channels) {
+		Path path = offlineStatePath();
+		if (Files.exists(path)) return channels;
 		try {
-			JsonObject channelObj = rest.getChannel(channel).get(10, TimeUnit.SECONDS);
-			if (channelObj == null) {
-				ClaimMap.LOGGER.warn("[timesmp] Could not read chat channel for offline cleanup");
-				return false;
+			JsonArray entries = new JsonArray();
+			List<OfflineChannel> saved = new ArrayList<>();
+			for (OfflineChannel channel : channels) {
+				JsonObject channelObj = rest.getChannel(channel.id()).get(10, TimeUnit.SECONDS);
+				if (channelObj == null) {
+					ClaimMap.LOGGER.warn("[timesmp] Offline privacy: cannot read channel {}; skipping",
+							channel.id());
+					continue;
+				}
+				JsonObject entry = new JsonObject();
+				entry.addProperty("channelId", channel.id());
+				JsonArray overwrites = channelObj.has("permission_overwrites")
+						&& channelObj.get("permission_overwrites").isJsonArray()
+						? channelObj.getAsJsonArray("permission_overwrites").deepCopy() : new JsonArray();
+				entry.add("overwrites", overwrites);
+				entries.add(entry);
+				saved.add(channel);
 			}
+			if (saved.isEmpty()) return List.of();
 			JsonObject state = new JsonObject();
-			state.addProperty("channelId", channel);
-			JsonArray overwrites = channelObj.has("permission_overwrites")
-					&& channelObj.get("permission_overwrites").isJsonArray()
-					? channelObj.getAsJsonArray("permission_overwrites").deepCopy() : new JsonArray();
-			state.add("overwrites", overwrites);
+			state.add("channels", entries);
 			Path parent = path.getParent();
 			if (parent != null) Files.createDirectories(parent);
 			Files.writeString(path, state.toString());
-			return true;
+			return saved;
 		} catch (Exception e) {
-			ClaimMap.LOGGER.warn("[timesmp] Could not snapshot chat channel permissions: {}", e.getMessage());
-			return false;
+			ClaimMap.LOGGER.warn("[timesmp] Could not snapshot channel permissions: {}", e.getMessage());
+			return List.of();
 		}
 	}
 
-	/** Deletes every message in the channel until it is empty (or the time budget runs out). */
+	private static void sleep(long millis) {
+		try {
+			Thread.sleep(millis);
+		} catch (InterruptedException e) {
+			Thread.currentThread().interrupt();
+		}
+	}
+
+	private static void deleteQuietly(Path path) {
+		try {
+			Files.deleteIfExists(path);
+		} catch (Exception ignored) {
+		}
+	}
+
+	/**
+	 * Deletes every message in the channel until it is empty (or the time budget
+	 * runs out). Messages younger than two weeks go out in bulk (100 per call);
+	 * older ones are deleted one by one. Transient failures (a rate limit, a
+	 * network hiccup) are retried a few times so nothing is silently left behind.
+	 */
 	private int wipeMessages(String channel, long deadlineMs) {
 		int deleted = 0;
 		// Messages younger than this can be removed in bulk (100 per call).
 		long bulkCutoff = System.currentTimeMillis() - 13L * 24 * 3600 * 1000;
+		int stalled = 0;
 		while (System.currentTimeMillis() < deadlineMs) {
 			JsonArray messages;
 			try {
 				messages = rest.getChannelMessages(channel, 100).get(10, TimeUnit.SECONDS);
 			} catch (Exception e) {
-				break;
+				messages = null;
 			}
-			if (messages == null || messages.isEmpty()) break;
+			if (messages == null) {
+				// Could not read this round: back off, then retry.
+				if (++stalled >= 5) break;
+				sleep(300);
+				continue;
+			}
+			if (messages.isEmpty()) break;
 			JsonArray bulk = new JsonArray();
 			List<String> singles = new ArrayList<>();
 			for (JsonElement element : messages) {
@@ -473,20 +560,35 @@ public final class DiscordBridge implements DiscordGateway.Listener {
 				} catch (Exception ignored) {
 				}
 			}
-			// Nothing removed this round -> stop instead of spinning on the same messages.
-			if (deleted == before) break;
+			if (deleted == before) {
+				// Nothing removed this round -> back off and retry a few times
+				// instead of spinning on the same messages.
+				if (++stalled >= 5) break;
+				sleep(400);
+			} else {
+				stalled = 0;
+			}
+		}
+		// Report anything the budget could not clear, so leftovers are visible.
+		JsonArray remaining = null;
+		try {
+			remaining = rest.getChannelMessages(channel, 100).get(10, TimeUnit.SECONDS);
+		} catch (Exception ignored) {
+		}
+		if (remaining != null && !remaining.isEmpty()) {
+			ClaimMap.LOGGER.warn("[timesmp] Offline privacy: {} message(s) still in channel {} after cleanup",
+					remaining.size(), channel);
 		}
 		return deleted;
 	}
 
 	/**
-	 * Hides the channel from the configured role (default "Time SMP"), leaving
-	 * {@code @everyone} untouched. The role may be given by name or id.
+	 * Hides the channel from {@code roleId}, leaving {@code @everyone} untouched.
+	 * A blank {@code roleId} (the role could not be resolved) skips the channel.
 	 */
-	private boolean hideChannel(String channel) {
-		String roleId = resolveHideRoleId();
-		if (roleId.isBlank()) {
-			ClaimMap.LOGGER.warn("[timesmp] Offline chat: no role to hide the channel from; skipping");
+	private boolean hideChannel(String channel, String roleId) {
+		if (roleId == null || roleId.isBlank()) {
+			ClaimMap.LOGGER.warn("[timesmp] Offline privacy: no role to hide {} from; skipping", channel);
 			return false;
 		}
 		try {
@@ -499,7 +601,7 @@ public final class DiscordBridge implements DiscordGateway.Listener {
 			body.add("permission_overwrites", DiscordRest.privateOverwrites(current, roleId));
 			return rest.modifyChannel(channel, body).get(15, TimeUnit.SECONDS) != null;
 		} catch (Exception e) {
-			ClaimMap.LOGGER.warn("[timesmp] Could not hide chat channel: {}", e.getMessage());
+			ClaimMap.LOGGER.warn("[timesmp] Could not hide channel {}: {}", channel, e.getMessage());
 			return false;
 		}
 	}
@@ -530,18 +632,17 @@ public final class DiscordBridge implements DiscordGateway.Listener {
 				return string(role, "id");
 			}
 		}
-		ClaimMap.LOGGER.warn("[timesmp] Offline chat: role '{}' not found in guild", configured);
+		ClaimMap.LOGGER.warn("[timesmp] Offline privacy: role '{}' not found in guild", configured);
 		return "";
 	}
 
 	/**
-	 * Restores the chat channel's original permissions after a restart, then
-	 * drops the snapshot. No-op when the channel was not hidden on shutdown, or
-	 * when the configured channel changed.
+	 * Restores the managed channels' original permissions after a restart, then
+	 * drops the snapshot. No-op when nothing was hidden on shutdown.
 	 */
-	private CompletableFuture<Void> restoreChatChannel() {
+	private CompletableFuture<Void> restoreOfflineChannels() {
 		if (!config.discordChatPrivateWhenOffline) return CompletableFuture.completedFuture(null);
-		Path path = chatStatePath();
+		Path path = offlineStatePath();
 		if (!Files.exists(path)) return CompletableFuture.completedFuture(null);
 		JsonObject state;
 		try {
@@ -549,28 +650,38 @@ public final class DiscordBridge implements DiscordGateway.Listener {
 		} catch (Exception e) {
 			return CompletableFuture.completedFuture(null);
 		}
-		String savedChannel = string(state, "channelId");
-		String target = config.discordChatChannelId;
-		if (savedChannel.isBlank() || target.isBlank() || !savedChannel.equals(target)) {
-			try {
-				Files.deleteIfExists(path);
-			} catch (Exception ignored) {
+		List<JsonObject> entries = new ArrayList<>();
+		if (state.has("channels") && state.get("channels").isJsonArray()) {
+			for (JsonElement element : state.getAsJsonArray("channels")) {
+				if (element.isJsonObject()) entries.add(element.getAsJsonObject());
 			}
+		} else if (state.has("channelId")) {
+			// Backward compatibility with the old single-channel snapshot format.
+			entries.add(state);
+		}
+		List<CompletableFuture<JsonObject>> calls = new ArrayList<>();
+		for (JsonObject entry : entries) {
+			String channelId = string(entry, "channelId");
+			if (channelId.isBlank()) continue;
+			JsonObject body = new JsonObject();
+			body.add("permission_overwrites", entry.has("overwrites") && entry.get("overwrites").isJsonArray()
+					? entry.getAsJsonArray("overwrites").deepCopy() : new JsonArray());
+			calls.add(rest.modifyChannel(channelId, body));
+		}
+		if (calls.isEmpty()) {
+			deleteQuietly(path);
 			return CompletableFuture.completedFuture(null);
 		}
-		JsonObject body = new JsonObject();
-		body.add("permission_overwrites", state.has("overwrites") && state.get("overwrites").isJsonArray()
-				? state.getAsJsonArray("overwrites").deepCopy() : new JsonArray());
-		return rest.modifyChannel(savedChannel, body).thenAccept(result -> {
-			if (result == null) {
-				ClaimMap.LOGGER.warn("[timesmp] Could not restore chat channel permissions (will retry)");
-				return;
+		return CompletableFuture.allOf(calls.toArray(new CompletableFuture[0])).thenRun(() -> {
+			for (CompletableFuture<JsonObject> call : calls) {
+				if (call.getNow(null) == null) {
+					// Keep the snapshot so the next start retries the restore.
+					ClaimMap.LOGGER.warn("[timesmp] Could not restore some channel permissions (will retry)");
+					return;
+				}
 			}
-			try {
-				Files.deleteIfExists(path);
-			} catch (Exception ignored) {
-			}
-			ClaimMap.LOGGER.info("[timesmp] Restored chat channel permissions after restart");
+			deleteQuietly(path);
+			ClaimMap.LOGGER.info("[timesmp] Restored channel permissions after restart");
 		});
 	}
 

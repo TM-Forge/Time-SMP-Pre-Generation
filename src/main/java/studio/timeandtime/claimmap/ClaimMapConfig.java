@@ -270,12 +270,15 @@ public final class ClaimMapConfig {
 	 * skin. Needs the bot's Manage Messages permission; unlinked users and
 	 * channels without the permission are left untouched. */
 	public boolean discordRepostAsPlayer = true;
-	/** When true, the chat channel is emptied and made private while the server
-	 * is offline, then restored on the next start. Needs the bot's Manage
-	 * Messages + Manage Channels permissions. */
+	/** When true, the chat channel is emptied and the chat/order/auction channels
+	 * are hidden from {@link #discordOfflineHideRole} while the server is offline,
+	 * then restored on the next start. Needs the bot's Manage Messages + Manage
+	 * Channels permissions. */
 	public boolean discordChatPrivateWhenOffline = true;
-	/** Time budget (seconds) for the offline chat wipe; the JVM waits this long. */
-	public int discordChatCleanupSeconds = 20;
+	/** Time budget (seconds) for the offline chat wipe; the JVM waits this long.
+	 * The wipe loops until the channel is empty, so raise this if a busy channel
+	 * still has leftovers in the log. */
+	public int discordChatCleanupSeconds = 120;
 	/** Role (name or id) whose view is revoked while the server is offline.
 	 * The channel's {@code @everyone} overwrite is left untouched; empty targets
 	 * {@code @everyone} itself. */
