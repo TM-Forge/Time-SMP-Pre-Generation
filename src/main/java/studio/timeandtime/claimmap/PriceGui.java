@@ -254,6 +254,15 @@ public final class PriceGui {
 		lore.add(Component.literal("§a  • 1 ชิ้น: " + Money.format(sellPrice) + " " + currency));
 		lore.add(Component.literal("§a  • 16 ชิ้น: " + Money.format(sellPrice * 16) + " " + currency));
 		lore.add(Component.literal("§a  • 64 ชิ้น: " + Money.format(sellPrice * 64) + " " + currency));
+		ItemStack heldStack = player.getMainHandItem();
+		if (heldStack != null && !heldStack.isEmpty() && ItemCodecs.idOf(heldStack).equals(validId)) {
+			int enchantBonus = EnchantPricing.bonusPercent(heldStack, ClaimMap.activeConfig());
+			if (enchantBonus > 0) {
+				long boostedUnit = shop.sellUnitPrice(heldStack);
+				lore.add(Component.literal("§d✨ เอนชานต์ในมือเพิ่ม: §f+" + enchantBonus + "% §7→ §a"
+						+ Money.format(boostedUnit) + " " + currency + "§7/ชิ้น"));
+			}
+		}
 		lore.add(Component.literal("§7------------------------"));
 		int stock = warehouseShop == null ? 0 : warehouseShop.stockCount(validId);
 		long shopUnit = warehouseShop == null ? 0L : warehouseShop.unitPrice(validId);

@@ -55,7 +55,7 @@ public final class ClaimMapConfig {
 	public int enchantSellBonusPercentPerLevel = 10;
 	public int enchantSellBonusMaxPercent = 200;
 	/** Items that can never be bought, sold or auctioned. */
-	public String blockedItems = "bedrock,command_block,barrier";
+	public String blockedItems = "bedrock,command_block,barrier,player_head";
 	/** Maximum items per shop transaction (36 stacks x 64). */
 	public int shopMaxQtyPerTx = 2304;
 	/** Per-player, per-item daily buy quota. 0 = unlimited. */

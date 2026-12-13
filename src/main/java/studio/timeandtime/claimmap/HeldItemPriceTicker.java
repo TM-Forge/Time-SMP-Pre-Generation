@@ -91,7 +91,12 @@ public final class HeldItemPriceTicker {
 		int stock = warehouseShop == null ? 0 : warehouseShop.stockCount(itemId);
 		long warehouseUnit = warehouseShop == null || stock <= 0 ? 0L : warehouseShop.unitPriceFor(stack);
 		if (sell <= 0 && warehouseUnit <= 0) return null;
-		return format(ItemRegistryAdapter.label(itemId), sell, warehouseUnit, stock, config.currencyName);
+		String line = format(ItemRegistryAdapter.label(itemId), sell, warehouseUnit, stock, config.currencyName);
+		int enchantBonus = EnchantPricing.bonusPercent(stack, config);
+		if (enchantBonus > 0) {
+			line += " §d✦+" + enchantBonus + "%";
+		}
+		return line;
 	}
 
 	private void clearAll(MinecraftServer server) {

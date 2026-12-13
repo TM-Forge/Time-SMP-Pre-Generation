@@ -258,6 +258,7 @@ public final class ClaimMapGui {
 
 		boolean hasAuction = ClaimMap.instance() != null && ClaimMap.instance().auctions() != null
 				&& ClaimMap.instance().auctions().hasActiveCellAuction(cell.id);
+		boolean isFree = regions.isFreeClaim(cell);
 
 		ItemStack cellInfo = GuiButtons.button(
 				GuiButtons.MAP,
@@ -308,19 +309,31 @@ public final class ClaimMapGui {
 		);
 		container.setItem(13, warp);
 
-		ItemStack auction = GuiButtons.button(
-				GuiButtons.GAVEL,
-				Component.literal("§e[ประมูล] เปิดประมูลเขตนี้"),
-				hasAuction ? List.of(
-						Component.literal("§aเขตนี้กำลังเปิดประมูลอยู่แล้วในตลาด /ah"),
-						Component.literal("§7คุณสามารถตรวจสอบสถานะได้ที่คำสั่ง /ah")
-				) : List.of(
-						Component.literal("§7คลิกเพื่อเปิดประมูลเขตนี้ (ระยะเวลา 24 ชม.)"),
-						Component.literal("§7หรือกำหนดราคาเองด้วยคำสั่ง:"),
-						Component.literal("§e/claim auction <ราคาเริ่ม> [ชั่วโมง]")
-				)
-		);
-		container.setItem(15, auction);
+		if (isFree) {
+			ItemStack noAuction = GuiButtons.button(
+					GuiButtons.GAVEL,
+					Component.literal("§c[ประมูล] ที่ดินฟรีประมูลไม่ได้"),
+					List.of(
+							Component.literal("§7เขตนี้ได้มาฟรี จึงนำขึ้นประมูลไม่ได้"),
+							Component.literal("§7หากต้องการขาย ให้ปล่อยคืนแล้วซื้อใหม่")
+					)
+			);
+			container.setItem(15, noAuction);
+		} else {
+			ItemStack auction = GuiButtons.button(
+					GuiButtons.GAVEL,
+					Component.literal("§e[ประมูล] เปิดประมูลเขตนี้"),
+					hasAuction ? List.of(
+							Component.literal("§aเขตนี้กำลังเปิดประมูลอยู่แล้วในตลาด /ah"),
+							Component.literal("§7คุณสามารถตรวจสอบสถานะได้ที่คำสั่ง /ah")
+					) : List.of(
+							Component.literal("§7คลิกเพื่อเปิดประมูลเขตนี้ (ระยะเวลา 24 ชม.)"),
+							Component.literal("§7หรือกำหนดราคาเองด้วยคำสั่ง:"),
+							Component.literal("§e/claim at <ราคาเริ่ม> [ชั่วโมง]")
+					)
+			);
+			container.setItem(15, auction);
+		}
 
 		ItemStack back = GuiButtons.button(
 				GuiButtons.BACK,
@@ -364,6 +377,10 @@ public final class ClaimMapGui {
 						sp.closeContainer();
 						ClaimCommands.teleportToCell(sp, cell.cx, cell.cz, config);
 					} else if (slotIndex == 15) { // Auction
+						if (isFree) {
+							sp.sendSystemMessage(Component.literal("§cที่ดินที่ได้มาฟรีไม่สามารถนำขึ้นประมูลได้ (ปล่อยคืนได้แต่ห้ามประมูล)"));
+							return;
+						}
 						if (ClaimMap.instance() != null && ClaimMap.instance().auctions() != null) {
 							var am = ClaimMap.instance().auctions();
 							if (am.hasActiveCellAuction(cell.id)) {
@@ -378,7 +395,7 @@ public final class ClaimMapGui {
 							if (outcome.result() == AuctionManager.Result.OK) {
 								sp.sendSystemMessage(Component.literal("§aเปิดประมูลเขต " + cell.id + " สำเร็จ! (รหัส " + outcome.auctionId()
 										+ " ราคาเริ่ม " + Money.format(defaultStart) + " " + config.currencyName + " ระยะเวลา 24 ชม.)"));
-								sp.sendSystemMessage(Component.literal("§7คุณสามารถกำหนดราคาเองได้ด้วย: §e/claim auction <ราคาเริ่ม> [ชั่วโมง]"));
+								sp.sendSystemMessage(Component.literal("§7คุณสามารถกำหนดราคาเองได้ด้วย: §e/claim at <ราคาเริ่ม> [ชั่วโมง]"));
 								sp.closeContainer();
 							} else if (outcome.result() == AuctionManager.Result.CANNOT_AUCTION_FREE) {
 								sp.sendSystemMessage(Component.literal("§cที่ดินที่ได้มาฟรีไม่สามารถนำขึ้นประมูลได้ (ปล่อยคืนได้แต่ห้ามประมูล)"));
