@@ -218,7 +218,15 @@ public final class RealWorldSync {
 		}
 	}
 
-	/** Starts the background pollers. Safe to call more than once. */
+	/**
+	 * Starts the background pollers. Safe to call more than once.
+	 *
+	 * <p>These run on their own daemon thread, independent of the server tick
+	 * loop, so time and weather keep being fetched and recorded even while the
+	 * server is paused for being empty (no players). The history sample is
+	 * appended on every check, which is what keeps the Lobby weather graph
+	 * advancing during those idle stretches.
+	 */
 	public synchronized void start() {
 		if (executor != null) return;
 		executor = Executors.newSingleThreadScheduledExecutor(r -> {
