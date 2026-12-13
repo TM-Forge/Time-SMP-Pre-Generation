@@ -135,8 +135,8 @@ public final class HelpGui {
 					"ส่งคำขอวาร์ปไปหาเพื่อน หรือตอบรับ/ปฏิเสธคำขอ",
 					"ฟรี", "รอวาร์ป 5 วินาที", "/tpa Steve", List.of("main"));
 			case "sb" -> new CommandInfo("sb", "สังคม & เดินทาง",
-					List.of("/sb", "/sb deaths", "/sb money", "/sb walked", "/sb sales"),
-					"กระดานคะแนน 4 หน้า: จำนวนการตาย, เงินคงเหลือ, ระยะเดิน, จำนวนชิ้นที่ขาย",
+					List.of("/sb", "/sb deaths", "/sb money", "/sb walked", "/sb mined", "/sb mobs"),
+					"กระดานคะแนน 13 หน้า: การตาย, เงิน, การขาย, เวลาเล่น, การเดินทาง, การขุด, มอน, PvP, ปลา, คราฟต์, เครื่องมือพัง, เพาะพันธุ์, ค้าขาย",
 					"ฟรี", "ไม่มี", "/sb walked", List.of("pay"));
 			case "skin" -> new CommandInfo("skin", "สังคม & เดินทาง",
 					List.of("/skin url <ลิงก์ PNG> [steve|alex]", "/skin model steve|alex"),
@@ -267,8 +267,10 @@ public final class HelpGui {
 				List.of(
 						Component.literal("§e/sb deaths §7- จำนวนการตาย"),
 						Component.literal("§e/sb money §7- เงินคงเหลือ"),
-						Component.literal("§e/sb walked §7- ระยะเดิน"),
+						Component.literal("§e/sb walked §7- การเดินทาง (ไม่รวมวาป)"),
 						Component.literal("§e/sb sales §7- จำนวนชิ้นที่ขาย"),
+						Component.literal("§e/sb mined §7- การขุด/ทำลาย"),
+						Component.literal("§e/sb mobs §7- มอนที่สังหาร §8(และอีกหลายหน้า)"),
 						Component.literal("§8[คลิก] เปิดกระดานคะแนน"))));
 		container.setItem(43, zoneButton(GuiButtons.CHAT, "§b§lสกิน §f(/skin)",
 				List.of(

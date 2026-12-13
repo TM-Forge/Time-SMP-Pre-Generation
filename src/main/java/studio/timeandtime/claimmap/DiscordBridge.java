@@ -1272,8 +1272,8 @@ public final class DiscordBridge implements DiscordGateway.Listener {
 	private static String[] discordCommandHelp(String name) {
 		return switch (name) {
 			case "sb" -> new String[]{"/sb", """
-					ดูกระดานคะแนน 4 หน้า
-					• `page` — deaths, money, walked, sales (ค่าเริ่มต้น deaths)
+					ดูกระดานคะแนน 13 หน้า
+					• `page` — deaths, money, sales, playtime, walked, mined, mobs, pvp, fish, crafted, broken, bred, traded (ค่าเริ่มต้น deaths)
 					• `limit` — จํานวนอันดับ 5-25 (ค่าเริ่มต้น 10)
 					ตัวอย่าง: `/sb page:money limit:10`"""};
 			case "time" -> new String[]{"/time", """
@@ -1309,7 +1309,7 @@ public final class DiscordBridge implements DiscordGateway.Listener {
 		out.append("**ระบบประมูลในเกม (`/ah`)** — แข่งราคา ไม่มีซื้อทันที\n");
 		out.append("ลงประมูลฟรี • ขายได้หักค่าธรรมเนียม 5% • เจ้าของกดปิดประมูลตอนไหนก็ได้ที่ราคาสูงสุด\n\n");
 		out.append("**คําสั่งใน Discord**\n");
-		out.append("• `/sb [page] [limit]` — กระดานคะแนน deaths/money/walked/sales\n");
+		out.append("• `/sb [page] [limit]` — กระดานคะแนน deaths/money/sales/playtime/walked/mined/mobs/pvp/fish/crafted/broken/bred/traded\n");
 		out.append("• `/time [world]` — เวลาในเกมและเวลาจริงของแต่ละโลก\n");
 		out.append("• `/m` — ยอดเงินในเกมของบัญชีที่ผูกไว้\n");
 		out.append("• `/pay <ผู้เล่น> <จํานวน>` — โอนเงินในเกมให้ผู้เล่นคนอื่นจากบัญชีที่ผูกไว้\n");
@@ -1572,8 +1572,17 @@ public final class DiscordBridge implements DiscordGateway.Listener {
 	private static int pageColor(int page) {
 		return switch (page) {
 			case ScoreboardGui.PAGE_MONEY -> 0xF1C40F;
-			case ScoreboardGui.PAGE_WALKED -> 0x3498DB;
+			case ScoreboardGui.PAGE_TRAVEL -> 0x3498DB;
 			case ScoreboardGui.PAGE_SALES -> 0x9B59B6;
+			case ScoreboardGui.PAGE_PLAYTIME -> 0xE67E22;
+			case ScoreboardGui.PAGE_MINING -> 0x7F8C8D;
+			case ScoreboardGui.PAGE_MOBS -> 0x992D22;
+			case ScoreboardGui.PAGE_PVP -> 0xC0392B;
+			case ScoreboardGui.PAGE_FISH -> 0x1ABC9C;
+			case ScoreboardGui.PAGE_CRAFTED -> 0xE67E22;
+			case ScoreboardGui.PAGE_BROKEN -> 0x95A5A6;
+			case ScoreboardGui.PAGE_BRED -> 0x2ECC71;
+			case ScoreboardGui.PAGE_TRADED -> 0x9B59B6;
 			default -> 0xE74C3C;
 		};
 	}

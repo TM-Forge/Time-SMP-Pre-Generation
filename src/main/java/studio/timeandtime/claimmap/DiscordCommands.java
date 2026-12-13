@@ -16,20 +16,28 @@ public final class DiscordCommands {
 
 		JsonObject sb = new JsonObject();
 		sb.addProperty("name", "sb");
-		sb.addProperty("description", "ดูกระดานคะแนน Time SMP (5 หน้า)");
+		sb.addProperty("description", "ดูกระดานคะแนน Time SMP (13 หน้า)");
 		JsonArray sbOptions = new JsonArray();
 
 		JsonObject page = new JsonObject();
 		page.addProperty("type", 3); // STRING
 		page.addProperty("name", "page");
-		page.addProperty("description", "เลือกหน้า: deaths, money, walked, sales, playtime");
+		page.addProperty("description", "เลือกหน้า: deaths, money, sales, playtime, walked, mined, mobs, pvp, fish, crafted, broken, bred, traded");
 		page.addProperty("required", false);
 		JsonArray choices = new JsonArray();
 		choices.add(choice("deaths", "จำนวนการตาย"));
 		choices.add(choice("money", "เงินคงเหลือ"));
-		choices.add(choice("walked", "ระยะเดิน"));
 		choices.add(choice("sales", "จำนวนชิ้นที่ขาย"));
 		choices.add(choice("playtime", "เวลาเล่น (ชั่วโมง)"));
+		choices.add(choice("walked", "การเดินทาง (ไม่รวมวาป)"));
+		choices.add(choice("mined", "การขุด/ทำลาย"));
+		choices.add(choice("mobs", "มอนที่สังหาร"));
+		choices.add(choice("pvp", "PvP (สังหารผู้เล่น)"));
+		choices.add(choice("fish", "ปลาที่ตกได้"));
+		choices.add(choice("crafted", "คราฟต์ไอเทม"));
+		choices.add(choice("broken", "เครื่องมือพัง"));
+		choices.add(choice("bred", "เพาะพันธุ์สัตว์"));
+		choices.add(choice("traded", "ค้าขายกับชาวบ้าน"));
 		page.add("choices", choices);
 		sbOptions.add(page);
 
@@ -302,14 +310,23 @@ public final class DiscordCommands {
 	public static int scoreboardPage(String value) {
 		return switch (value == null ? "" : value.toLowerCase()) {
 			case "money", "bal", "balance" -> ScoreboardGui.PAGE_MONEY;
-			case "walked", "walk", "distance" -> ScoreboardGui.PAGE_WALKED;
+			case "walked", "walk", "distance", "travel" -> ScoreboardGui.PAGE_TRAVEL;
 			case "sales", "sell", "sold" -> ScoreboardGui.PAGE_SALES;
 			case "playtime", "time", "hours" -> ScoreboardGui.PAGE_PLAYTIME;
+			case "mined", "mine", "mining", "blocks" -> ScoreboardGui.PAGE_MINING;
+			case "mobs", "mob", "kills" -> ScoreboardGui.PAGE_MOBS;
+			case "pvp", "playerkills" -> ScoreboardGui.PAGE_PVP;
+			case "fish", "fishing" -> ScoreboardGui.PAGE_FISH;
+			case "crafted", "craft" -> ScoreboardGui.PAGE_CRAFTED;
+			case "broken", "tools" -> ScoreboardGui.PAGE_BROKEN;
+			case "bred", "breed" -> ScoreboardGui.PAGE_BRED;
+			case "traded", "trade", "villager" -> ScoreboardGui.PAGE_TRADED;
 			default -> ScoreboardGui.PAGE_DEATHS;
 		};
 	}
 
 	public static List<String> pageChoices() {
-		return List.of("deaths", "money", "walked", "sales", "playtime");
+		return List.of("deaths", "money", "sales", "playtime", "walked",
+				"mined", "mobs", "pvp", "fish", "crafted", "broken", "bred", "traded");
 	}
 }

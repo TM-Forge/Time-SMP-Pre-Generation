@@ -19,20 +19,36 @@ class DiscordCommandsTest {
 		assertEquals(ScoreboardGui.PAGE_MONEY, DiscordCommands.scoreboardPage("money"));
 		assertEquals(ScoreboardGui.PAGE_MONEY, DiscordCommands.scoreboardPage("bal"));
 		assertEquals(ScoreboardGui.PAGE_WALKED, DiscordCommands.scoreboardPage("walked"));
-		assertEquals(ScoreboardGui.PAGE_WALKED, DiscordCommands.scoreboardPage("distance"));
+		assertEquals(ScoreboardGui.PAGE_TRAVEL, DiscordCommands.scoreboardPage("distance"));
 		assertEquals(ScoreboardGui.PAGE_SALES, DiscordCommands.scoreboardPage("sales"));
 		assertEquals(ScoreboardGui.PAGE_SALES, DiscordCommands.scoreboardPage("sold"));
+		assertEquals(ScoreboardGui.PAGE_MINING, DiscordCommands.scoreboardPage("mined"));
+		assertEquals(ScoreboardGui.PAGE_MOBS, DiscordCommands.scoreboardPage("mobs"));
+		assertEquals(ScoreboardGui.PAGE_PVP, DiscordCommands.scoreboardPage("pvp"));
+		assertEquals(ScoreboardGui.PAGE_FISH, DiscordCommands.scoreboardPage("fish"));
+		assertEquals(ScoreboardGui.PAGE_CRAFTED, DiscordCommands.scoreboardPage("crafted"));
+		assertEquals(ScoreboardGui.PAGE_BROKEN, DiscordCommands.scoreboardPage("broken"));
+		assertEquals(ScoreboardGui.PAGE_BRED, DiscordCommands.scoreboardPage("bred"));
+		assertEquals(ScoreboardGui.PAGE_TRADED, DiscordCommands.scoreboardPage("traded"));
 		assertEquals(ScoreboardGui.PAGE_DEATHS, DiscordCommands.scoreboardPage("unknown"));
 	}
 
 	@Test
-	void guildCommandsContainTheFourPagesAndSkinSubcommands() {
+	void guildCommandsContainThePagesAndSkinSubcommands() {
 		String json = DiscordCommands.guildCommands().toString();
 		assertTrue(json.contains("\"name\":\"sb\""));
 		assertTrue(json.contains("\"deaths\""));
 		assertTrue(json.contains("\"money\""));
 		assertTrue(json.contains("\"walked\""));
 		assertTrue(json.contains("\"sales\""));
+		assertTrue(json.contains("\"mined\""));
+		assertTrue(json.contains("\"mobs\""));
+		assertTrue(json.contains("\"pvp\""));
+		assertTrue(json.contains("\"fish\""));
+		assertTrue(json.contains("\"crafted\""));
+		assertTrue(json.contains("\"broken\""));
+		assertTrue(json.contains("\"bred\""));
+		assertTrue(json.contains("\"traded\""));
 		assertTrue(json.contains("\"time\""));
 		assertTrue(json.contains("\"skin\""));
 		assertTrue(json.contains("\"whoami\""));

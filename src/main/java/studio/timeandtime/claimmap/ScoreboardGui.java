@@ -4,15 +4,21 @@ import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import com.mojang.authlib.GameProfile;
 import net.minecraft.core.component.DataComponents;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
+import net.minecraft.resources.Identifier;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.stats.StatType;
 import net.minecraft.stats.Stats;
+import net.minecraft.stats.StatsCounter;
 import net.minecraft.world.SimpleContainer;
+import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.item.component.ItemLore;
 import net.minecraft.world.item.component.ResolvableProfile;
+import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.storage.LevelResource;
 import studio.timeandtime.claimmap.skin.SkinRestorerService;
 
@@ -29,29 +35,92 @@ import java.util.Set;
 import java.util.UUID;
 
 /**
- * {@code /sb} — a four-page leaderboard chest GUI.
+ * {@code /sb} — a leaderboard chest GUI with two rows of tabs.
  *
- * <p>The pages rank every known player by vanilla death count, economy balance,
- * walked distance (walk + sprint + crouch) or total items sold. Deaths and
- * distance come from the vanilla statistics, so offline players are included;
- * sales come from {@link SalesTracker#playerTotals()}.
+ * <p>Most tabs rank every known player by a vanilla statistic (deaths, distance
+ * travelled, blocks mined, mobs killed, …), so offline players are included by
+ * walking their saved stats file. A few tabs come from the server's own data:
+ * economy balance from {@link EconomyManager}, playtime from
+ * {@code PlaytimeStore} and items sold from {@link SalesTracker#playerTotals()}.
+ *
+ * <p>Tab layout: the 13 pages are spread across the top row of the chest (slots
+ * 0–3 and 5–8, flanking the header at slot 4) and the bottom row (slots 45–49).
  */
 public final class ScoreboardGui {
+	// ---- pages (the int values are the public API used by commands/Discord) --
 	public static final int PAGE_DEATHS = 0;
 	public static final int PAGE_MONEY = 1;
-	public static final int PAGE_WALKED = 2;
-	public static final int PAGE_SALES = 3;
-	public static final int PAGE_PLAYTIME = 4;
+	public static final int PAGE_SALES = 2;
+	public static final int PAGE_PLAYTIME = 3;
+	public static final int PAGE_TRAVEL = 4;
+	/** Backwards-compatible alias: the old "walked" page is now "travel". */
+	public static final int PAGE_WALKED = PAGE_TRAVEL;
+	public static final int PAGE_MINING = 5;
+	public static final int PAGE_MOBS = 6;
+	public static final int PAGE_PVP = 7;
+	public static final int PAGE_FISH = 8;
+	public static final int PAGE_CRAFTED = 9;
+	public static final int PAGE_BROKEN = 10;
+	public static final int PAGE_BRED = 11;
+	public static final int PAGE_TRADED = 12;
+
+	private static final int PAGE_COUNT = 13;
 
 	private static final int PAGE_SIZE = 36;
 	private static final int FIRST_SLOT = 9;
 	private static final int PREV_SLOT = 50;
 	private static final int NEXT_SLOT = 52;
-	private static final int DEATHS_SLOT = 45;
-	private static final int MONEY_SLOT = 46;
-	private static final int WALKED_SLOT = 47;
-	private static final int SALES_SLOT = 48;
-	private static final int PLAYTIME_SLOT = 49;
+
+	/** Slots holding the tab buttons: row 0 (flanking the header) + row 5. */
+	private static final int[] TAB_SLOTS = {
+			0, 1, 2, 3, 5, 6, 7, 8, 45, 46, 47, 48, 49
+	};
+
+	private static final String[] NAMES = {
+			"จำนวนการตาย",
+			"เงินคงเหลือ",
+			"จำนวนการขาย (ชิ้น)",
+			"เวลาเล่น (ชั่วโมง)",
+			"การเดินทาง (ไม่รวมวาป)",
+			"การขุด/ทำลาย",
+			"มอนที่สังหาร",
+			"PvP (สังหารผู้เล่น)",
+			"ปลาที่ตกได้",
+			"คราฟต์ไอเทม",
+			"เครื่องมือพัง",
+			"เพาะพันธุ์สัตว์",
+			"ค้าขายกับชาวบ้าน"
+	};
+
+	private static final String[] COLORS = {
+			"§c", "§a", "§d", "§e", "§b", "§8", "§4", "§c", "§3", "§6", "§7", "§2", "§5"
+	};
+
+	private static final Item[] ICONS = {
+			Items.SKELETON_SKULL,
+			Items.GOLD_INGOT,
+			Items.EMERALD,
+			Items.CLOCK,
+			Items.IRON_BOOTS,
+			Items.DIAMOND_PICKAXE,
+			Items.IRON_SWORD,
+			Items.SHIELD,
+			Items.FISHING_ROD,
+			Items.CRAFTING_TABLE,
+			Items.ANVIL,
+			Items.WHEAT,
+			Items.EMERALD
+	};
+
+	/** Vanilla distance stats summed for the "travel" page (warp is never counted). */
+	private static final List<Identifier> TRAVEL_STATS = List.of(
+			Stats.WALK_ONE_CM, Stats.SPRINT_ONE_CM, Stats.CROUCH_ONE_CM,
+			Stats.SWIM_ONE_CM, Stats.BOAT_ONE_CM, Stats.MINECART_ONE_CM,
+			Stats.NAUTILUS_ONE_CM, Stats.FLY_ONE_CM, Stats.AVIATE_ONE_CM,
+			Stats.HAPPY_GHAST_ONE_CM, Stats.HORSE_ONE_CM, Stats.PIG_ONE_CM,
+			Stats.STRIDER_ONE_CM, Stats.CLIMB_ONE_CM, Stats.WALK_ON_WATER_ONE_CM,
+			Stats.WALK_UNDER_WATER_ONE_CM
+	);
 
 	private ScoreboardGui() {
 	}
@@ -59,18 +128,18 @@ public final class ScoreboardGui {
 	public record Entry(UUID uuid, String name, long value, long coins) {
 	}
 
+	/** A vanilla statistic that can be read from a live player or a saved file. */
+	private enum Metric {
+		DEATHS, MOB_KILLS, PLAYER_KILLS, FISH_CAUGHT, ANIMALS_BRED, TRADED_WITH_VILLAGER,
+		BLOCK_MINED, ITEM_CRAFTED, ITEM_BROKEN
+	}
+
 	public static int normalizePage(int page) {
-		return page >= PAGE_DEATHS && page <= PAGE_PLAYTIME ? page : PAGE_DEATHS;
+		return page >= 0 && page < PAGE_COUNT ? page : PAGE_DEATHS;
 	}
 
 	public static String pageName(int page) {
-		return switch (normalizePage(page)) {
-			case PAGE_MONEY -> "เงินคงเหลือ";
-			case PAGE_WALKED -> "ระยะเดิน";
-			case PAGE_SALES -> "จำนวนการขาย (ชิ้น)";
-			case PAGE_PLAYTIME -> "เวลาเล่น (ชั่วโมง)";
-			default -> "จำนวนการตาย";
-		};
+		return NAMES[normalizePage(page)];
 	}
 
 	public static void open(ServerPlayer player, AccountManager accounts, EconomyManager economy,
@@ -95,50 +164,10 @@ public final class ScoreboardGui {
 			container.setItem(FIRST_SLOT + (i - start), entry(rows.get(i), i + 1, activePage, currency));
 		}
 
-		container.setItem(DEATHS_SLOT, tabButton(
-				"§c§lจำนวนการตาย", activePage == PAGE_DEATHS,
-				List.of(
-						Component.literal("§7จัดอันดับผู้เล่นตามสถิติการตายของวานิลลา"),
-						Component.literal("§7ผู้ที่ตายมากที่สุดจะอยู่บนสุด"),
-						Component.literal(activePage == PAGE_DEATHS ? "§a▶ กำลังแสดงหน้านี้" : "§e[คลิก] เปิดหน้านี้")
-				),
-				Items.SKELETON_SKULL));
-
-		container.setItem(MONEY_SLOT, tabButton(
-				"§a§lเงินคงเหลือ", activePage == PAGE_MONEY,
-				List.of(
-						Component.literal("§7จัดอันดับผู้เล่นตามยอดเงินในกระเป๋า"),
-						Component.literal("§7ผู้ที่มีเงินมากที่สุดจะอยู่บนสุด"),
-						Component.literal(activePage == PAGE_MONEY ? "§a▶ กำลังแสดงหน้านี้" : "§e[คลิก] เปิดหน้านี้")
-				),
-				Items.GOLD_INGOT));
-
-		container.setItem(WALKED_SLOT, tabButton(
-				"§b§lระยะเดิน", activePage == PAGE_WALKED,
-				List.of(
-						Component.literal("§7นับระยะเดิน + วิ่ง + ย่อตัว (บล็อก/กม.)"),
-						Component.literal("§7ไม่นับว่ายน้ำ/บิน/ขี่สัตว์"),
-						Component.literal(activePage == PAGE_WALKED ? "§a▶ กำลังแสดงหน้านี้" : "§e[คลิก] เปิดหน้านี้")
-				),
-				Items.IRON_BOOTS));
-
-		container.setItem(SALES_SLOT, tabButton(
-				"§d§lจำนวนการขาย (ชิ้น)", activePage == PAGE_SALES,
-				List.of(
-						Component.literal("§7นับจำนวนชิ้นที่ขายได้ทั้งหมด"),
-						Component.literal("§7ไม่นับตามจำนวนเงินที่ได้"),
-						Component.literal(activePage == PAGE_SALES ? "§a▶ กำลังแสดงหน้านี้" : "§e[คลิก] เปิดหน้านี้")
-				),
-				Items.EMERALD));
-
-		container.setItem(PLAYTIME_SLOT, tabButton(
-				"§e§lเวลาเล่น (ชั่วโมง)", activePage == PAGE_PLAYTIME,
-				List.of(
-						Component.literal("§7จัดอันดับผู้เล่นตามเวลาออนไลน์สะสม"),
-						Component.literal("§7ผู้ที่เล่นนานที่สุดจะอยู่บนสุด"),
-						Component.literal(activePage == PAGE_PLAYTIME ? "§a▶ กำลังแสดงหน้านี้" : "§e[คลิก] เปิดหน้านี้")
-				),
-				Items.CLOCK));
+		for (int p = 0; p < PAGE_COUNT; p++) {
+			container.setItem(TAB_SLOTS[p], tabButton(
+					COLORS[p] + "§l" + NAMES[p], activePage == p, tabLore(p), ICONS[p]));
+		}
 
 		if (start > 0) {
 			container.setItem(PREV_SLOT, GuiButtons.button(GuiButtons.BACK,
@@ -157,16 +186,9 @@ public final class ScoreboardGui {
 				true,
 				container,
 				(slotIndex, button, input, sp) -> {
-					if (slotIndex == DEATHS_SLOT) {
-						open(sp, accounts, economy, config, sales, PAGE_DEATHS, 0);
-					} else if (slotIndex == MONEY_SLOT) {
-						open(sp, accounts, economy, config, sales, PAGE_MONEY, 0);
-					} else if (slotIndex == WALKED_SLOT) {
-						open(sp, accounts, economy, config, sales, PAGE_WALKED, 0);
-					} else if (slotIndex == SALES_SLOT) {
-						open(sp, accounts, economy, config, sales, PAGE_SALES, 0);
-					} else if (slotIndex == PLAYTIME_SLOT) {
-						open(sp, accounts, economy, config, sales, PAGE_PLAYTIME, 0);
+					int tabPage = pageForSlot(slotIndex);
+					if (tabPage >= 0) {
+						open(sp, accounts, economy, config, sales, tabPage, 0);
 					} else if (slotIndex == PREV_SLOT && start > 0) {
 						open(sp, accounts, economy, config, sales, activePage, start - PAGE_SIZE);
 					} else if (slotIndex == NEXT_SLOT && end < rows.size()) {
@@ -175,6 +197,13 @@ public final class ScoreboardGui {
 				},
 				null
 		);
+	}
+
+	private static int pageForSlot(int slot) {
+		for (int p = 0; p < PAGE_COUNT; p++) {
+			if (TAB_SLOTS[p] == slot) return p;
+		}
+		return -1;
 	}
 
 	/** Chat fallback used by the console, which cannot open a chest GUI. */
@@ -225,8 +254,13 @@ public final class ScoreboardGui {
 	public static String valueText(int page, Entry row, String currency) {
 		return switch (normalizePage(page)) {
 			case PAGE_MONEY -> Money.format(row.value()) + " " + currency;
-			case PAGE_WALKED -> formatWalked(row.value());
 			case PAGE_SALES -> row.value() + " ชิ้น";
+			case PAGE_PLAYTIME -> studio.timeandtime.claimmap.status.PlaytimeStore.formatThai(row.value());
+			case PAGE_TRAVEL -> formatWalked(row.value());
+			case PAGE_MINING -> row.value() + " บล็อก";
+			case PAGE_MOBS, PAGE_FISH, PAGE_BRED -> row.value() + " ตัว";
+			case PAGE_CRAFTED, PAGE_BROKEN -> row.value() + " ชิ้น";
+			case PAGE_PVP, PAGE_TRADED -> row.value() + " ครั้ง";
 			default -> row.value() + " ครั้ง";
 		};
 	}
@@ -252,7 +286,7 @@ public final class ScoreboardGui {
 		lore.add(Component.literal("§7หน้า §f" + current + "§7/§f" + pageCount));
 		lore.add(Component.literal("§7เรียงจากมากไปน้อย"));
 		lore.add(Component.literal("§8————————————————"));
-		lore.add(Component.literal("§8คลิกแท็บด้านล่างเพื่อสลับหน้า"));
+		lore.add(Component.literal("§8คลิกแท็บด้านบน/ล่างเพื่อสลับหน้า"));
 		stack.set(DataComponents.LORE, new ItemLore(lore));
 		return stack;
 	}
@@ -275,28 +309,69 @@ public final class ScoreboardGui {
 		};
 		stack.set(DataComponents.CUSTOM_NAME, Component.literal(medal + "§f" + row.name()));
 		List<Component> lore = new ArrayList<>();
-		switch (page) {
+		switch (normalizePage(page)) {
 			case PAGE_MONEY -> lore.add(Component.literal(
 					"§7เงินคงเหลือ: §a" + Money.format(row.value()) + " " + currency));
-			case PAGE_WALKED -> lore.add(Component.literal(
-					"§7ระยะเดิน: §b" + formatWalked(row.value())));
+			case PAGE_TRAVEL -> lore.add(Component.literal(
+					"§7การเดินทาง: §b" + formatWalked(row.value())
+							+ " §8(เดิน/วิ่ง/ว่าย/เรือ/บิน/ขี่สัตว์)"));
 			case PAGE_SALES -> {
 				lore.add(Component.literal("§7ขายแล้ว: §d" + row.value() + " ชิ้น"));
 				lore.add(Component.literal("§7ได้เงินรวม: §6" + Money.format(row.coins()) + " " + currency));
 			}
 			case PAGE_PLAYTIME -> lore.add(Component.literal(
 					"§7เวลาเล่น: §e" + studio.timeandtime.claimmap.status.PlaytimeStore.formatThai(row.value())));
+			case PAGE_MINING -> lore.add(Component.literal("§7ขุด/ทำลาย: §8" + row.value() + " บล็อก"));
+			case PAGE_MOBS -> lore.add(Component.literal("§7สังหารมอน: §4" + row.value() + " ตัว"));
+			case PAGE_PVP -> lore.add(Component.literal("§7สังหารผู้เล่น: §c" + row.value() + " ครั้ง"));
+			case PAGE_FISH -> lore.add(Component.literal("§7ตกปลาได้: §3" + row.value() + " ตัว"));
+			case PAGE_CRAFTED -> lore.add(Component.literal("§7คราฟต์: §6" + row.value() + " ชิ้น"));
+			case PAGE_BROKEN -> lore.add(Component.literal("§7เครื่องมือพัง: §7" + row.value() + " ชิ้น"));
+			case PAGE_BRED -> lore.add(Component.literal("§7เพาะพันธุ์สัตว์: §2" + row.value() + " ตัว"));
+			case PAGE_TRADED -> lore.add(Component.literal("§7ค้าขายกับชาวบ้าน: §5" + row.value() + " ครั้ง"));
 			default -> lore.add(Component.literal("§7จำนวนการตาย: §c" + row.value() + " ครั้ง"));
 		}
 		stack.set(DataComponents.LORE, new ItemLore(lore));
 		return stack;
 	}
 
-	private static ItemStack tabButton(String title, boolean selected, List<Component> lore,
-			net.minecraft.world.item.Item icon) {
+	private static List<Component> tabLore(int page) {
+		List<Component> lore = new ArrayList<>();
+		switch (normalizePage(page)) {
+			case PAGE_DEATHS -> {
+				lore.add(Component.literal("§7จัดอันดับผู้เล่นตามจำนวนการตาย"));
+				lore.add(Component.literal("§7ผู้ที่ตายมากที่สุดจะอยู่บนสุด"));
+			}
+			case PAGE_MONEY -> lore.add(Component.literal("§7ยอดเงินในกระเป๋าของผู้เล่น"));
+			case PAGE_SALES -> {
+				lore.add(Component.literal("§7จำนวนชิ้นที่ขายได้ทั้งหมด"));
+				lore.add(Component.literal("§7ไม่นับตามจำนวนเงินที่ได้"));
+			}
+			case PAGE_PLAYTIME -> lore.add(Component.literal("§7เวลาออนไลน์สะสมทั้งหมด"));
+			case PAGE_TRAVEL -> {
+				lore.add(Component.literal("§7เดิน + วิ่ง + ย่อตัว + ว่ายน้ำ"));
+				lore.add(Component.literal("§7เรือ/รถราง/ขี่สัตว์/บิน (อีลีทรา)"));
+				lore.add(Component.literal("§8ไม่นับการวาร์ป และไม่นับการตก"));
+			}
+			case PAGE_MINING -> lore.add(Component.literal("§7นับทุกบล็อกที่ขุด/ทำลาย (วานิลลา)"));
+			case PAGE_MOBS -> lore.add(Component.literal("§7นับมอนทุกชนิดที่สังหาร (ไม่รวมผู้เล่น)"));
+			case PAGE_PVP -> lore.add(Component.literal("§7นับผู้เล่นที่ถูกสังหาร"));
+			case PAGE_FISH -> lore.add(Component.literal("§7นับปลา/ของที่ตกได้ด้วยเบ็ด"));
+			case PAGE_CRAFTED -> lore.add(Component.literal("§7นับทุกไอเทมที่คราฟต์"));
+			case PAGE_BROKEN -> lore.add(Component.literal("§7นับเครื่องมือ/ไอเทมที่พัง"));
+			case PAGE_BRED -> lore.add(Component.literal("§7นับสัตว์ที่เพาะพันธุ์"));
+			case PAGE_TRADED -> lore.add(Component.literal("§7นับการค้าขายกับชาวบ้าน"));
+			default -> {
+			}
+		}
+		return lore;
+	}
+
+	private static ItemStack tabButton(String title, boolean selected, List<Component> lore, Item icon) {
 		ItemStack stack = new ItemStack(icon);
 		stack.set(DataComponents.CUSTOM_NAME, Component.literal(selected ? "§a▶ " + title : title));
 		List<Component> lines = new ArrayList<>(lore);
+		lines.add(Component.literal(selected ? "§a▶ กำลังแสดงหน้านี้" : "§e[คลิก] เปิดหน้านี้"));
 		if (selected) {
 			lines.add(Component.literal("§8(หน้านี้กำลังแสดงอยู่)"));
 		}
@@ -365,6 +440,7 @@ public final class ScoreboardGui {
 			}
 		}
 
+		StatsReader reader = new StatsReader(server);
 		List<Entry> rows = new ArrayList<>(ids.size());
 		for (UUID id : ids) {
 			String name = names.get(id);
@@ -373,13 +449,21 @@ public final class ScoreboardGui {
 			}
 			long value;
 			long coins = 0L;
-			switch (page) {
+			switch (normalizePage(page)) {
 				case PAGE_PLAYTIME -> {
 					var pt = ClaimMap.playtime();
 					value = pt == null ? 0L : pt.secondsOf(id);
 				}
 				case PAGE_MONEY -> value = economy != null ? economy.balance(id) : 0L;
-				case PAGE_WALKED -> value = walkCm(server, id);
+				case PAGE_TRAVEL -> value = travelCm(server, reader, id);
+				case PAGE_MINING -> value = metric(server, reader, id, Metric.BLOCK_MINED);
+				case PAGE_MOBS -> value = metric(server, reader, id, Metric.MOB_KILLS);
+				case PAGE_PVP -> value = metric(server, reader, id, Metric.PLAYER_KILLS);
+				case PAGE_FISH -> value = metric(server, reader, id, Metric.FISH_CAUGHT);
+				case PAGE_CRAFTED -> value = metric(server, reader, id, Metric.ITEM_CRAFTED);
+				case PAGE_BROKEN -> value = metric(server, reader, id, Metric.ITEM_BROKEN);
+				case PAGE_BRED -> value = metric(server, reader, id, Metric.ANIMALS_BRED);
+				case PAGE_TRADED -> value = metric(server, reader, id, Metric.TRADED_WITH_VILLAGER);
 				case PAGE_SALES -> {
 					SalesTracker.PlayerTotal total = salesByUuid.get(id.toString());
 					if (total == null) {
@@ -391,7 +475,7 @@ public final class ScoreboardGui {
 						name = total.name();
 					}
 				}
-				default -> value = deaths(server, id);
+				default -> value = metric(server, reader, id, Metric.DEATHS);
 			}
 			rows.add(new Entry(id, name, value, coins));
 		}
@@ -407,39 +491,127 @@ public final class ScoreboardGui {
 		return rows;
 	}
 
-	private static long deaths(MinecraftServer server, UUID uuid) {
-		ServerPlayer online = server.getPlayerList().getPlayer(uuid);
+	private static long metric(MinecraftServer server, StatsReader reader, UUID id, Metric metric) {
+		ServerPlayer online = server.getPlayerList().getPlayer(id);
 		if (online != null) {
-			return online.getStats().getValue(Stats.CUSTOM.get(Stats.DEATHS));
+			return onlineMetric(online, metric);
 		}
-		return offlineCustom(server, uuid, "minecraft:deaths");
+		return reader.metric(id, metric);
 	}
 
-	/** Walk + sprint + crouch, in centimetres (matches the vanilla stats). */
-	private static long walkCm(MinecraftServer server, UUID uuid) {
-		ServerPlayer online = server.getPlayerList().getPlayer(uuid);
-		if (online != null) {
-			return online.getStats().getValue(Stats.CUSTOM.get(Stats.WALK_ONE_CM))
-					+ online.getStats().getValue(Stats.CUSTOM.get(Stats.SPRINT_ONE_CM))
-					+ online.getStats().getValue(Stats.CUSTOM.get(Stats.CROUCH_ONE_CM));
-		}
-		return offlineCustom(server, uuid, "minecraft:walk_one_cm")
-				+ offlineCustom(server, uuid, "minecraft:sprint_one_cm")
-				+ offlineCustom(server, uuid, "minecraft:crouch_one_cm");
+	private static long onlineMetric(ServerPlayer player, Metric metric) {
+		StatsCounter stats = player.getStats();
+		return switch (metric) {
+			case DEATHS -> stats.getValue(Stats.CUSTOM.get(Stats.DEATHS));
+			case MOB_KILLS -> stats.getValue(Stats.CUSTOM.get(Stats.MOB_KILLS));
+			case PLAYER_KILLS -> stats.getValue(Stats.CUSTOM.get(Stats.PLAYER_KILLS));
+			case FISH_CAUGHT -> stats.getValue(Stats.CUSTOM.get(Stats.FISH_CAUGHT));
+			case ANIMALS_BRED -> stats.getValue(Stats.CUSTOM.get(Stats.ANIMALS_BRED));
+			case TRADED_WITH_VILLAGER -> stats.getValue(Stats.CUSTOM.get(Stats.TRADED_WITH_VILLAGER));
+			case BLOCK_MINED -> sum(stats, Stats.BLOCK_MINED, BuiltInRegistries.BLOCK);
+			case ITEM_CRAFTED -> sum(stats, Stats.ITEM_CRAFTED, BuiltInRegistries.ITEM);
+			case ITEM_BROKEN -> sum(stats, Stats.ITEM_BROKEN, BuiltInRegistries.ITEM);
+		};
 	}
 
-	private static long offlineCustom(MinecraftServer server, UUID uuid, String key) {
-		Path file = server.getWorldPath(LevelResource.PLAYER_STATS_DIR).resolve(uuid + ".json");
-		if (!Files.isRegularFile(file)) return 0L;
-		try {
-			JsonObject root = JsonParser.parseString(Files.readString(file, StandardCharsets.UTF_8)).getAsJsonObject();
-			JsonObject stats = root.getAsJsonObject("stats");
-			if (stats == null) return 0L;
-			JsonObject custom = stats.getAsJsonObject("minecraft:custom");
+	private static <T> long sum(StatsCounter stats, StatType<T> type, Iterable<T> values) {
+		long total = 0L;
+		for (T value : values) {
+			total += stats.getValue(type, value);
+		}
+		return total;
+	}
+
+	/**
+	 * Travel distance (walk, sprint, crouch, swim, boat, minecart, mount, elytra,
+	 * …) in centimetres. Warping is never recorded by vanilla, so it is excluded
+	 * automatically; falling ({@code FALL_ONE_CM}) is deliberately left out.
+	 */
+	private static long travelCm(MinecraftServer server, StatsReader reader, UUID uuid) {
+		ServerPlayer online = server.getPlayerList().getPlayer(uuid);
+		if (online != null) {
+			StatsCounter stats = online.getStats();
+			long total = 0L;
+			for (Identifier key : TRAVEL_STATS) {
+				total += stats.getValue(Stats.CUSTOM.get(key));
+			}
+			return total;
+		}
+		long total = 0L;
+		for (Identifier key : TRAVEL_STATS) {
+			total += reader.custom(uuid, key.toString());
+		}
+		return total;
+	}
+
+	/**
+	 * Reads (and caches) a player's saved vanilla stats file so a single
+	 * {@code /sb} page never re-reads and re-parses the same JSON dozens of
+	 * times when totalling many statistics.
+	 */
+	private static final class StatsReader {
+		private final MinecraftServer server;
+		private final Map<UUID, JsonObject> cache = new HashMap<>();
+
+		StatsReader(MinecraftServer server) {
+			this.server = server;
+		}
+
+		private JsonObject stats(UUID uuid) {
+			return cache.computeIfAbsent(uuid, key -> {
+				Path file = server.getWorldPath(LevelResource.PLAYER_STATS_DIR).resolve(key + ".json");
+				if (!Files.isRegularFile(file)) return new JsonObject();
+				try {
+					JsonObject root = JsonParser.parseString(
+							Files.readString(file, StandardCharsets.UTF_8)).getAsJsonObject();
+					JsonObject stats = root.getAsJsonObject("stats");
+					return stats != null ? stats : new JsonObject();
+				} catch (Exception ignored) {
+					return new JsonObject();
+				}
+			});
+		}
+
+		long custom(UUID uuid, String key) {
+			JsonObject all = stats(uuid);
+			if (!all.has("minecraft:custom")) return 0L;
+			JsonObject custom = all.getAsJsonObject("minecraft:custom");
 			if (custom == null || !custom.has(key)) return 0L;
-			return custom.get(key).getAsLong();
-		} catch (Exception ignored) {
-			return 0L;
+			try {
+				return custom.get(key).getAsLong();
+			} catch (RuntimeException ignored) {
+				return 0L;
+			}
+		}
+
+		long categorySum(UUID uuid, String category) {
+			JsonObject all = stats(uuid);
+			if (!all.has(category)) return 0L;
+			JsonObject values = all.getAsJsonObject(category);
+			if (values == null) return 0L;
+			long total = 0L;
+			for (String key : values.keySet()) {
+				try {
+					total += values.get(key).getAsLong();
+				} catch (RuntimeException ignored) {
+					// Skip malformed rows.
+				}
+			}
+			return total;
+		}
+
+		long metric(UUID uuid, Metric metric) {
+			return switch (metric) {
+				case DEATHS -> custom(uuid, "minecraft:deaths");
+				case MOB_KILLS -> custom(uuid, "minecraft:mob_kills");
+				case PLAYER_KILLS -> custom(uuid, "minecraft:player_kills");
+				case FISH_CAUGHT -> custom(uuid, "minecraft:fish_caught");
+				case ANIMALS_BRED -> custom(uuid, "minecraft:animals_bred");
+				case TRADED_WITH_VILLAGER -> custom(uuid, "minecraft:traded_with_villager");
+				case BLOCK_MINED -> categorySum(uuid, "minecraft:mined");
+				case ITEM_CRAFTED -> categorySum(uuid, "minecraft:crafted");
+				case ITEM_BROKEN -> categorySum(uuid, "minecraft:broken");
+			};
 		}
 	}
 }
