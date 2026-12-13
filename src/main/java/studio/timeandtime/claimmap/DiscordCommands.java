@@ -22,7 +22,10 @@ public final class DiscordCommands {
 		JsonObject page = new JsonObject();
 		page.addProperty("type", 3); // STRING
 		page.addProperty("name", "page");
-		page.addProperty("description", "เลือกหน้า: deaths, money, sales, playtime, walked, mined, placed, mobs, pvp, fish, crafted, broken, bred, traded");
+		// Discord rejects an option description longer than 100 characters, which drops
+		// the whole registration (every slash command then stays stale). Keep this under
+		// 100: the `choices` below already name all 14 pages.
+		page.addProperty("description", "เลือกหน้า เช่น deaths, money, sales, playtime, mined, placed, mobs, pvp (กดเลือกจากเมนู)");
 		page.addProperty("required", false);
 		JsonArray choices = new JsonArray();
 		choices.add(choice("deaths", "จำนวนการตาย"));

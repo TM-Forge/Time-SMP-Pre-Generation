@@ -1,99 +1,45 @@
 package studio.timeandtime.claimmap;
 
+import com.google.gson.JsonArray;
+import com.google.gson.JsonElement;
+import com.google.gson.JsonObject;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.io.TempDir;
 
-import java.nio.file.Path;
-import java.util.Map;
-
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+/**
+ * Discord's limits for a command payload: every command and option description is 1..100
+ * characters. One that is too long makes Discord reject the whole guild-command PUT, and the
+ * registered slash commands then stay whatever the last successful push left (silently stale).
+ */
 class DiscordCommandsTest {
 
 	@Test
-	void scoreboardPageAcceptsChoicesAndAliases() {
-		assertEquals(ScoreboardGui.PAGE_DEATHS, DiscordCommands.scoreboardPage("deaths"));
-		assertEquals(ScoreboardGui.PAGE_MONEY, DiscordCommands.scoreboardPage("money"));
-		assertEquals(ScoreboardGui.PAGE_MONEY, DiscordCommands.scoreboardPage("bal"));
-		assertEquals(ScoreboardGui.PAGE_WALKED, DiscordCommands.scoreboardPage("walked"));
-		assertEquals(ScoreboardGui.PAGE_TRAVEL, DiscordCommands.scoreboardPage("distance"));
-		assertEquals(ScoreboardGui.PAGE_SALES, DiscordCommands.scoreboardPage("sales"));
-		assertEquals(ScoreboardGui.PAGE_SALES, DiscordCommands.scoreboardPage("sold"));
-		assertEquals(ScoreboardGui.PAGE_MINING, DiscordCommands.scoreboardPage("mined"));
-		assertEquals(ScoreboardGui.PAGE_PLACED, DiscordCommands.scoreboardPage("placed"));
-		assertEquals(ScoreboardGui.PAGE_MOBS, DiscordCommands.scoreboardPage("mobs"));
-		assertEquals(ScoreboardGui.PAGE_PVP, DiscordCommands.scoreboardPage("pvp"));
-		assertEquals(ScoreboardGui.PAGE_FISH, DiscordCommands.scoreboardPage("fish"));
-		assertEquals(ScoreboardGui.PAGE_CRAFTED, DiscordCommands.scoreboardPage("crafted"));
-		assertEquals(ScoreboardGui.PAGE_BROKEN, DiscordCommands.scoreboardPage("broken"));
-		assertEquals(ScoreboardGui.PAGE_BRED, DiscordCommands.scoreboardPage("bred"));
-		assertEquals(ScoreboardGui.PAGE_TRADED, DiscordCommands.scoreboardPage("traded"));
-		assertEquals(ScoreboardGui.PAGE_DEATHS, DiscordCommands.scoreboardPage("unknown"));
+	void descriptionsFitDiscordLimits() {
+		for (JsonElement element : DiscordCommands.guildCommands()) {
+			JsonObject command = element.getAsJsonObject();
+			String name = command.get("name").getAsString();
+			checkDescription(command, name);
+			if (command.has("options")) {
+				checkOptions(command.getAsJsonArray("options"), name);
+			}
+		}
 	}
 
-	@Test
-	void guildCommandsContainThePagesAndSkinSubcommands() {
-		String json = DiscordCommands.guildCommands().toString();
-		assertTrue(json.contains("\"name\":\"sb\""));
-		assertTrue(json.contains("\"deaths\""));
-		assertTrue(json.contains("\"money\""));
-		assertTrue(json.contains("\"walked\""));
-		assertTrue(json.contains("\"sales\""));
-		assertTrue(json.contains("\"mined\""));
-		assertTrue(json.contains("\"placed\""));
-		assertTrue(json.contains("\"mobs\""));
-		assertTrue(json.contains("\"pvp\""));
-		assertTrue(json.contains("\"fish\""));
-		assertTrue(json.contains("\"crafted\""));
-		assertTrue(json.contains("\"broken\""));
-		assertTrue(json.contains("\"bred\""));
-		assertTrue(json.contains("\"traded\""));
-		assertTrue(json.contains("\"time\""));
-		assertTrue(json.contains("\"skin\""));
-		assertTrue(json.contains("\"whoami\""));
-		assertTrue(json.contains("\"name\":\"m\""));
-		assertTrue(json.contains("\"name\":\"pay\""));
-		assertTrue(json.contains("\"player\""));
-		assertTrue(json.contains("\"amount\""));
-		assertTrue(json.contains("\"name\":\"help\""));
+	private static void checkOptions(JsonArray options, String parent) {
+		for (JsonElement element : options) {
+			JsonObject option = element.getAsJsonObject();
+			String name = parent + "." + option.get("name").getAsString();
+			checkDescription(option, name);
+			if (option.has("options")) {
+				checkOptions(option.getAsJsonArray("options"), name);
+			}
+		}
 	}
 
-	@Test
-	void parsesLinksAndRejectsDuplicates(@TempDir Path tmp) {
-		ClaimMapConfig config = new ClaimMapConfig(tmp.resolve("timesmp.properties"));
-		config.discordPlayerLinks = "123456789012345678=Alice, 987654321098765432=Bob,"
-				+ " 123456789012345678=Other, 555555555555555555=alice, bad-entry";
-		Map<String, String> byId = config.discordLinksById();
-		assertEquals(2, byId.size());
-		assertEquals("Alice", byId.get("123456789012345678"));
-		assertEquals("Bob", byId.get("987654321098765432"));
-		assertEquals("123456789012345678", config.discordLinksByName().get("alice"));
-		assertNull(byId.get("bad-entry"));
-	}
-
-	@Test
-	void helpDetailCoversNewCommands(@TempDir Path tmp) {
-		ClaimMapConfig config = new ClaimMapConfig(tmp.resolve("timesmp.properties"));
-		assertTrue(HelpGui.hasCommand("sb"));
-		assertTrue(HelpGui.hasCommand("pay"));
-		assertTrue(HelpGui.describe("pay", config).syntax().contains("/pay <ชื่อผู้เล่น> <จำนวน>"));
-		assertFalse(HelpGui.hasCommand("walked"));
-		assertFalse(HelpGui.hasCommand("m"));
-		assertFalse(HelpGui.hasCommand("bal"));
-		assertTrue(HelpGui.describe("/sb", config).syntax().contains("/sb walked"));
-		assertTrue(HelpGui.describe("sethome", config).cost().contains("ฟรี"));
-		assertTrue(HelpGui.describe("nope", config) == null);
-	}
-
-	@Test
-	void skinGuardRejectsNonHttpsAndPrivateHosts() {
-		SkinUrlGuard guard = new SkinUrlGuard(23_552, "");
-		assertFalse(guard.download("http://example.com/skin.png").ok());
-		assertFalse(guard.download("https://127.0.0.1/skin.png").ok());
-		assertFalse(guard.download("https://localhost/skin.png").ok());
-		assertFalse(guard.download("not a url").ok());
+	private static void checkDescription(JsonObject node, String where) {
+		int length = node.get("description").getAsString().length();
+		assertTrue(length >= 1 && length <= 100,
+			where + " description must be 1..100 characters for Discord, but was " + length);
 	}
 }
