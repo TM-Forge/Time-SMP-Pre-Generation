@@ -625,6 +625,10 @@ public final class PriceService {
 
 	/** Stale flag shown to the UI: nothing successful for over an hour. */
 	public boolean staleForApi() {
+		// A local table (no remote refresh configured) is not a cache: it cannot
+		// go stale by wall-clock time. Without this the admin overview reports
+		// pricesStale forever once fetchedAt is older than an hour.
+		if (cfg.pricesUrl.isBlank() || cfg.pricesAccessKey.isBlank()) return false;
 		long last = lastSuccessMs;
 		if (last == 0) return webPrices.isEmpty() ? false : true;
 		return now.getAsLong() - last > STALE_AFTER_MS;
