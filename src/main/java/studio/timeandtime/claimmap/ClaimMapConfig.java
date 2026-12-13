@@ -131,6 +131,12 @@ public final class ClaimMapConfig {
 	public long homePriceMax = 10000L;
 	/** Announce zone (claim cell) enter/exit on the player's action bar. */
 	public boolean zoneAnnouncements = true;
+	/** Bounce boats/minecarts/ridden mounts back out of claims the rider cannot use. */
+	public boolean claimRideGuard = true;
+	/** Seconds between sweeps that rescue stranded vehicles/mounts from foreign claims. */
+	public int claimRideSweepSeconds = 5;
+	/** Warning shown (with the claim owner) when a mount is bounced back out. */
+	public String claimRideGuardMessage = "§c[เขต] §f%s§c ห้ามนำเรือ/สัตว์ขี่เข้าเขต — วาปออกให้แล้ว";
 	/** Periodically remove dropped items from every loaded world. */
 	public boolean itemClearEnabled = true;
 	public int itemClearSeconds = 600;
@@ -490,6 +496,9 @@ public final class ClaimMapConfig {
 		homePriceStep = getLong("homePriceStep", homePriceStep, 0L, 1_000_000_000_000L);
 		homePriceMax = getLong("homePriceMax", homePriceMax, 0L, 1_000_000_000_000L);
 		zoneAnnouncements = getBool("zoneAnnouncements", zoneAnnouncements);
+		claimRideGuard = getBool("claimRideGuard", claimRideGuard);
+		claimRideSweepSeconds = getInt("claimRideSweepSeconds", claimRideSweepSeconds, 1, 3600);
+		claimRideGuardMessage = props.getProperty("claimRideGuardMessage", claimRideGuardMessage);
 		itemClearEnabled = getBool("itemClearEnabled", itemClearEnabled);
 		itemClearSeconds = getInt("itemClearSeconds", itemClearSeconds, 10, 86_400);
 		handPriceActionbarEnabled = getBool("handPriceActionbarEnabled", handPriceActionbarEnabled);
@@ -628,7 +637,8 @@ public final class ClaimMapConfig {
 				"lobbyWeatherUrl", "lobbyWeatherSyncSeconds",
 				"lobbyFacingTargetX", "lobbyFacingTargetY", "lobbyFacingTargetZ", "lobbyFacingYaw", "lobbyFacingPitch",
 				"homeFreeCount", "homePriceStep", "homePriceMax",
-				"zoneAnnouncements", "resourcePackAutoPush",
+				"zoneAnnouncements", "claimRideGuard", "claimRideSweepSeconds", "claimRideGuardMessage",
+				"resourcePackAutoPush",
 				"resourcePackUrl", "resourcePackHash", "resourcePackPrompt",
 				"itemClearEnabled", "itemClearSeconds", "itemClearWarnings", "itemClearMessage",
 				"notifySoundsEnabled", "teleportCountdownSound",
@@ -716,6 +726,9 @@ public final class ClaimMapConfig {
 					case "homePriceStep" -> Long.toString(homePriceStep);
 					case "homePriceMax" -> Long.toString(homePriceMax);
 					case "zoneAnnouncements" -> Boolean.toString(zoneAnnouncements);
+					case "claimRideGuard" -> Boolean.toString(claimRideGuard);
+					case "claimRideSweepSeconds" -> Integer.toString(claimRideSweepSeconds);
+					case "claimRideGuardMessage" -> claimRideGuardMessage;
 					case "itemClearEnabled" -> Boolean.toString(itemClearEnabled);
 					case "itemClearSeconds" -> Integer.toString(itemClearSeconds);
 					case "itemClearWarnings" -> itemClearWarnings;
@@ -866,6 +879,9 @@ public final class ClaimMapConfig {
 		props.setProperty("homePriceStep", Long.toString(homePriceStep));
 		props.setProperty("homePriceMax", Long.toString(homePriceMax));
 		props.setProperty("zoneAnnouncements", Boolean.toString(zoneAnnouncements));
+		props.setProperty("claimRideGuard", Boolean.toString(claimRideGuard));
+		props.setProperty("claimRideSweepSeconds", Integer.toString(claimRideSweepSeconds));
+		props.setProperty("claimRideGuardMessage", claimRideGuardMessage);
 		props.setProperty("itemClearEnabled", Boolean.toString(itemClearEnabled));
 		props.setProperty("itemClearSeconds", Integer.toString(itemClearSeconds));
 		props.setProperty("itemClearWarnings", itemClearWarnings);
