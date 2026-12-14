@@ -1622,11 +1622,31 @@ public final class ClaimCommands {
 		return teleportToCell(player, false, cx, cz, config);
 	}
 
+	/**
+	 * Warps inside a specific level (main / nether / end) to a random safe spot
+	 * in the cell. Used by the map's "member" cells so warping works in every
+	 * claimable dimension, not just the overworld.
+	 */
+	public static boolean teleportToCell(ServerPlayer player, ServerLevel level, int cx, int cz, ClaimMapConfig config) {
+		if (level == null) return false;
+		TeleportManager tp = ClaimMap.instance() != null ? ClaimMap.instance().teleports() : null;
+		String label = "(" + cx + "," + cz + ")";
+		if (tp != null) {
+			tp.startWarmup(player, Component.literal("เขต " + label), () -> doTeleportToCell(player, level, cx, cz, config));
+			return true;
+		}
+		return doTeleportToCell(player, level, cx, cz, config);
+	}
+
 	private static boolean doTeleportToCell(ServerPlayer player, boolean isNether, int cx, int cz, ClaimMapConfig config) {
 		MinecraftServer srv = player.level().getServer();
 		if (srv == null) return false;
 		ServerLevel level = isNether ? srv.getLevel(net.minecraft.world.level.Level.NETHER) : srv.overworld();
 		if (level == null) return false;
+		return doTeleportToCell(player, level, cx, cz, config);
+	}
+
+	private static boolean doTeleportToCell(ServerPlayer player, ServerLevel level, int cx, int cz, ClaimMapConfig config) {
 		int minX = cx * config.cellSize;
 		int minZ = cz * config.cellSize;
 		int margin = Math.min(2, Math.max(0, (config.cellSize - 2) / 2));

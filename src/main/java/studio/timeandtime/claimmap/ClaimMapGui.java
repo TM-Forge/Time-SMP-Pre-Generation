@@ -4,6 +4,7 @@ import net.minecraft.core.component.DataComponents;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.server.permissions.Permissions;
 import net.minecraft.world.SimpleContainer;
@@ -63,6 +64,9 @@ public final class ClaimMapGui {
 					if (cellData.isOwner(myUuid)) {
 						stack = itemById("minecraft:lime_stained_glass_pane");
 						stack.set(DataComponents.CUSTOM_NAME, Component.literal("§a[เขตของคุณ] ช่อง " + cellId));
+					} else if (cellData.isMember(myUuid)) {
+						stack = itemById("minecraft:blue_stained_glass_pane");
+						stack.set(DataComponents.CUSTOM_NAME, Component.literal("§9[เขตที่คุณเป็นสมาชิก] ช่อง " + cellId));
 					} else {
 						stack = itemById("minecraft:red_stained_glass_pane");
 						stack.set(DataComponents.CUSTOM_NAME, Component.literal("§c[เขตของผู้อื่น] ช่อง " + cellId));
@@ -82,12 +86,23 @@ public final class ClaimMapGui {
 					lore.add(Component.literal("§7- บล็อกธรรมชาติทนต่อแรงระเบิดและขุดไม่ได้"));
 					lore.add(Component.literal("§7- บล็อกที่ผู้เล่นวางจะถูกล้างเมื่อเซิร์ฟเวอร์ปิด"));
 				} else if (cellData != null) {
-					lore.add(Component.literal("§eเจ้าของ: §7ไม่เปิดเผยชื่อ"));
-					lore.add(Component.literal("§eสมาชิก: §7" + (cellData.members == null || cellData.members.isEmpty() ? "ไม่มี" : cellData.members.size() + " คน")));
+					boolean owner = cellData.isOwner(myUuid);
+					boolean member = !owner && cellData.isMember(myUuid);
+					boolean admin = player.permissions().hasPermission(Permissions.COMMANDS_ADMIN);
+					lore.add(Component.literal(owner ? "§eเจ้าของ: §aคุณ" : "§eเจ้าของ: §7ไม่เปิดเผยชื่อ"));
+					// Only the owner sees the member roster; everyone else must not
+					// learn how many members a claim has.
+					if (owner) {
+						lore.add(Component.literal("§eสมาชิก: §7" + (cellData.members == null || cellData.members.isEmpty()
+								? "ไม่มี" : cellData.members.size() + " คน")));
+					}
 					lore.add(Component.literal("§ePvP: " + (cellData.pvp ? "§aเปิด" : "§cปิด")));
-					if (cellData.isOwner(myUuid) || player.permissions().hasPermission(Permissions.COMMANDS_ADMIN)) {
+					if (owner || admin) {
 						lore.add(Component.literal("§7------------------------"));
 						lore.add(Component.literal("§b[คลิก] จัดการเขตนี้"));
+					} else if (member) {
+						lore.add(Component.literal("§7------------------------"));
+						lore.add(Component.literal("§b[คลิก] วาร์ปไปยังเขตนี้"));
 					}
 				} else {
 					boolean isFree = myClaimCount < config.freeCellsPerPlayer;
@@ -199,8 +214,13 @@ public final class ClaimMapGui {
 
 							RegionManager.CellData cd = regions.get(id);
 							if (cd != null) {
-								if (cd.isOwner(myUuid) || sp.permissions().hasPermission(Permissions.COMMANDS_ADMIN)) {
+								String clickerUuid = sp.getUUID().toString();
+								if (cd.isOwner(clickerUuid) || sp.permissions().hasPermission(Permissions.COMMANDS_ADMIN)) {
 									openCellDetail(sp, cd, regions, config, economy, centerCx, centerCz);
+								} else if (cd.isMember(clickerUuid)) {
+									// Members may warp to a claim they belong to but do not own.
+									sp.closeContainer();
+									ClaimCommands.teleportToCell(sp, (ServerLevel) sp.level(), cellX, cellZ, config);
 								} else {
 									sp.sendSystemMessage(Component.literal("§cเขตนี้มีเจ้าของอยู่แล้ว"));
 								}
