@@ -5,9 +5,11 @@
 > ยังคง TML identifier และเครดิต upstream ไว้ครบถ้วน
 
 - **Repo:** `TimeAndTimeStudio/Mod` (branch `main`)
-- **Jar ล่าสุดที่ติดตั้ง:** commit `dc88bb6` — sha256 `68d9bbe224fb073d65dc2d779c5a548190db6b98c69a7cebe142408a69e1aacd`
-- **CI รอบสุดท้าย:** `49123541402` (success)
-- **สถานะเซิร์ฟเวอร์:** ปิดอยู่, อัปเดตติดตั้งครบแล้ว (รอสั่งเปิด)
+- **Commit ล่าสุด:** `402a4d5`
+- **Jar release `latest` (ล่าสุด):** commit `402a4d5` — sha256 `c80e65e11f2372e0a1f45344c1a4170b853e65254f15a5ad948c71683c3610d9`
+- **Jar ที่ติดตั้งบนเซิร์ฟเวอร์:** `mcserver/mods/timesmp.jar` — sha256 `68d9bbe224fb073d65dc2d779c5a548190db6b98c69a7cebe142408a69e1aacd` (commit `dc88bb6`) → **ยังไม่ deploy fix `d35136b`/`402a4d5`** (ต้อง restart)
+- **CI รอบสุดท้าย:** `49197720722` (success)
+- **สถานะเซิร์ฟเวอร์:** กำลังรันอยู่ (healthz OK) — รัน jar เก่า
 
 ---
 
@@ -15,6 +17,8 @@
 
 | Commit | หัวข้อ | ไฟล์ที่แตะ (สรุป) |
 |---|---|---|
+| `402a4d5` | test: ทำเทสต์ราคาที่ดินให้ deterministic (ฉีดนาฬิกา) | `LandPriceService.java`, `LandPriceServiceTest.java` |
+| `d35136b` | fix: anti-xray crash เมื่อขุดบล็อกติดขอบล่างโลก | `antixray/AntiXrayUpdater.java`, `AntiCheatAndXrayTest.java` |
 | `dc88bb6` | kick: แจ้งเตือนการเตะ anti-fly ของ vanilla ไปช่อง Discord | `KickNotices.java`, `mixin/FlyingKickNoticeMixin.java`, `timesmp.mixins.json`, `KickNoticesTest.java` |
 | `2ba12e7` | discord: บล็อก mention + DM แจ้งเตือน; combat-log ไปช่อง anticheat | `CombatTagManager.java`, `DiscordBridge.java`, `DiscordRest.java`, `DiscordMentionTest.java` |
 | `c4c8ab4` | chore: ลบ method ที่ไม่ใช้ + ลบ SVG icon ต้นฉบับ | ไฟล์ `.java` หลายไฟล์, `icons/svg/*` |
@@ -61,7 +65,7 @@
 | surge | +`warehouseShopSurgePerUnitPercent` (2)% ต่อชิ้นที่ถูกซื้อไปแล้ว, เพดาน +`warehouseShopSurgeMaxPercent` (300)% |
 | ตัวอย่าง (base 100) | ผู้เล่นขายได้ 70 · ร้านคลังขาย **350** · ถ้า surge เต็ม → 1,400 |
 | ของที่ขาย | ของในคลังที่ผู้เล่นขายให้เซิร์ฟ (`/sell`) |
-| วิธีเปิด | เมนู `/buy` → `WarehouseShopGui` |
+| วิธีเปิด | เมนู `/buy` → GUI ตลาด → ปุ่มร้านคลัง (`WarehouseShopGui`) |
 | เหตุผล | เป็น "ร้านสะดวกซื้อ" ให้ซื้อของกลับคืนได้ แต่แพง (5×) + ยิ่งมีคนซื้อราคายิ่งขึ้น → กันปั่นของผ่านคลัง + ดูดเงินออกระบบ |
 
 ### ชั้นความหายาก (Rarity Tiers)
@@ -129,7 +133,7 @@
 | วาง/ใช้บล็อก | ✅ |
 | โจมตีบล็อก | ✅ |
 | เปิดหีบ/ใช้ไอเทมกับบล็อก | ✅ |
-| ใช้ entity (สัตว์/ปุ่ม/โมเดล) | ✅ (ยกเว้นการกระทำต่อผู้เล่น) |
+| ใช้/ตี entity (สัตว์, ป้าย, ภาพ, กรอบรูป, โมเดล) | ✅ (ยกเว้นผู้เล่น) |
 | PvP | ตาม `pvp` flag ของเขตนั้น (wilderness = เปิดเสมอ) |
 | แอดมิน (`COMMANDS_ADMIN`) | ข้ามได้ |
 | ข้อยกเว้น | lobby เดินได้/ใช้ประตู-ปุ่มได้; The End เกาะหลักมีกฎแยก; โลกที่ไม่ claim ได้ = ไม่บล็อก |
@@ -170,16 +174,36 @@
 
 ---
 
-## 5. Anti-Cheat
+## 5. Anti-Cheat / Anti-Xray
 
+### Anti-Cheat
 | หัวข้อ | รายละเอียด |
 |---|---|
 | ปัญหา | rubberband ทำให้ตรวจ movement เดิมซ้ำ → flag ทับถม |
 | แก้ | `fc6c3b9` — flag ได้สูงสุดครั้งเดียวต่อหน้าต่าง 2 วินาที |
-| Checks ที่มี | `Fly/Hover` (flag 7), `Speed` (flag 6), `VClip` (flag 6) |
+| โหมด | `antiCheatMode=enforce` (`monitor` / `enforce` / `off`) |
+| Checks ที่มี | `Fly` (ลอย/ค้างกลางอากาศ, flag 7), `Speed` (6), `VClip` (6), `Timer` (4), `BadPackets` (10), `AutoClicker` (5), `Reach`/`ReachBreak`/`FastBreak`, `WallHit`/`MultiAura`/`Nuker` (8), `XRayRatio` (แจ้งเตือน) |
 | เกณฑ์เตะ | `VL ≥ max(10, antiCheatKickVl)` — ตั้งไว้ **20** |
 | การแจ้งเตือน | เข้า Discord `discordAnticheatChannelId` เท่านั้น (ไม่เข้าแชทเกม) |
 | ยกเว้น (skip) | elytra, mayfly, levitation, slow falling, water/lava, climbable, grace หลังโดนดาเมจ |
+
+### Anti-Xray
+| หัวข้อ | รายละเอียด |
+|---|---|
+| แนวคิด | ซ่อนแร่/หีบที่ฝังอยู่ตอน serialize chunk packet (โหมด 1 = ไม่ใส่แร่ปลอม) |
+| Engine | `antixray/AntiXrayEngine` — ทำบน **สำเนา** section ไม่แก้ chunk จริง → ปลอดภัยกับ C2ME/Lithium |
+| reveal | `antixray/AntiXrayUpdater.revealAround` — บังคับ block update รอบจุดที่ขุด/ตี/ระเบิด ให้แร่ที่ซ่อนอยู่เผยทันที |
+| ข้อยกเว้น | lobby และ The End ไม่ obfuscate; Nether ไม่จำกัดความสูง (`antiXrayMaxY`) |
+| คีย์คอนฟิก (live) | `antiXrayEnabled=true`, `antiXrayMode=1`, `antiXrayMaxY=128`, `antiXrayUpdateRadius=2`, `antiXrayHideChests=true` |
+| คีย์เก่า | `antiXrayFakeDensity` เป็นของเก่า ถูกลบออกจาก config อัตโนมัติ (ไม่ใช้แล้ว) |
+
+#### Fix: crash เมื่อขุดบล็อกติดขอบล่างโลก (`d35136b`)
+| หัวข้อ | รายละเอียด |
+|---|---|
+| อาการ | `[Server thread/ERROR]: Failed to handle packet ... ServerboundPlayerActionPacket` → `ArrayIndexOutOfBoundsException: Index -1 out of bounds for length 24` ที่ `ChunkHolder.blockChanged` |
+| ต้นตอ | `revealAround` กวาดทุก offset รอบบล็อกโดยไม่จำกัด Y → ขุดที่ y=-63 เรียก `blockChanged` ที่ y=-65/-66 ซึ่งต่ำกว่า min build height (-64) → section index = -1 |
+| แก้ | ข้ามตำแหน่งที่ Y อยู่นอกช่วง build height ของโลก (`level.getMinY()` … `level.getMaxY()-1`) |
+| เทสต์ | `AntiCheatAndXrayTest.revealAroundSkipsPositionsOutsideBuildHeight` |
 
 ---
 
@@ -231,7 +255,7 @@
 
 **ข้อความที่ขึ้นใน Discord:**
 ```
-🚫 [Vanilla Kick] `ray_` ถูกเตะ: Flying is not enabled on this server (allow-flight=false — ลอยนานเกินไป)
+🚫 **[Vanilla Kick]** `ray_` ถูกเตะ: Flying is not enabled on this server (allow-flight=false — ลอยนานเกินไป)
 ```
 
 ### กลไก vanilla (ยืนยันจาก bytecode)
@@ -258,7 +282,7 @@
 | วิธีแก้ | เพิ่ม `mcserver/log4j2.xml` ตั้ง logger `net.minecraft.network.PacketSendListener` = `off` |
 | การโหลด | `run.sh` เพิ่ม `-Dlog4j2.configurationFile="$DIR/log4j2.xml"` |
 | ทดสอบ | รัน JVM แยกกับ log4j ของเซิร์ฟเวอร์: noisy ถูกปิดจริง, log อื่นออกปกติ, ไม่มี error |
-| มีผลเมื่อ | เริ่ม JVM ครั้งถัดไป |
+| สถานะ | **ใช้งานแล้ว** — `logs/latest.log` ปัจจุบันไม่มีข้อความ `Failed to deliver packet` เหลือ |
 
 ---
 
@@ -266,7 +290,9 @@
 
 | ไฟล์ | บทบาท | สถานะ |
 |---|---|---|
-| `mcserver/mods/timesmp.jar` | ม็อดที่รันจริง | ✅ `68d9bbe2…` (สำรอง `timesmp.jar.bak-20261213-222235`) |
+| `mcserver/mods/timesmp.jar` | ม็อดที่รันจริง | ⚠️ `68d9bbe2…` (commit `dc88bb6`) — ยังไม่ใช่ตัวล่าสุด |
+| release `latest` (`timesmp.jar`) | ตัว build ล่าสุด | ✅ `c80e65e1…` (commit `402a4d5`, มี `withinBuildHeight`) |
+| `timesmp.jar.bak-20261213-222235` | สำรองก่อนอัปเดต | ✅ |
 | `mcserver/log4j2.xml` | ปิด log noisy | ✅ XML valid |
 | `mcserver/run.sh` | เพิ่ม `-Dlog4j2.configurationFile` | ✅ บรรทัด 68 |
 | `mcserver/server.properties` | `allow-flight` | `false` (คงไว้ตามสั่ง) |
@@ -296,18 +322,23 @@
 
 | ขั้นตอน | สถานะ |
 |---|---|
-| Push commit ล่าสุด | ✅ `dc88bb6` |
-| CI (build + release) | ✅ `49123541402` success |
-| ติดตั้ง jar ใหม่ (`mods/`) | ✅ เปลี่ยนเป็น `68d9bbe2…` |
-| `log4j2.xml` + `run.sh` | ✅ พร้อม (มีผลตอนเปิด) |
+| Push commit ล่าสุด | ✅ `402a4d5` |
+| CI (build + release) | ✅ `49197720722` success |
+| release `latest` jar | ✅ `c80e65e1…` (มี fix anti-xray + เทสต์ deterministic) |
+| ติดตั้ง jar บนเซิร์ฟเวอร์ (`mods/`) | ⚠️ ยังเป็น `68d9bbe2…` (`dc88bb6`) — **ยังไม่ deploy** |
+| `log4j2.xml` + `run.sh` | ✅ ใช้งานอยู่ (log ไม่มี `Failed to deliver packet`) |
 | Backup jar เก่า | ✅ `timesmp.jar.bak-20261213-222235` |
-| สตาร์ทเซิร์ฟเวอร์ | ⏳ **ยังไม่สตาร์ท** (รอคำสั่ง) |
-| flag `.timesmp-no-restart` | มีอยู่ — ต้องลบก่อนสตาร์ท |
+| สตาร์ทเซิร์ฟเวอร์ | ✅ กำลังรัน (healthz 200) — รัน jar เก่า |
+| flag `.timesmp-no-restart` | ❌ ไม่มีแล้ว |
 
-**วิธีเปิดเซิร์ฟเวอร์ภายหลัง:**
+**วิธี deploy fix นี้ (ต้อง restart):**
 ```bash
 cd /var/lib/tmos/tmsystem/mcserver
-rm -f .timesmp-no-restart
+cp mods/timesmp.jar mods/timesmp.jar.bak-$(date +%Y%m%d-%H%M%S)
+curl -L -o mods/timesmp.jar \
+  https://github.com/TimeAndTimeStudio/Mod/releases/download/latest/timesmp.jar
+sha256sum mods/timesmp.jar   # ต้องได้ c80e65e1…
+# หยุดเซิร์ฟเวอร์ (/stop) แล้วเริ่มใหม่
 tmux new-session -d -s mc "cd $PWD && TIMESMP_SUPERVISOR=1 ./run.sh"
 ```
 
@@ -321,6 +352,7 @@ tmux new-session -d -s mc "cd $PWD && TIMESMP_SUPERVISOR=1 ./run.sh"
 | 1.1 | ร้านคลังคิด 5× (ข้อ 2) | base 100 → ร้านคลังขาย 350 |
 | 1.2 | ป้องกันเขต (ข้อ 3) | ลองขุด/เปิดหีบในเขตคนอื่น ต้องถูกบล็อก |
 | 2 | ไม่มี log `Failed to deliver packet` ถี่อีก | `grep "Failed to deliver packet" logs/latest.log` |
+| 2.1 | ขุดบล็อกติดขอบล่างโลกไม่ crash (ข้อ 5) | ขุดที่ y ≈ -63 (ใกล้ขอบล่าง) แล้ว `grep "Index -1 out of bounds" logs/latest.log` ต้องว่าง |
 | 3 | combat-log → Discord | ออกเกมตอนติด tag แล้วดูช่อง `1580882988621635625` |
 | 4 | เตะด้วย `allow-flight=false` → Discord | ดูข้อความ `[Vanilla Kick]` ในช่องเดียวกัน |
 | 5 | mention (`@`) → ลบ + DM | พิมพ์ `@` ในห้องแชท ควรถูกลบและได้ DM |
