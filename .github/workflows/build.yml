@@ -92,7 +92,5 @@ jobs:
           else
             gh release create latest --title "Latest build" --notes "$NOTES" --latest
           fi
-          # 26.2 is no longer built; drop any stale asset from past releases.
-          gh release delete-asset latest timesmp-mc26.2.jar --yes 2>/dev/null || true
           gh release upload latest dist/timesmp.jar dist/resourcepack.zip --clobber
           echo "Published: $(gh release view latest --json url --jq .url)"

@@ -77,7 +77,7 @@ class ModrinthUpdaterTest {
 		cfg.statusModrinthAutoCheck = false;
 		Path status = tmp.resolve("status");
 		Files.createDirectories(status);
-		String cache = "{\"checkedAt\":123,\"gameVersion\":\"26.2\",\"loader\":\"fabric\",\"mods\":[]}";
+		String cache = "{\"checkedAt\":123,\"gameVersion\":\"1.21.4\",\"loader\":\"fabric\",\"mods\":[]}";
 		Files.writeString(status.resolve("modrinth-cache.json"), cache, StandardCharsets.UTF_8);
 
 		ModrinthUpdater updater = new ModrinthUpdater(tmp.resolve("mods"), status, cfg, "26.3", "fabric");
