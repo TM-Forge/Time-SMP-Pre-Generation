@@ -40,10 +40,9 @@ public final class ZoneAnnouncer {
 				continue;
 			}
 			if (!now.isEmpty()) {
-				ActionBar.send(p, "§a[เขต] เข้าเขตของ §f" + cell.ownerName + "§a");
+				ActionBar.send(p, "§a[เขต] เข้าเขตของผู้เล่น");
 			} else {
-				String owner = regions.ownerName(prev);
-				ActionBar.send(p, "§c[เขต] ออกจากเขตของ §f" + (owner != null ? owner : "?") + "§c");
+				ActionBar.send(p, "§c[เขต] ออกจากเขต");
 			}
 			lastCell.put(key, now);
 		}

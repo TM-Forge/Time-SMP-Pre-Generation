@@ -182,13 +182,6 @@ public final class ClaimMapConfig {
 	public String statusWebBind = "0.0.0.0";
 	public int statusWebPort = 8010;
 	public String statusWebToken = "";
-	/** Record dashboard hits (IP, path, status) and geolocate the remote IP. */
-	public boolean statusAccessLogEnabled = true;
-	public boolean statusAccessGeoEnabled = true;
-	/** Bounded in-memory ring of recent access entries. */
-	public int statusAccessLogMax = 500;
-	/** Record player join/leave with real IP (socket address), same ring size. */
-	public boolean statusPlayerLogEnabled = true;
 	/**
 	 * Comma-separated CIDRs allowed to reach the dashboard (empty = any). Lets the
 	 * web UI stay LAN-only even when a router forwards the port from the internet.
@@ -549,10 +542,6 @@ public final class ClaimMapConfig {
 		if (statusWebBind.isEmpty()) statusWebBind = "0.0.0.0";
 		statusWebPort = getInt("statusWebPort", statusWebPort, 1, 65_535);
 		statusWebToken = props.getProperty("statusWebToken", statusWebToken).trim();
-		statusAccessLogEnabled = getBool("statusAccessLogEnabled", statusAccessLogEnabled);
-		statusAccessGeoEnabled = getBool("statusAccessGeoEnabled", statusAccessGeoEnabled);
-		statusAccessLogMax = getInt("statusAccessLogMax", statusAccessLogMax, 50, 5_000);
-		statusPlayerLogEnabled = getBool("statusPlayerLogEnabled", statusPlayerLogEnabled);
 		statusWebAllowCidrs = props.getProperty("statusWebAllowCidrs", statusWebAllowCidrs).trim();
 		statusWebWriteRatePerSec = getInt("statusWebWriteRatePerSec", statusWebWriteRatePerSec, 1, 100);
 		statusRefreshMs = getInt("statusRefreshMs", statusRefreshMs, 500, 60_000);
@@ -668,8 +657,7 @@ public final class ClaimMapConfig {
 				"creeperBreaksOwnClaim",
 				"statusWebEnabled", "statusWebBind", "statusWebPort", "statusWebToken",
 				"statusWebWriteRatePerSec",
-				"statusAccessLogEnabled", "statusAccessGeoEnabled", "statusAccessLogMax",
-				"statusPlayerLogEnabled", "statusWebAllowCidrs",
+				"statusWebAllowCidrs",
 				"statusRefreshMs", "statusSnapshotMs", "statusActivityAfkSeconds",
 				"statusEntitySampleSeconds", "statusHostProcesses",
 				"statusHistoryEnabled", "statusHistorySeconds", "statusHistoryDays",
@@ -779,10 +767,6 @@ public final class ClaimMapConfig {
 					case "statusWebBind" -> statusWebBind;
 					case "statusWebPort" -> Integer.toString(statusWebPort);
 					case "statusWebToken" -> statusWebToken;
-					case "statusAccessLogEnabled" -> Boolean.toString(statusAccessLogEnabled);
-					case "statusAccessGeoEnabled" -> Boolean.toString(statusAccessGeoEnabled);
-					case "statusAccessLogMax" -> Integer.toString(statusAccessLogMax);
-					case "statusPlayerLogEnabled" -> Boolean.toString(statusPlayerLogEnabled);
 					case "statusWebAllowCidrs" -> statusWebAllowCidrs;
 					case "statusWebWriteRatePerSec" -> Integer.toString(statusWebWriteRatePerSec);
 					case "statusRefreshMs" -> Integer.toString(statusRefreshMs);
@@ -933,10 +917,6 @@ public final class ClaimMapConfig {
 		props.setProperty("statusWebBind", statusWebBind);
 		props.setProperty("statusWebPort", Integer.toString(statusWebPort));
 		props.setProperty("statusWebToken", statusWebToken);
-		props.setProperty("statusAccessLogEnabled", Boolean.toString(statusAccessLogEnabled));
-		props.setProperty("statusAccessGeoEnabled", Boolean.toString(statusAccessGeoEnabled));
-		props.setProperty("statusAccessLogMax", Integer.toString(statusAccessLogMax));
-		props.setProperty("statusPlayerLogEnabled", Boolean.toString(statusPlayerLogEnabled));
 		props.setProperty("statusWebAllowCidrs", statusWebAllowCidrs);
 		props.setProperty("statusWebWriteRatePerSec", Integer.toString(statusWebWriteRatePerSec));
 		props.setProperty("statusRefreshMs", Integer.toString(statusRefreshMs));

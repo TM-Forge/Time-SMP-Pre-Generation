@@ -53,7 +53,7 @@ public final class DuelGui {
 
 		int shown = Math.min(challenges.size(), LIST_SIZE);
 		for (int i = 0; i < shown; i++) {
-			container.setItem(LIST_FIRST + i, challengeEntry(player, challenges.get(i)));
+			container.setItem(LIST_FIRST + i, challengeEntry(player, challenges.get(i), i));
 		}
 		if (challenges.isEmpty()) {
 			container.setItem(LIST_FIRST + 4, emptyEntry());
@@ -140,11 +140,13 @@ public final class DuelGui {
 		return stack;
 	}
 
-	private static ItemStack challengeEntry(ServerPlayer player, DuelManager.ChallengeInfo info) {
+	private static ItemStack challengeEntry(ServerPlayer player, DuelManager.ChallengeInfo info, int index) {
 		boolean self = info.id().equals(player.getUUID());
 		ItemStack stack = new ItemStack(self ? Items.SHIELD : Items.IRON_SWORD);
+		// Anonymous list: never show the challenger's name. The click handler
+		// still resolves the real name internally to start the duel.
 		stack.set(DataComponents.CUSTOM_NAME, Component.literal(
-				(self ? "§7" : "§e§l") + info.name() + (self ? " §7(คำท้าของคุณ)" : "")));
+				self ? "§7คำท้าของคุณ" : "§e§lผู้ท้าดวล #" + (index + 1)));
 		List<Component> lore = new ArrayList<>();
 		lore.add(Component.literal("§7เปิดคำท้าไว้ — รอผู้ท้าดวล"));
 		lore.add(Component.literal("§7เหลือเวลา: §f" + info.secondsLeft() + " §7วินาที"));

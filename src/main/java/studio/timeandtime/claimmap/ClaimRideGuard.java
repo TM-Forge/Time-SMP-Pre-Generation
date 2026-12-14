@@ -90,7 +90,7 @@ public final class ClaimRideGuard {
 			if (ClaimRidePolicy.shouldEjectRidden(claimable, cell != null, anyAccess)) {
 				Vec3 target = track.safe != null ? track.safe : borderTarget(v, cell);
 				eject(v, target);
-				warn(p, cell.ownerName, now);
+				warn(p, now);
 			}
 		}
 	}
@@ -163,14 +163,13 @@ public final class ClaimRideGuard {
 		}
 	}
 
-	private void warn(ServerPlayer p, String ownerName, long now) {
+	private void warn(ServerPlayer p, long now) {
 		Long last = lastWarn.get(p.getUUID());
 		if (last != null && now - last < WARN_COOLDOWN_MS) return;
 		lastWarn.put(p.getUUID(), now);
-		String owner = ownerName != null && !ownerName.isBlank() ? ownerName : "?";
-		String text = String.format(config.claimRideGuardMessage, owner);
-		ActionBar.send(p, text);
-		p.sendSystemMessage(net.minecraft.network.chat.Component.literal(text));
+		// Action bar only (the chat stays clean) and never the claim owner's
+		// name — the template's %s is filled with a generic word.
+		ActionBar.send(p, String.format(config.claimRideGuardMessage, "ผู้เล่น"));
 	}
 
 	/**

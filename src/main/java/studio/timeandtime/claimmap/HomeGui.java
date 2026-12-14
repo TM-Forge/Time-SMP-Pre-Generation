@@ -45,7 +45,6 @@ public final class HomeGui {
 						Component.literal("§eจำนวนบ้านที่เซฟไว้: §f" + count + "§7/" + HomeManager.MAX_HOMES),
 						Component.literal(priceLine),
 						Component.literal("§7--------------------------------"),
-						Component.literal(priceList(dimId, currency)),
 						Component.literal("§fพิมพ์ §a/sethome <ชื่อ> §fเพื่อบันทึกบ้าน ณ จุดที่ยืน"),
 						Component.literal("§7บ้านของแต่ละมิติแยกกัน (main / nether / end)"),
 						Component.literal("§cหมายเหตุ: การลบบ้านจะไม่คืนเงิน")
@@ -119,18 +118,4 @@ public final class HomeGui {
 		);
 	}
 
-	private static String priceList(String dimId, String currency) {
-		long[] costs = HomeManager.costsFor(dimId);
-		StringBuilder sb = new StringBuilder("§7ราคาช่อง: ");
-		for (int i = 0; i < costs.length; i++) {
-			if (i > 0) sb.append(" §7| ");
-			if (costs[i] <= 0L) {
-				sb.append("§a").append(i + 1).append("=ฟรี");
-			} else {
-				sb.append("§e").append(i + 1).append("=§6")
-						.append(Money.format(Money.fromEria(costs[i]), currency));
-			}
-		}
-		return sb.toString();
-	}
 }

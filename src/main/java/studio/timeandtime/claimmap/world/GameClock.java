@@ -29,8 +29,11 @@ public final class GameClock {
 
 	/** True during the bright half of the day (06:00–18:00). */
 	public static boolean isDay(long dayTime) {
-		long t = Math.floorMod(dayTime + 6000L, 24_000L);
-		return t < 12_000L;
+		// dayTime itself is already 0 = 06:00 (sunrise) and 12000 = 18:00
+		// (sunset), so the bright half is the first 12000 ticks. Do NOT apply
+		// the +6000 display shift here: doing so labelled 12:00–18:00 as night
+		// (e.g. 16:30 showed the moon icon in the tab list and dashboard).
+		return Math.floorMod(dayTime, 24_000L) < 12_000L;
 	}
 
 	/** A sun/moon prefix in section-sign colour codes. */

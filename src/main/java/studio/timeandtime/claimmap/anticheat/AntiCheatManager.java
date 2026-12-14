@@ -472,13 +472,26 @@ public final class AntiCheatManager {
 			}
 		}
 
-		// 3. MultiAura check (attacking 2 different entities in the exact same tick)
+		// 3. MultiAura check: three or more different entities attacked in the
+		//    exact same tick. Two is far too easy to reach honestly — on a
+		//    laggy link two attack packets often land in one server tick, and a
+		//    quick combo on a mob group does the same — so require a third
+		//    distinct target before calling it an aura. (This used to flag at
+		//    two, which false-positived on a ~69ms ping.)
 		long tick = player.level().getGameTime();
-		if (d.lastAttackTick == tick && d.lastTargetEntityId != -1 && d.lastTargetEntityId != target.getId()) {
-			if (flag(player, "MultiAura", 8, "multi-target in 1 tick", true)) return true;
+		if (tick != d.lastAttackTick) {
+			d.lastAttackTick = tick;
+			d.lastTargetEntityId = -1;
+			d.attackTargetsThisTick = 0;
 		}
-		d.lastAttackTick = tick;
-		d.lastTargetEntityId = target.getId();
+		if (d.lastTargetEntityId != target.getId()) {
+			d.lastTargetEntityId = target.getId();
+			d.attackTargetsThisTick++;
+			if (d.attackTargetsThisTick >= 3) {
+				if (flag(player, "MultiAura", 8,
+						"multi-target in 1 tick (" + d.attackTargetsThisTick + " targets)", true)) return true;
+			}
+		}
 
 		// 4. AutoClicker check (> 22 CPS in 1s window). Skipped during a lag
 		// grace because a stalled link delivers a burst of clicks at once.

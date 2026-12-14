@@ -54,8 +54,6 @@ public final class StatusHttpServer {
 	private final StatusHistoryStore history;
 	private final MarketWebApi market;
 	private final AuditLog audit;
-	private final AccessLog accessLog;
-	private final PlayerAccessLog playerLog;
 	private final IpAllowList allowList;
 	private final WriteAuth writeAuth;
 	private final IncomeReport income;
@@ -112,8 +110,6 @@ public final class StatusHttpServer {
 		this.modrinth = modrinth;
 		this.modUpdate = modUpdate;
 		this.writeAuth = new WriteAuth(config, System::currentTimeMillis);
-		this.accessLog = new AccessLog(config, config.dataDir().resolve("status"));
-		this.playerLog = new PlayerAccessLog(config, config.dataDir().resolve("status"));
 		this.allowList = IpAllowList.parse(config.statusWebAllowCidrs);
 		this.css = loadAsset("app.css", 0);
 		this.js = loadAsset("app.js", config.statusRefreshMs);
@@ -126,7 +122,6 @@ public final class StatusHttpServer {
 		pages.put("integrations", loadAsset("integrations.html", 0));
 		pages.put("about", loadAsset("about.html", 0));
 		pages.put("admin", loadAsset("admin.html", 0));
-		pages.put("access", loadAsset("access.html", 0));
 	}
 
 	public void start() {
@@ -166,13 +161,6 @@ public final class StatusHttpServer {
 			executor.shutdownNow();
 			executor = null;
 		}
-		if (accessLog != null) accessLog.shutdown();
-		if (playerLog != null) playerLog.shutdown();
-	}
-
-	/** The player join/leave log, so the mod can register its Fabric hooks. */
-	public PlayerAccessLog playerLog() {
-		return playerLog;
 	}
 
 	private void handle(HttpExchange exchange) throws IOException {
@@ -236,15 +224,9 @@ public final class StatusHttpServer {
 				case "/integrations", "/integrations.html" -> send(exchange, 200, HTML, page("integrations"));
 				case "/about", "/about.html" -> send(exchange, 200, HTML, page("about"));
 				case "/admin", "/admin.html" -> send(exchange, 200, HTML, page("admin"));
-				case "/access", "/access.html", "/access-log" ->
-						send(exchange, 200, HTML, page("access"));
 				case "/api/admin/whitelist" -> send(exchange, 200, JSON, adminWhitelistJson());
 				case "/api/admin/discord/links" -> send(exchange, 200, JSON, adminDiscordLinksJson());
 				case "/api/admin/prices" -> send(exchange, 200, JSON, adminPricesJson());
-				case "/api/access" -> send(exchange, 200, JSON, accessLog.json(query(exchange)));
-				case "/api/access.csv" -> sendCsv(exchange, "timesmp-access.csv", accessLog.csv(query(exchange)));
-				case "/api/players/log" -> send(exchange, 200, JSON, playerLog.json(query(exchange)));
-				case "/api/players/log.csv" -> sendCsv(exchange, "timesmp-players-log.csv", playerLog.csv(query(exchange)));
 				case "/api/status" -> send(exchange, 200, JSON, collector.statusJson());
 				case "/api/weather" -> {
 					var inst = ClaimMap.instance();
@@ -878,9 +860,7 @@ public final class StatusHttpServer {
 				|| path.equals("/api/weather") || path.equals("/api/weather.csv")
 				|| path.equals("/api/warehouse") || path.equals("/api/warehouse.csv")
 				|| path.equals("/api/orders") || path.equals("/api/orders.csv")
-				|| path.equals("/api/feed")
-				|| path.equals("/api/access") || path.equals("/api/access.csv")
-				|| path.equals("/api/players/log") || path.equals("/api/players/log.csv");
+				|| path.equals("/api/feed");
 	}
 
 	private static String writeAction(String path) {
@@ -1039,7 +1019,6 @@ public final class StatusHttpServer {
 		try (OutputStream out = exchange.getResponseBody()) {
 			out.write(body);
 		}
-		accessLog.record(exchange, status);
 	}
 
 	private byte[] page(String name) {

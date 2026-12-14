@@ -168,12 +168,11 @@ public final class DuelManager {
 	private void broadcastChallenge(ServerPlayer challenger) {
 		MinecraftServer server = ClaimMap.getServer();
 		if (server == null) return;
-		String name = challenger.getScoreboardName();
-		// Accepting happens in the /duel screen (pick the challenger from the
-		// list and click), never by clicking the chat line: a stray click can no
-		// longer start a fight. The line stays a plain, non-clickable hint.
-		server.getPlayerList().broadcastSystemMessage(Component.literal("§6⚔ §e" + name
-				+ " §6ท้าประลองทุกคน! §7เปิดเมนู §f/duel §7แล้วเลือกชื่อเพื่อกดรับ"), false);
+		// Anonymous: never reveal who opened the challenge. Accepting happens in
+		// the /duel screen (the list is anonymous too), never by clicking the
+		// chat line, so a stray click can no longer start a fight.
+		server.getPlayerList().broadcastSystemMessage(Component.literal(
+				"§6⚔ §eมีผู้เล่นท้าประลองทุกคน! §7เปิดเมนู §f/duel §7แล้วกดรับ"), false);
 	}
 
 	public boolean cancelChallenge(ServerPlayer player) {
@@ -294,8 +293,7 @@ public final class DuelManager {
 			protection.grantProtection(acceptor);
 		}
 
-		broadcast("§6⚔ §e" + challenger.getScoreboardName() + " §6vs §e" + acceptor.getScoreboardName()
-				+ " §6เริ่มแล้ว! เตรียมตัว §e30 §6วินาที");
+		broadcast("§6⚔ §aเริ่มการดวลแล้ว! §6เตรียมตัว §e30 §6วินาที");
 		return true;
 	}
 
@@ -338,10 +336,8 @@ public final class DuelManager {
 
 		MinecraftServer server = player.level().getServer();
 		if (server != null) {
-			ServerPlayer w = server.getPlayerList().getPlayer(winner);
-			String winnerName = w != null ? w.getScoreboardName() : "ผู้ชนะ";
-			broadcast("§c☠ §e" + player.getScoreboardName() + " §cพ่ายแพ้! §e" + winnerName
-					+ " §aชนะ — มีเวลา " + collectSeconds() + " วินาทีเก็บของ (§b/pl §aเพื่อกลับก่อนกำหนด)");
+			broadcast("§c☠ §eมีผู้เล่นพ่ายแพ้ในการดวล §aผู้ชนะมีเวลา " + collectSeconds()
+					+ " วินาทีเก็บของ (§b/pl §aเพื่อกลับก่อนกำหนด)");
 		}
 	}
 
@@ -378,19 +374,11 @@ public final class DuelManager {
 			duel.collectUntilMs = System.currentTimeMillis() + collectSeconds() * 1000L;
 			duel.pendingTagLevel = level;
 			duel.pendingTagPos = pos;
-			MinecraftServer server = ClaimMap.getServer();
-			String name = server == null ? "คู่ต่อสู้" : nameOf(server, id);
-			String winnerName = server == null ? "ผู้ชนะ" : nameOf(server, winner);
-			broadcast("§c☠ §e" + name + " §cออกกลางการดวล (แพ้) — §e" + winnerName + " §aชนะ");
+			broadcast("§c☠ §eมีผู้เล่นออกกลางการดวล (แพ้)");
 		} else if (duel.winner.equals(id)) {
 			// Winner left while looting: quietly finish up.
 			finalizeDuel(false);
 		}
-	}
-
-	private String nameOf(MinecraftServer server, UUID id) {
-		ServerPlayer p = server.getPlayerList().getPlayer(id);
-		return p != null ? p.getScoreboardName() : id.toString().substring(0, 8);
 	}
 
 	/** Called from the global level-change hook to restore a {@code find} position. */
@@ -537,9 +525,6 @@ public final class DuelManager {
 							"§a[ท้าประลอง] กลับสู่ตำแหน่งก่อนการดวลแล้ว"));
 				}
 			}
-		}
-		if (announce) {
-			broadcast("§6[ท้าประลอง] การดวลจบลงแล้ว");
 		}
 	}
 

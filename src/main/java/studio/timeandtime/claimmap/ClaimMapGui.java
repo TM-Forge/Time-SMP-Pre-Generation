@@ -65,7 +65,7 @@ public final class ClaimMapGui {
 						stack.set(DataComponents.CUSTOM_NAME, Component.literal("§a[เขตของคุณ] ช่อง " + cellId));
 					} else {
 						stack = itemById("minecraft:red_stained_glass_pane");
-						stack.set(DataComponents.CUSTOM_NAME, Component.literal("§c[เขตของ " + cellData.ownerName + "] ช่อง " + cellId));
+						stack.set(DataComponents.CUSTOM_NAME, Component.literal("§c[เขตของผู้อื่น] ช่อง " + cellId));
 					}
 				} else {
 					stack = itemById("minecraft:light_blue_stained_glass_pane");
@@ -82,7 +82,7 @@ public final class ClaimMapGui {
 					lore.add(Component.literal("§7- บล็อกธรรมชาติทนต่อแรงระเบิดและขุดไม่ได้"));
 					lore.add(Component.literal("§7- บล็อกที่ผู้เล่นวางจะถูกล้างเมื่อเซิร์ฟเวอร์ปิด"));
 				} else if (cellData != null) {
-					lore.add(Component.literal("§eเจ้าของ: §f" + cellData.ownerName));
+					lore.add(Component.literal("§eเจ้าของ: §7ไม่เปิดเผยชื่อ"));
 					lore.add(Component.literal("§eสมาชิก: §7" + (cellData.members == null || cellData.members.isEmpty() ? "ไม่มี" : cellData.members.size() + " คน")));
 					lore.add(Component.literal("§ePvP: " + (cellData.pvp ? "§aเปิด" : "§cปิด")));
 					if (cellData.isOwner(myUuid) || player.permissions().hasPermission(Permissions.COMMANDS_ADMIN)) {
@@ -202,7 +202,7 @@ public final class ClaimMapGui {
 								if (cd.isOwner(myUuid) || sp.permissions().hasPermission(Permissions.COMMANDS_ADMIN)) {
 									openCellDetail(sp, cd, regions, config, economy, centerCx, centerCz);
 								} else {
-									sp.sendSystemMessage(Component.literal("§cเขตนี้เป็นของ " + cd.ownerName + " อยู่แล้ว"));
+									sp.sendSystemMessage(Component.literal("§cเขตนี้มีเจ้าของอยู่แล้ว"));
 								}
 							} else {
 								int currentClaims = regions.countClaimedBy(myUuid);
@@ -264,7 +264,7 @@ public final class ClaimMapGui {
 				GuiButtons.MAP,
 				Component.literal("§6เขต " + cell.id),
 				List.of(
-						Component.literal("§eเจ้าของ: §f" + cell.ownerName),
+						Component.literal("§eเจ้าของ: §7ไม่เปิดเผยชื่อ"),
 						Component.literal("§eสมาชิก: §7" + (cell.members == null || cell.members.isEmpty() ? "ไม่มี" : cell.members.size() + " คน")),
 						Component.literal("§ePvP: " + (cell.pvp ? "§aเปิด" : "§cปิด")),
 						Component.literal("§7พิกัด: " + (cell.cx * config.cellSize) + ", " + (cell.cz * config.cellSize)),

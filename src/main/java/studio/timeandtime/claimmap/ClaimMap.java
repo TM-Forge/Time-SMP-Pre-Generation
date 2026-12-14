@@ -548,7 +548,6 @@ public class ClaimMap implements ModInitializer {
 						config.dataDir(), config, System::currentTimeMillis,
 						u -> accounts.nameOf(u).orElse(null)),
 				new studio.timeandtime.claimmap.status.OrdersReport(orders, config, System::currentTimeMillis));
-		statusHttpServer.playerLog().register();
 
 		ServerLifecycleEvents.SERVER_STARTED.register(server -> {
 			this.server = server;
