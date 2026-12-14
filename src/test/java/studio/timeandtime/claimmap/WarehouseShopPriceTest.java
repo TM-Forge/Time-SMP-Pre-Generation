@@ -6,6 +6,8 @@ import org.junit.jupiter.api.io.TempDir;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.LocalDate;
+import java.time.ZoneId;
 import java.util.List;
 import java.util.Map;
 
@@ -23,7 +25,13 @@ class WarehouseShopPriceTest {
 	Path tmp;
 
 	// Real time, so PriceHistoryStore's retention purge keeps the test files.
-	private final long[] clock = {System.currentTimeMillis()};
+	// Anchored to midday: the decay test advances this by two hours, and
+	// PriceHistoryStore.read clamps its upper bound to LocalDate.now(), so a
+	// near-midnight base would push the read window into tomorrow and find
+	// nothing.
+	private final long[] clock = {
+			LocalDate.now().atTime(12, 0).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
+	};
 	private ClaimMapConfig cfg;
 	private PriceService prices;
 	private ServerWarehouse warehouse;
