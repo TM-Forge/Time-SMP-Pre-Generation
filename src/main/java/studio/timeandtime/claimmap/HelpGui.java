@@ -79,9 +79,9 @@ public final class HelpGui {
 					"วาร์ปกลับโลก Lobby (จุดเกิดหลัก)",
 					"ฟรี", "รอวาร์ป 5 วินาที", "/lobby", List.of("wo", "main"));
 			case "duel" -> new CommandInfo("duel", "สังคม & เดินทาง",
-					List.of("/duel", "/duel open", "/duel accept <ชื่อผู้เล่น>", "/duel cancel"),
-					"ท้าประลอง: เปิดคำท้าให้ทุกคน คนแรกที่กดรับเป็นคู่ต่อสู้ — วาร์ปไปโลก find จุดสุ่มเดียวกัน หันหน้า คุ้มครอง 30 วิ แล้วสู้กัน ผู้แพ้กลับ lobby ผู้ชนะมีเวลา 60 วิเก็บของ",
-					"ฟรี", "ไม่มี", "/duel accept Steve", List.of("pl", "main"));
+					List.of("/duel", "/duel open", "/duel cancel"),
+					"ท้าประลอง: เปิดคำท้าให้ทุกคน แล้วเปิดหน้า /duel เลือกชื่อผู้ท้าเพื่อกดรับ (คนแรกที่กดรับได้เป็นคู่ต่อสู้) — วาร์ปไปโลก find จุดสุ่มเดียวกัน หันหน้า คุ้มครอง 30 วิ แล้วสู้กัน ผู้แพ้กลับ lobby ผู้ชนะมีเวลา 60 วิเก็บของ",
+					"ฟรี", "ไม่มี", "/duel", List.of("pl", "main"));
 			case "pl" -> new CommandInfo("pl", "สังคม & เดินทาง",
 					List.of("/pl"),
 					"หลังชนะการดวล: กลับสู่โลก/ตำแหน่งล่าสุดก่อนท้าทันที (ใช้ได้เฉพาะผู้ชนะ)",
@@ -261,8 +261,8 @@ public final class HelpGui {
 						Component.literal("§8[คลิก] ดูรายละเอียด /delhome"))));
 		container.setItem(34, zoneButton(GuiButtons.SWORD, "§6§lท้าประลอง §f(/duel)",
 				List.of(
-						Component.literal("§e/duel §7- เปิดเมนูท้าประลอง"),
-						Component.literal("§e/duel accept <ชื่อ> §7- รับคำท้า"),
+						Component.literal("§e/duel §7- เปิดเมนูท้าประลอง แล้วเลือกชื่อเพื่อกดรับ"),
+						Component.literal("§e/duel open §7- เปิดคำท้าให้ทุกคน"),
 						Component.literal("§7สู้ในโลก §ffind §7จุดสุ่มเดียวกัน คุ้มครอง §f30 §7วิ"),
 						Component.literal("§7ผู้ชนะมีเวลา §f60 §7วิเก็บของ (§b/pl §7กลับก่อนได้)"),
 						Component.literal("§8[คลิก] เปิดเมนูท้าประลอง"))));

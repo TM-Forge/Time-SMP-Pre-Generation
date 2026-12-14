@@ -25,6 +25,9 @@ import java.util.List;
  *
  * <p>Left-clicking a challenge accepts it. Right-clicking <b>your own</b>
  * challenge cancels it (the {@code /duel cancel} command still works too).
+ *
+ * <p>This screen is the intended way to accept: the announcement in chat is a
+ * plain hint that points here, so a stray click can no longer start a fight.
  */
 public final class DuelGui {
 	private static final int ROWS = 6;

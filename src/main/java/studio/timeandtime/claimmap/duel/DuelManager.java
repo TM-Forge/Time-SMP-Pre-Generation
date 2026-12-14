@@ -161,7 +161,7 @@ public final class DuelManager {
 		}
 		challenges.put(id, now + challengeSeconds() * 1000L);
 		player.sendSystemMessage(Component.literal("§a[ท้าประลอง] เปิดคำท้าแล้ว — รอใครก็ได้กดรับภายใน "
-				+ challengeSeconds() + " วินาที"));
+				+ challengeSeconds() + " วินาที §7(ดูคำท้าที่เปิดอยู่ได้ที่ §f/duel§7)"));
 		broadcastChallenge(player);
 	}
 
@@ -169,14 +169,11 @@ public final class DuelManager {
 		MinecraftServer server = ClaimMap.getServer();
 		if (server == null) return;
 		String name = challenger.getScoreboardName();
-		Component line = Component.literal("§6⚔ §e" + name + " §6ท้าประลองทุกคน! §7กด ")
-				.append(Component.literal("§a§l[รับคำท้า]")
-						.withStyle(s -> s.withClickEvent(new net.minecraft.network.chat.ClickEvent.RunCommand(
-								"/duel accept " + name)))
-						.withStyle(s -> s.withHoverEvent(new net.minecraft.network.chat.HoverEvent.ShowText(
-								Component.literal("§7กดเพื่อรับคำท้าของ " + name)))))
-				.append(Component.literal(" §7หรือพิมพ์ §f/duel accept " + name));
-		server.getPlayerList().broadcastSystemMessage(line, false);
+		// Accepting happens in the /duel screen (pick the challenger from the
+		// list and click), never by clicking the chat line: a stray click can no
+		// longer start a fight. The line stays a plain, non-clickable hint.
+		server.getPlayerList().broadcastSystemMessage(Component.literal("§6⚔ §e" + name
+				+ " §6ท้าประลองทุกคน! §7เปิดเมนู §f/duel §7แล้วเลือกชื่อเพื่อกดรับ"), false);
 	}
 
 	public boolean cancelChallenge(ServerPlayer player) {
