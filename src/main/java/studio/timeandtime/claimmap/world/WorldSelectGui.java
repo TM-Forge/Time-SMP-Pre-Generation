@@ -124,13 +124,36 @@ public final class WorldSelectGui {
 	}
 
 	private static List<WorldManager.WorldInfo> visibleWorlds(WorldManager wm) {
-		List<WorldManager.WorldInfo> out = new ArrayList<>();
-		// The main (overworld) world always leads the list.
-		out.add(wm.mainWorldInfo());
+		List<WorldManager.WorldInfo> present = new ArrayList<>();
 		for (WorldManager.WorldInfo info : wm.snapshot()) {
-			if (info.present()) out.add(info);
+			if (info.present()) present.add(info);
+		}
+		List<WorldManager.WorldInfo> out = new ArrayList<>();
+		// Fixed head order the players expect: lobby (hub) -> main (overworld)
+		// -> find (duel arena), then every other world in the manager's order.
+		addByName(out, present, "lobby");
+		out.add(wm.mainWorldInfo());
+		addByName(out, present, "find");
+		for (WorldManager.WorldInfo info : present) {
+			boolean already = false;
+			for (WorldManager.WorldInfo seen : out) {
+				if (seen.name().equalsIgnoreCase(info.name())) {
+					already = true;
+					break;
+				}
+			}
+			if (!already) out.add(info);
 		}
 		return out;
+	}
+
+	private static void addByName(List<WorldManager.WorldInfo> out, List<WorldManager.WorldInfo> pool, String name) {
+		for (WorldManager.WorldInfo info : pool) {
+			if (name.equalsIgnoreCase(info.name())) {
+				out.add(info);
+				return;
+			}
+		}
 	}
 
 	private static List<WorldManager.WorldInfo> filter(List<WorldManager.WorldInfo> worlds, String query) {
