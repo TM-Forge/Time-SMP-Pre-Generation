@@ -26,9 +26,28 @@ public final class AntiCheatCommands {
 									+ " §fkickVL=§e" + config.antiCheatKickVl
 									+ " §7| §6[Anti-Xray] §fenabled=§e" + config.antiXrayEnabled
 									+ " §fmode=§e" + config.antiXrayMode
-									+ " §fmaxY=§e" + config.antiXrayMaxY), false);
+									+ " §fmaxY=§e" + config.antiXrayMaxY
+									+ " §7| §6[Anti-Freecam] §fenabled=§e" + config.antiFreecamEnabled
+									+ " §fradius=§e" + config.antiFreecamRadius
+									+ " §fresend=§e" + config.antiFreecamResendDistance
+									+ " §fbuilds=§e" + config.antiFreecamHideBuilds
+									+ " §ffluids=§e" + config.antiFreecamHideFluids), false);
 					return 1;
 				}))
+				.then(Commands.literal("freecam")
+						.then(Commands.argument("state", StringArgumentType.word())
+								.executes(ctx -> {
+									String s = StringArgumentType.getString(ctx, "state").toLowerCase();
+									if (!s.equals("on") && !s.equals("off")) {
+										ctx.getSource().sendFailure(Component.literal("§cใช้ได้เฉพาะ on | off"));
+										return 0;
+									}
+									config.antiFreecamEnabled = s.equals("on");
+									config.save();
+									ctx.getSource().sendSuccess(() -> Component.literal(
+											"§a[Anti-Freecam] " + (config.antiFreecamEnabled ? "เปิด" : "ปิด")), true);
+									return 1;
+								})))
 				.then(Commands.literal("mode")
 						.then(Commands.argument("mode", StringArgumentType.word())
 								.executes(ctx -> {

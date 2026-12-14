@@ -158,6 +158,20 @@ public final class ClaimMapConfig {
 	public int antiXrayMaxY = 256;
 	public int antiXrayUpdateRadius = 2;
 	public boolean antiXrayHideChests = true;
+	/**
+	 * Anti-freecam: also hide ores, containers, water/lava and player-style
+	 * building blocks that the player cannot see from where they stand, so
+	 * freecam/xray clients cannot read them from the sent chunk data.
+	 */
+	public boolean antiFreecamEnabled = true;
+	/** Radius (blocks) around the player that the freecam guard covers. */
+	public int antiFreecamRadius = 24;
+	/** Re-send view-hidden chunks once the eye has moved this many blocks. */
+	public int antiFreecamResendDistance = 16;
+	/** Include player-style building blocks in the freecam guard's hidden set. */
+	public boolean antiFreecamHideBuilds = true;
+	/** Include water and lava in the freecam guard's hidden set. */
+	public boolean antiFreecamHideFluids = true;
 	/** Server-side Anti-Cheat (monitor | enforce | off). */
 	public boolean antiCheatEnabled = true;
 	public String antiCheatMode = "enforce";
@@ -513,6 +527,11 @@ public final class ClaimMapConfig {
 		antiXrayMaxY = getInt("antiXrayMaxY", antiXrayMaxY, -64, 320);
 		antiXrayUpdateRadius = getInt("antiXrayUpdateRadius", antiXrayUpdateRadius, 1, 3);
 		antiXrayHideChests = getBool("antiXrayHideChests", antiXrayHideChests);
+		antiFreecamEnabled = getBool("antiFreecamEnabled", antiFreecamEnabled);
+		antiFreecamRadius = getInt("antiFreecamRadius", antiFreecamRadius, 8, 64);
+		antiFreecamResendDistance = getInt("antiFreecamResendDistance", antiFreecamResendDistance, 4, 64);
+		antiFreecamHideBuilds = getBool("antiFreecamHideBuilds", antiFreecamHideBuilds);
+		antiFreecamHideFluids = getBool("antiFreecamHideFluids", antiFreecamHideFluids);
 		antiCheatEnabled = getBool("antiCheatEnabled", antiCheatEnabled);
 		antiCheatMode = props.getProperty("antiCheatMode", antiCheatMode).trim();
 		antiCheatKickVl = getInt("antiCheatKickVl", antiCheatKickVl, 5, 200);
@@ -651,7 +670,9 @@ public final class ClaimMapConfig {
 				"notifySoundsEnabled", "teleportCountdownSound",
 				"handPriceActionbarEnabled", "handPriceActionbarSeconds", "handPriceActionbarShowSeconds",
 				"antiXrayEnabled", "antiXrayMode", "antiXrayMaxY", "antiXrayUpdateRadius",
-				"antiXrayHideChests", "antiCheatEnabled", "antiCheatMode", "antiCheatKickVl",
+				"antiXrayHideChests", "antiFreecamEnabled", "antiFreecamRadius",
+				"antiFreecamResendDistance", "antiFreecamHideBuilds", "antiFreecamHideFluids",
+				"antiCheatEnabled", "antiCheatMode", "antiCheatKickVl",
 				"combatTagEnabled", "combatTagSeconds",
 				"duelEnabled", "duelReturnCountdownSeconds", "duelChallengeTimeoutSeconds",
 				"creeperBreaksOwnClaim",
@@ -750,6 +771,11 @@ public final class ClaimMapConfig {
 					case "antiXrayMaxY" -> Integer.toString(antiXrayMaxY);
 					case "antiXrayUpdateRadius" -> Integer.toString(antiXrayUpdateRadius);
 					case "antiXrayHideChests" -> Boolean.toString(antiXrayHideChests);
+					case "antiFreecamEnabled" -> Boolean.toString(antiFreecamEnabled);
+					case "antiFreecamRadius" -> Integer.toString(antiFreecamRadius);
+					case "antiFreecamResendDistance" -> Integer.toString(antiFreecamResendDistance);
+					case "antiFreecamHideBuilds" -> Boolean.toString(antiFreecamHideBuilds);
+					case "antiFreecamHideFluids" -> Boolean.toString(antiFreecamHideFluids);
 					case "antiCheatEnabled" -> Boolean.toString(antiCheatEnabled);
 					case "antiCheatMode" -> antiCheatMode;
 					case "antiCheatKickVl" -> Integer.toString(antiCheatKickVl);
@@ -904,6 +930,11 @@ public final class ClaimMapConfig {
 		props.setProperty("antiXrayMaxY", Integer.toString(antiXrayMaxY));
 		props.setProperty("antiXrayUpdateRadius", Integer.toString(antiXrayUpdateRadius));
 		props.setProperty("antiXrayHideChests", Boolean.toString(antiXrayHideChests));
+		props.setProperty("antiFreecamEnabled", Boolean.toString(antiFreecamEnabled));
+		props.setProperty("antiFreecamRadius", Integer.toString(antiFreecamRadius));
+		props.setProperty("antiFreecamResendDistance", Integer.toString(antiFreecamResendDistance));
+		props.setProperty("antiFreecamHideBuilds", Boolean.toString(antiFreecamHideBuilds));
+		props.setProperty("antiFreecamHideFluids", Boolean.toString(antiFreecamHideFluids));
 		props.setProperty("antiCheatEnabled", Boolean.toString(antiCheatEnabled));
 		props.setProperty("antiCheatMode", antiCheatMode);
 		props.setProperty("antiCheatKickVl", Integer.toString(antiCheatKickVl));
