@@ -124,7 +124,9 @@ public final class AntiXrayEngine {
 		int cz0 = chunk.getPos().z() << 4;
 
 		Viewer view = null;
-		if (config.antiFreecamEnabled && viewer != null && level instanceof ServerLevel serverLevel) {
+		if (config.antiFreecamEnabled && viewer != null
+				&& !viewer.isCreative() && !viewer.isSpectator()
+				&& level instanceof ServerLevel serverLevel) {
 			Vec3 eye = viewer.getEyePosition();
 			if (chunkWithinRadius(eye, config.antiFreecamRadius, cx0, cz0)) {
 				view = ensureVisibility(viewer, serverLevel, eye);
