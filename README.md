@@ -1,6 +1,6 @@
 # Time SMP (Fabric Mod)
 
-ม็อดเซิร์ฟเวอร์ Fabric (Server-only) สําหรับ Minecraft 26.2 และ 26.3 (Java 25, Fabric API) พัฒนาเพื่อรองรับระบบเศรษฐกิจ ตลาดประมูล การค้าขาย และระบบจัดการโฉนดที่ดินแบบสมบูรณ์ 100% ภายในตัวเกมผ่านระบบเมนู Chest GUI และ Custom UI
+ม็อดเซิร์ฟเวอร์ Fabric (Server-only) สำหรับ Minecraft 26.3 (Java 25, Fabric API) พัฒนาเพื่อรองรับระบบเศรษฐกิจ ตลาดประมูล การค้าขาย และระบบจัดการโฉนดที่ดินแบบสมบูรณ์ 100% ภายในตัวเกมผ่านระบบเมนู Chest GUI และ Custom UI
 
 > **เริ่มใช้งานเร็ว:** ดู [help.md](help.md) · **เอกสารระบบฉบับเต็ม:** ดู [docs.md](docs.md)
 
@@ -23,11 +23,8 @@
 ม็อดตั้งค่าบิลด์ผ่าน **GitHub Actions** (`.github/workflows/build.yml`) ซึ่งจะทํางานและส่งออก Artifacts อัตโนมัติทุกครั้งที่ผลักข้อมูลขึ้นสู่ GitHub
 
 ```bash
-# บิลด์สําหรับ Minecraft 26.3 (ค่าเริ่มต้น)
+# บิลด์สำหรับ Minecraft 26.3
 ./gradlew build
-
-# บิลด์สําหรับ Minecraft 26.2
-./gradlew build -Pminecraft_version=26.2 -Pfabric_api_version=0.161.0+26.2
 ```
 
 ไฟล์ Jar ที่ได้จะอยู่ที่ `build/libs/timesmp.jar`

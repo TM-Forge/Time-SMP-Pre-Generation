@@ -1,7 +1,7 @@
 name: Build
 
-# Builds the mod for Minecraft 26.2 and 26.3, uploads the jars as artifacts,
-# and (on pushes / manual runs) publishes them to the "latest" GitHub Release.
+# Builds the mod for Minecraft 26.3, uploads the jar as an artifact,
+# and (on pushes / manual runs) publishes it to the "latest" GitHub Release.
 on:
   push:
     branches: [ main, master ]
@@ -13,10 +13,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        mc: [ "26.2", "26.3" ]
+        mc: [ "26.3" ]
         include:
-          - mc: "26.2"
-            fabric_api: 0.161.0+26.2
           - mc: "26.3"
             fabric_api: 0.165.2+26.3
     runs-on: ubuntu-latest
@@ -79,7 +77,6 @@ jobs:
           mkdir -p dist
           # 26.3 keeps the historical "timesmp.jar" name used by setup.sh.
           cp artifacts/timesmp-mc26.3/timesmp.jar dist/timesmp.jar
-          cp artifacts/timesmp-mc26.2/timesmp.jar dist/timesmp-mc26.2.jar
           # Served to clients through server.properties (resource-pack=...).
           # Generated from icons/ + the template by buildResourcePack.
           cp artifacts/resourcepack-mc26.3/resourcepack.zip dist/resourcepack.zip
@@ -95,5 +92,7 @@ jobs:
           else
             gh release create latest --title "Latest build" --notes "$NOTES" --latest
           fi
-          gh release upload latest dist/timesmp.jar dist/timesmp-mc26.2.jar dist/resourcepack.zip --clobber
+          # 26.2 is no longer built; drop any stale asset from past releases.
+          gh release delete-asset latest timesmp-mc26.2.jar --yes 2>/dev/null || true
+          gh release upload latest dist/timesmp.jar dist/resourcepack.zip --clobber
           echo "Published: $(gh release view latest --json url --jq .url)"

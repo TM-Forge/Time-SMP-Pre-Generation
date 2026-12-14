@@ -3,18 +3,13 @@ plugins {
 	id 'maven-publish'
 }
 
-// Resolve the Minecraft target from a -Pminecraft_version CLI flag so the same
-// source tree can be built for both Minecraft 26.2 and 26.3.
+// Targeted at Minecraft 26.3 (the version this server runs).
 def mcVersion = (project.findProperty('minecraft_version') ?: '26.3').toString()
 def loaderVersion = (project.findProperty('loader_version') ?: '0.20.1').toString()
 
-def fabricApiFor = [
-	'26.2': (String) project.findProperty('fabric_api_26_2'),
-	'26.3': (String) project.findProperty('fabric_api_26_3'),
-]
 def fabApiVersion = project.hasProperty('fabric_api_version')
 	? (String) project.findProperty('fabric_api_version')
-	: (String) fabricApiFor.getOrDefault(mcVersion, '0.165.2+26.3')
+	: ((String) project.findProperty('fabric_api_26_3') ?: '0.165.2+26.3')
 
 base {
 	archivesName = "timesmp"
