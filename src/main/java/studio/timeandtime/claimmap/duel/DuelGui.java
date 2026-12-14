@@ -4,7 +4,6 @@ import net.minecraft.core.component.DataComponents;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.SimpleContainer;
-import net.minecraft.world.item.DyeColor;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.item.component.ItemLore;
@@ -17,11 +16,11 @@ import java.util.List;
 /**
  * {@code /duel} — the duel lobby screen.
  *
- * <p>Layout (6 rows): a header on the top row, a short rules card centred on
- * row 2, the big "ลงท้าประลอง" button dead centre on row 3, the list of open
- * challenges across rows 4-5, and a close button on the bottom row. Every
- * unused slot is backed by a muted pane so the page reads as a deliberate
- * layout instead of loose floating items.
+ * <p>Layout (6 rows): the header sword on the top row with the rules card
+ * right beside it, the big "ลงท้าประลอง" button dead centre, and the list of
+ * open challenges across rows 4-5. Slots that are not part of the layout are
+ * left empty (no framing panes), and the menu is closed with Escape — there is
+ * no close button.
  *
  * <p>Left-clicking a challenge accepts it. Right-clicking <b>your own</b>
  * challenge cancels it (the {@code /duel cancel} command still works too).
@@ -33,12 +32,11 @@ public final class DuelGui {
 	private static final int ROWS = 6;
 	private static final int SIZE = ROWS * 9; // 54
 
-	private static final int HEADER_SLOT = 4;
-	private static final int HOWTO_SLOT = 13;  // centre of row 2
+	private static final int HEADER_SLOT = 4;  // top row, centre (the sword)
+	private static final int HOWTO_SLOT = 5;   // top row, right beside the sword
 	private static final int OPEN_SLOT = 22;   // dead centre of the grid
 	private static final int LIST_FIRST = 27;
 	private static final int LIST_SIZE = 18;
-	private static final int CLOSE_SLOT = 49;
 
 	private DuelGui() {
 	}
@@ -48,14 +46,10 @@ public final class DuelGui {
 
 		List<DuelManager.ChallengeInfo> challenges = duels.openChallenges();
 		SimpleContainer container = new SimpleContainer(SIZE);
-		for (int slot = 0; slot < SIZE; slot++) {
-			container.setItem(slot, filler());
-		}
 
 		container.setItem(HEADER_SLOT, header(duels, challenges.size()));
 		container.setItem(HOWTO_SLOT, howTo());
 		container.setItem(OPEN_SLOT, openButton());
-		container.setItem(CLOSE_SLOT, closeButton());
 
 		int shown = Math.min(challenges.size(), LIST_SIZE);
 		for (int i = 0; i < shown; i++) {
@@ -75,8 +69,6 @@ public final class DuelGui {
 					if (slotIndex == OPEN_SLOT) {
 						duels.openChallenge(sp);
 						open(sp, duels);
-					} else if (slotIndex == CLOSE_SLOT) {
-						sp.closeContainer();
 					} else if (slotIndex >= LIST_FIRST && slotIndex < LIST_FIRST + LIST_SIZE) {
 						int index = slotIndex - LIST_FIRST;
 						if (index >= challenges.size()) return;
@@ -139,12 +131,6 @@ public final class DuelGui {
 						Component.literal("§b[คลิก] เปิดคำท้า")));
 	}
 
-	private static ItemStack closeButton() {
-		return GuiButtons.button(GuiButtons.BACK,
-				Component.literal("§cปิดหน้าต่าง"),
-				List.of(Component.literal("§7ปิดเมนูท้าประลอง")));
-	}
-
 	private static ItemStack emptyEntry() {
 		ItemStack stack = new ItemStack(Items.PAPER);
 		stack.set(DataComponents.CUSTOM_NAME, Component.literal("§7§oยังไม่มีคำท้าที่เปิดอยู่"));
@@ -170,13 +156,6 @@ public final class DuelGui {
 			lore.add(Component.literal("§b[คลิก] รับคำท้าดวล"));
 		}
 		stack.set(DataComponents.LORE, new ItemLore(lore));
-		return stack;
-	}
-
-	/** A blank, muted pane used to frame the layout. */
-	private static ItemStack filler() {
-		ItemStack stack = new ItemStack(Items.STAINED_GLASS_PANE.pick(DyeColor.GRAY));
-		stack.set(DataComponents.CUSTOM_NAME, Component.literal(" "));
 		return stack;
 	}
 }
