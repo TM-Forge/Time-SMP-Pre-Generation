@@ -182,6 +182,11 @@ public final class ClaimMapConfig {
 	public String statusWebBind = "0.0.0.0";
 	public int statusWebPort = 8010;
 	public String statusWebToken = "";
+	/** Record dashboard hits (IP, path, status) and geolocate the remote IP. */
+	public boolean statusAccessLogEnabled = true;
+	public boolean statusAccessGeoEnabled = true;
+	/** Bounded in-memory ring of recent access entries. */
+	public int statusAccessLogMax = 500;
 	/** Max write requests per second per IP (reads keep the separate 20/s cap). */
 	public int statusWebWriteRatePerSec = 3;
 	public int statusRefreshMs = 2000;
@@ -537,6 +542,9 @@ public final class ClaimMapConfig {
 		if (statusWebBind.isEmpty()) statusWebBind = "0.0.0.0";
 		statusWebPort = getInt("statusWebPort", statusWebPort, 1, 65_535);
 		statusWebToken = props.getProperty("statusWebToken", statusWebToken).trim();
+		statusAccessLogEnabled = getBool("statusAccessLogEnabled", statusAccessLogEnabled);
+		statusAccessGeoEnabled = getBool("statusAccessGeoEnabled", statusAccessGeoEnabled);
+		statusAccessLogMax = getInt("statusAccessLogMax", statusAccessLogMax, 50, 5_000);
 		statusWebWriteRatePerSec = getInt("statusWebWriteRatePerSec", statusWebWriteRatePerSec, 1, 100);
 		statusRefreshMs = getInt("statusRefreshMs", statusRefreshMs, 500, 60_000);
 		statusSnapshotMs = getInt("statusSnapshotMs", statusSnapshotMs, 250, 60_000);
@@ -651,6 +659,7 @@ public final class ClaimMapConfig {
 				"creeperBreaksOwnClaim",
 				"statusWebEnabled", "statusWebBind", "statusWebPort", "statusWebToken",
 				"statusWebWriteRatePerSec",
+				"statusAccessLogEnabled", "statusAccessGeoEnabled", "statusAccessLogMax",
 				"statusRefreshMs", "statusSnapshotMs", "statusActivityAfkSeconds",
 				"statusEntitySampleSeconds", "statusHostProcesses",
 				"statusHistoryEnabled", "statusHistorySeconds", "statusHistoryDays",
@@ -760,6 +769,9 @@ public final class ClaimMapConfig {
 					case "statusWebBind" -> statusWebBind;
 					case "statusWebPort" -> Integer.toString(statusWebPort);
 					case "statusWebToken" -> statusWebToken;
+					case "statusAccessLogEnabled" -> Boolean.toString(statusAccessLogEnabled);
+					case "statusAccessGeoEnabled" -> Boolean.toString(statusAccessGeoEnabled);
+					case "statusAccessLogMax" -> Integer.toString(statusAccessLogMax);
 					case "statusWebWriteRatePerSec" -> Integer.toString(statusWebWriteRatePerSec);
 					case "statusRefreshMs" -> Integer.toString(statusRefreshMs);
 					case "statusSnapshotMs" -> Integer.toString(statusSnapshotMs);
@@ -909,6 +921,9 @@ public final class ClaimMapConfig {
 		props.setProperty("statusWebBind", statusWebBind);
 		props.setProperty("statusWebPort", Integer.toString(statusWebPort));
 		props.setProperty("statusWebToken", statusWebToken);
+		props.setProperty("statusAccessLogEnabled", Boolean.toString(statusAccessLogEnabled));
+		props.setProperty("statusAccessGeoEnabled", Boolean.toString(statusAccessGeoEnabled));
+		props.setProperty("statusAccessLogMax", Integer.toString(statusAccessLogMax));
 		props.setProperty("statusWebWriteRatePerSec", Integer.toString(statusWebWriteRatePerSec));
 		props.setProperty("statusRefreshMs", Integer.toString(statusRefreshMs));
 		props.setProperty("statusSnapshotMs", Integer.toString(statusSnapshotMs));

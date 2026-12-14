@@ -54,6 +54,7 @@ public final class StatusHttpServer {
 	private final StatusHistoryStore history;
 	private final MarketWebApi market;
 	private final AuditLog audit;
+	private final AccessLog accessLog;
 	private final WriteAuth writeAuth;
 	private final IncomeReport income;
 	private final PlayerLedgerReport ledger;
@@ -109,6 +110,7 @@ public final class StatusHttpServer {
 		this.modrinth = modrinth;
 		this.modUpdate = modUpdate;
 		this.writeAuth = new WriteAuth(config, System::currentTimeMillis);
+		this.accessLog = new AccessLog(config, config.dataDir().resolve("status"));
 		this.css = loadAsset("app.css", 0);
 		this.js = loadAsset("app.js", config.statusRefreshMs);
 		pages.put("index", loadAsset("index.html", 0));
@@ -120,6 +122,7 @@ public final class StatusHttpServer {
 		pages.put("integrations", loadAsset("integrations.html", 0));
 		pages.put("about", loadAsset("about.html", 0));
 		pages.put("admin", loadAsset("admin.html", 0));
+		pages.put("access", loadAsset("access.html", 0));
 	}
 
 	public void start() {
@@ -159,6 +162,7 @@ public final class StatusHttpServer {
 			executor.shutdownNow();
 			executor = null;
 		}
+		if (accessLog != null) accessLog.shutdown();
 	}
 
 	private void handle(HttpExchange exchange) throws IOException {
@@ -215,9 +219,13 @@ public final class StatusHttpServer {
 				case "/integrations", "/integrations.html" -> send(exchange, 200, HTML, page("integrations"));
 				case "/about", "/about.html" -> send(exchange, 200, HTML, page("about"));
 				case "/admin", "/admin.html" -> send(exchange, 200, HTML, page("admin"));
+				case "/access", "/access.html", "/access-log" ->
+						send(exchange, 200, HTML, page("access"));
 				case "/api/admin/whitelist" -> send(exchange, 200, JSON, adminWhitelistJson());
 				case "/api/admin/discord/links" -> send(exchange, 200, JSON, adminDiscordLinksJson());
 				case "/api/admin/prices" -> send(exchange, 200, JSON, adminPricesJson());
+				case "/api/access" -> send(exchange, 200, JSON, accessLog.json(query(exchange)));
+				case "/api/access.csv" -> sendCsv(exchange, "timesmp-access.csv", accessLog.csv(query(exchange)));
 				case "/api/status" -> send(exchange, 200, JSON, collector.statusJson());
 				case "/api/weather" -> {
 					var inst = ClaimMap.instance();
@@ -851,7 +859,8 @@ public final class StatusHttpServer {
 				|| path.equals("/api/weather") || path.equals("/api/weather.csv")
 				|| path.equals("/api/warehouse") || path.equals("/api/warehouse.csv")
 				|| path.equals("/api/orders") || path.equals("/api/orders.csv")
-				|| path.equals("/api/feed");
+				|| path.equals("/api/feed")
+				|| path.equals("/api/access") || path.equals("/api/access.csv");
 	}
 
 	private static String writeAction(String path) {
@@ -942,7 +951,7 @@ public final class StatusHttpServer {
 		};
 	}
 
-	private static void sendCsv(HttpExchange exchange, String filename, String body) throws IOException {
+	private void sendCsv(HttpExchange exchange, String filename, String body) throws IOException {
 		exchange.getResponseHeaders().set("Content-Disposition",
 				"attachment; filename=\"" + filename + "\"");
 		send(exchange, 200, CSV, body);
@@ -974,11 +983,11 @@ public final class StatusHttpServer {
 		return out;
 	}
 
-	private static void send(HttpExchange exchange, int status, String contentType, String body) throws IOException {
+	private void send(HttpExchange exchange, int status, String contentType, String body) throws IOException {
 		send(exchange, status, contentType, body.getBytes(StandardCharsets.UTF_8));
 	}
 
-	private static void send(HttpExchange exchange, int status, String contentType, byte[] body) throws IOException {
+	private void send(HttpExchange exchange, int status, String contentType, byte[] body) throws IOException {
 		Headers headers = exchange.getResponseHeaders();
 		headers.set("Content-Type", contentType);
 		headers.set("Cache-Control", "no-store");
@@ -994,6 +1003,7 @@ public final class StatusHttpServer {
 		try (OutputStream out = exchange.getResponseBody()) {
 			out.write(body);
 		}
+		accessLog.record(exchange, status);
 	}
 
 	private byte[] page(String name) {
