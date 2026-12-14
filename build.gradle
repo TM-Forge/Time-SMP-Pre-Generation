@@ -128,6 +128,10 @@ tasks.register('stageResourcePack', Sync) {
 		exclude 'assets/minecraft/textures/item/*.png'
 		exclude 'overlay_1_20_5/assets/minecraft/textures/item/*.png'
 	}
+	// Hand-maintained lang overrides (e.g. grey join/leave messages). Kept as
+	// loose files next to icons/ so a colour tweak is a one-line edit rather
+	// than a rebuild of the committed template zip.
+	from('resourcepack-overlay')
 	from('icons') {
 		include '*.png'
 		into 'assets/minecraft/textures/item'
