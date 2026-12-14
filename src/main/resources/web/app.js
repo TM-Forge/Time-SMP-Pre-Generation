@@ -1792,6 +1792,65 @@
     }).catch(function () { setMsg("admin-wl-msg", "เชื่อมต่อไม่สําเร็จ", "err"); });
   }
 
+  /* ---------------- admin: player money ---------------- */
+
+  function fetchAdminEconomy() {
+    fetch(withToken("/api/admin/economy"), { cache: "no-store" })
+      .then(function (r) { if (!r.ok) throw new Error(String(r.status)); return r.json(); })
+      .then(renderAdminEconomy)
+      .catch(function () {
+        setHTML("admin-money-body", '<tr><td colspan="4" class="muted-cell">โหลดบัญชีไม่ได้</td></tr>');
+      });
+  }
+
+  function renderAdminEconomy(d) {
+    var players = (d && d.players) || [];
+    var disabled = !!(d && d.market && d.market.economyDisabled);
+    setText("admin-money-meta", players.length + " บัญชี"
+      + (disabled ? " · ⚠ ระบบเงินถูกปิด" : "")
+      + ((d && d.live) ? "" : " · เซิร์ฟเวอร์ยังไม่พร้อม"));
+    if (!players.length) {
+      setHTML("admin-money-body", '<tr><td colspan="4" class="muted-cell">(ไม่มีบัญชี)</td></tr>');
+      return;
+    }
+    players.sort(function (a, b) { return (b.balance || 0) - (a.balance || 0); });
+    var rows = players.map(function (p) {
+      var status = [];
+      if (p.frozen) status.push("อายัด");
+      if (p.online) status.push("ออนไลน์");
+      var bal = p.balanceText != null ? esc(p.balanceText) : esc(String(p.balance));
+      return '<tr><td>' + esc(p.name) + '</td>'
+        + '<td class="num">' + bal + '</td>'
+        + '<td class="muted-cell">' + (status.length ? esc(status.join(" · ")) : "—") + '</td>'
+        + '<td><button type="button" class="btn" data-money-pick="' + esc(p.name) + '">เลือก</button></td></tr>';
+    }).join("");
+    setHTML("admin-money-body", rows);
+  }
+
+  function adminMoney(op) {
+    var nameEl = $("admin-money-name"), amountEl = $("admin-money-amount"), reasonEl = $("admin-money-reason");
+    var name = nameEl ? nameEl.value.trim() : "";
+    var amount = amountEl ? amountEl.value.trim() : "";
+    var reason = reasonEl ? reasonEl.value.trim() : "";
+    if (!name) { setMsg("admin-money-msg", "กรอกชื่อผู้เล่นก่อน", "err"); return; }
+    if (!amount) { setMsg("admin-money-msg", "กรอกจำนวนเงินก่อน", "err"); return; }
+    var verb = op === "give" ? "เพิ่มเงินให้" : "ลดเงินจาก";
+    if (!window.confirm(verb + " \"" + name + "\" จำนวน " + amount + " ?")) return;
+    var give = $("admin-money-give"), take = $("admin-money-take");
+    if (give) give.disabled = true;
+    if (take) take.disabled = true;
+    adminPost("/api/admin/money/" + op, { name: name, amount: amount, reason: reason }).then(function (d) {
+      if (d.status === 200 && d.body && d.body.ok) {
+        setMsg("admin-money-msg", (d.body.message || "สำเร็จ"), "ok");
+        if (amountEl) amountEl.value = "";
+        fetchAdminEconomy();
+      } else {
+        setMsg("admin-money-msg", adminError(d) + (d.body && d.body.message ? " — " + d.body.message : ""), "err");
+      }
+    }).catch(function () { setMsg("admin-money-msg", "เชื่อมต่อไม่สําเร็จ", "err"); })
+      .then(function () { if (give) give.disabled = false; if (take) take.disabled = false; });
+  }
+
   function fetchAdminDiscordLinks() {
     fetch(withToken("/api/admin/discord/links"), { cache: "no-store" })
       .then(function (r) { if (!r.ok) throw new Error(String(r.status)); return r.json(); })
@@ -1892,6 +1951,17 @@
   function bindAdminControls() {
     var prReload = $("admin-pr-reload");
     if (prReload) prReload.addEventListener("click", fetchAdminPrices);
+    var moneyReload = $("admin-money-reload");
+    if (moneyReload) moneyReload.addEventListener("click", fetchAdminEconomy);
+    var moneyGive = $("admin-money-give");
+    if (moneyGive) moneyGive.addEventListener("click", function () { adminMoney("give"); });
+    var moneyTake = $("admin-money-take");
+    if (moneyTake) moneyTake.addEventListener("click", function () { adminMoney("take"); });
+    var moneyBody = $("admin-money-body");
+    if (moneyBody) moneyBody.addEventListener("click", function (e) {
+      var t = e.target && e.target.closest ? e.target.closest("[data-money-pick]") : null;
+      if (t) { var el = $("admin-money-name"); if (el) el.value = t.getAttribute("data-money-pick"); }
+    });
     var add = $("admin-wl-add");
     if (add) add.addEventListener("click", adminWhitelistAdd);
     var reload = $("admin-wl-reload");
@@ -2139,6 +2209,7 @@
     } else if (PAGE === "admin") {
       bindAdminControls();
       fetchAdminPrices();
+      fetchAdminEconomy();
       fetchAdminWhitelist();
       fetchAdminDiscordLinks();
     }

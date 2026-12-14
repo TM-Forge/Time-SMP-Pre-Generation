@@ -8,10 +8,12 @@ import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpServer;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.MinecraftServer;
+import studio.timeandtime.claimmap.AdminService;
 import studio.timeandtime.claimmap.AuditLog;
 import studio.timeandtime.claimmap.ClaimMap;
 import studio.timeandtime.claimmap.ClaimMapConfig;
 import studio.timeandtime.claimmap.DiscordBridge;
+import studio.timeandtime.claimmap.Money;
 import studio.timeandtime.claimmap.TWhiteCommand;
 import studio.timeandtime.claimmap.Threads;
 
@@ -227,6 +229,7 @@ public final class StatusHttpServer {
 				case "/api/admin/whitelist" -> send(exchange, 200, JSON, adminWhitelistJson());
 				case "/api/admin/discord/links" -> send(exchange, 200, JSON, adminDiscordLinksJson());
 				case "/api/admin/prices" -> send(exchange, 200, JSON, adminPricesJson());
+				case "/api/admin/economy" -> send(exchange, 200, JSON, adminEconomyJson());
 				case "/api/status" -> send(exchange, 200, JSON, collector.statusJson());
 				case "/api/weather" -> {
 					var inst = ClaimMap.instance();
@@ -655,6 +658,47 @@ public final class StatusHttpServer {
 								: (discord ? "ส่ง Discord แล้ว (เซิร์ฟเวอร์เกมไม่พร้อม)"
 										: "ส่งไม่ได้: ทั้งเซิร์ฟเวอร์เกมและ Discord ไม่พร้อม")) + "\"}");
 			}
+			case "/api/admin/money/give", "/api/admin/money/take" -> {
+				boolean give = path.endsWith("/give");
+				String op = give ? "give" : "take";
+				String playerName = stringField(body, "name");
+				String amountText = stringField(body, "amount");
+				String reason = stringField(body, "reason");
+				if (reason.isBlank()) reason = "admin web " + op;
+				ClaimMap instance = ClaimMap.instance();
+				AdminService svc = instance == null ? null : instance.adminService();
+				if (svc == null) {
+					auditWrite(action, path, ip, false, "server unavailable");
+					send(exchange, 503, JSON, "{\"ok\":false,\"message\":\"เซิร์ฟเวอร์ยังไม่พร้อม\"}");
+					break;
+				}
+				// A blank or non-numeric amount becomes -1 so the shared service
+				// rejects (and audits) it exactly like the in-game /eco command.
+				// The service also writes the money.give / money.take audit line,
+				// so this route deliberately does not audit again here.
+				Long parsed = Money.parseOrNull(amountText);
+				long amount = parsed == null ? -1L : parsed;
+				AdminService.MoneyOutcome o = svc.money(actor, ip, playerName, op, amount, reason);
+				boolean ok = o.result() == AdminService.Result.OK;
+				int status = switch (o.result()) {
+					case OK -> 200;
+					case NO_ACCOUNT -> 404;
+					case DISABLED -> 503;
+					case INSUFFICIENT -> 409;
+					default -> 400;
+				};
+				String message = switch (o.result()) {
+					case OK -> (give ? "เพิ่มเงินสำเร็จ: " : "หักเงินสำเร็จ: ") + playerName
+							+ " คงเหลือ " + Money.format(o.balance(), config.currencyName);
+					case NO_ACCOUNT -> "ไม่พบบัญชีผู้เล่นนี้";
+					case DISABLED -> "ระบบเงินถูกปิดชั่วคราว";
+					case INSUFFICIENT -> "ยอดเงินไม่พอ (ห้ามติดลบ)";
+					case IO_ERROR -> "ระบบบันทึกเงินผิดพลาด";
+					default -> "ข้อมูลไม่ถูกต้อง (จำนวนเงิน และเหตุผล 3-200 ตัวอักษร)";
+				};
+				send(exchange, status, JSON, "{\"ok\":" + ok + ",\"balance\":" + o.balance()
+						+ ",\"message\":\"" + jsonEscape(message) + "\"}");
+			}
 			default -> {
 				auditWrite(action, path, ip, false, "unknown write route");
 				send(exchange, 404, TEXT, "not found");
@@ -729,6 +773,22 @@ public final class StatusHttpServer {
 			}
 		}
 		out.add("links", arr);
+		return out.toString();
+	}
+
+	/**
+	 * Balances and totals for the admin dashboard's money section. Read-only, so
+	 * it writes no audit line; the server thread is never involved.
+	 */
+	private String adminEconomyJson() {
+		ClaimMap instance = ClaimMap.instance();
+		AdminService svc = instance == null ? null : instance.adminService();
+		if (svc == null) {
+			return "{\"ok\":false,\"live\":false,\"message\":\"เซิร์ฟเวอร์ยังไม่พร้อม\"}";
+		}
+		JsonObject out = svc.overview();
+		out.addProperty("ok", true);
+		out.addProperty("live", true);
 		return out.toString();
 	}
 

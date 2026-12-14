@@ -54,6 +54,37 @@
     </div>
   </section>
 
+  <section class="block anchor" id="money">
+    <div class="block-head"><h2>จัดการเงินผู้เล่น</h2><span class="muted">เพิ่ม/ลดเงินจากเว็บ — เข้าบัญชีจริงและบันทึกในสมุดบัญชีทันที</span></div>
+    <div class="panel">
+      <div class="sales-top">
+        <div class="muted" id="admin-money-meta">กำลังโหลด...</div>
+        <div class="sales-filters">
+          <button type="button" class="btn" id="admin-money-reload">โหลดใหม่</button>
+        </div>
+      </div>
+      <div class="sales-filters" style="margin-top:8px">
+        <input class="inp" id="admin-money-name" type="text" placeholder="ชื่อผู้เล่น" autocomplete="off">
+        <input class="inp" id="admin-money-amount" type="text" inputmode="decimal" placeholder="จำนวน (eria) เช่น 1000" autocomplete="off">
+        <input class="inp" id="admin-money-reason" type="text" maxlength="200" placeholder="เหตุผล (3-200 ตัวอักษร)" autocomplete="off">
+        <button type="button" class="btn accent" id="admin-money-give">เพิ่มเงิน</button>
+        <button type="button" class="btn danger" id="admin-money-take">ลดเงิน</button>
+      </div>
+      <div class="admin-msg" id="admin-money-msg"></div>
+      <div class="tbl-wrap" style="max-height:420px">
+        <table class="tbl" id="admin-money-table">
+          <thead><tr><th>ชื่อ</th><th>ยอดเงิน</th><th>สถานะ</th><th></th></tr></thead>
+          <tbody id="admin-money-body"><tr><td colspan="4" class="muted-cell">กำลังโหลด...</td></tr></tbody>
+        </table>
+      </div>
+      <div class="note">
+        <strong>เพิ่มเงิน</strong> = แจกจากระบบ — ลงเป็น <code>รายจ่าย</code> (reason <code>admin.give</code>) ·
+        <strong>ลดเงิน</strong> = หักคืนเข้าระบบ (<code>admin.take</code>, ห้ามติดลบ) — ทำได้เฉพาะบัญชีที่มีอยู่จริง
+        และทุกครั้งถูกบันทึกใน audit log พร้อม IP
+      </div>
+    </div>
+  </section>
+
   <section class="block anchor" id="announce">
     <div class="block-head"><h2>ส่งข้อความเข้าเซิร์ฟเวอร์ &amp; Discord</h2><span class="muted">ข้อความจะขึ้นแชทให้ผู้เล่นออนไลน์เห็น และโพสต์ลงช่อง Discord พร้อมคำนำหน้า</span></div>
     <div class="panel">

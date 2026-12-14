@@ -298,7 +298,13 @@ public final class AdminService {
 
 	// ---- read models --------------------------------------------------------
 
-	public JsonObject overview(String actor, String ip) {
+	/**
+	 * Every account with its balance, as the admin dashboard shows it. Money is
+	 * reported the same way the other reports do it — whole eria ({@code double})
+	 * plus an exact pre-formatted string — and this is a pure read, so unlike the
+	 * state-changing calls above it writes no audit line.
+	 */
+	public JsonObject overview() {
 		JsonObject out = new JsonObject();
 		JsonArray players = new JsonArray();
 		for (AccountManager.Identity id : accounts.identities()) {
@@ -308,10 +314,12 @@ public final class AdminService {
 			} catch (RuntimeException e) {
 				continue;
 			}
+			long minor = economy.balance(uuid);
 			JsonObject p = new JsonObject();
 			p.addProperty("name", id.name());
 			p.addProperty("uuid", id.uuid());
-			p.addProperty("balance", economy.balance(uuid));
+			p.addProperty("balance", Money.toEria(minor));
+			p.addProperty("balanceText", Money.format(minor));
 			p.addProperty("frozen", economy.isFrozen(uuid));
 			p.addProperty("online", online.test(uuid));
 			p.addProperty("mailboxCount", mailbox.count(uuid));
@@ -322,9 +330,10 @@ public final class AdminService {
 		long escrow = economy.sumEscrow();
 		long systemNet = economy.systemNet();
 		JsonObject totals = new JsonObject();
-		totals.addProperty("balances", sumPlayers);
-		totals.addProperty("escrow", escrow);
-		totals.addProperty("systemNet", systemNet);
+		totals.addProperty("balances", Money.toEria(sumPlayers));
+		totals.addProperty("balancesText", Money.format(sumPlayers));
+		totals.addProperty("escrow", Money.toEria(escrow));
+		totals.addProperty("systemNet", Money.toEria(systemNet));
 		totals.addProperty("invariantOk", sumPlayers + escrow + systemNet == 0);
 		totals.addProperty("scale", Money.SCALE); // 1 eria = 100 units
 		out.add("totals", totals);
@@ -337,7 +346,6 @@ public final class AdminService {
 		market.addProperty("currency", config.currencyName);
 		market.addProperty("currencyScale", Money.SCALE);
 		out.add("market", market);
-		audit.write(actor, "admin.overview", Map.of(), ip, true);
 		return out;
 	}
 

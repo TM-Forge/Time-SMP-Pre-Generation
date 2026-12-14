@@ -199,12 +199,25 @@ class AdminServiceTest {
 	@Test
 	void overviewReportsTotalsAndPlayers() {
 		admin.money("Alice", null, "Bob", "give", 10, "ทดสอบภาพรวม");
-		var overview = admin.overview("Alice", "127.0.0.1");
-		assertTrue(overview.getAsJsonObject("totals").get("invariantOk").getAsBoolean());
-		assertEquals(0L, overview.getAsJsonObject("totals").get("balances").getAsLong()
-				+ overview.getAsJsonObject("totals").get("escrow").getAsLong()
-				+ overview.getAsJsonObject("totals").get("systemNet").getAsLong());
+		int auditsBefore = audit.tail(200).size();
+		var overview = admin.overview();
+		// A read model must never write to the audit trail.
+		assertEquals(auditsBefore, audit.tail(200).size());
+		var totals = overview.getAsJsonObject("totals");
+		assertTrue(totals.get("invariantOk").getAsBoolean());
+		// Totals are reported in whole eria, like the other web reports.
+		assertEquals(0.0, totals.get("balances").getAsDouble()
+				+ totals.get("escrow").getAsDouble()
+				+ totals.get("systemNet").getAsDouble(), 1e-9);
 		assertEquals(2, overview.getAsJsonArray("players").size());
 		assertTrue(overview.getAsJsonObject("market").has("pricesStale"));
+
+		String bobText = null;
+		for (var el : overview.getAsJsonArray("players")) {
+			var p = el.getAsJsonObject();
+			if ("Bob".equals(p.get("name").getAsString())) bobText = p.get("balanceText").getAsString();
+		}
+		// 1000 eria starting balance (100000 minor) + 10 minor given = 1000.10.
+		assertEquals("1,000.10", bobText);
 	}
 }
