@@ -587,7 +587,13 @@ public final class WorldSpawnProtection {
 		grantProtection(moved);
 	}
 
-	public static BlockPos findSafeSpawnLocation(ServerLevel level, int minX, int maxX, int minZ, int maxZ) {
+	/**
+	 * Random safe position in the box, or {@code null} when no suitable spot was
+	 * found. Unlike {@link #findSafeSpawnLocation(ServerLevel, int, int, int, int)}
+	 * this never falls back to the world spawn, so callers (the duel arena) can
+	 * keep retrying and never place a fight on top of the spawn.
+	 */
+	public static BlockPos findRandomSafeLocation(ServerLevel level, int minX, int maxX, int minZ, int maxZ) {
 		RandomSource rnd = level.getRandom();
 		for (int attempt = 0; attempt < 40; attempt++) {
 			int rx = minX + rnd.nextInt(maxX - minX + 1);
@@ -629,6 +635,12 @@ public final class WorldSpawnProtection {
 				targetY++;
 			}
 		}
+		return null;
+	}
+
+	public static BlockPos findSafeSpawnLocation(ServerLevel level, int minX, int maxX, int minZ, int maxZ) {
+		BlockPos random = findRandomSafeLocation(level, minX, maxX, minZ, maxZ);
+		if (random != null) return random;
 
 		// Fallback to world respawn point with loaded chunk check
 		BlockPos sp = level.getRespawnData().pos();

@@ -37,6 +37,14 @@ public final class AntiCheatManager {
 	 */
 	private static final int HIGH_PING_MS = 500;
 
+	/**
+	 * A measured distance beyond this many blocks is impossible for a real
+	 * client and can only come from a stale/desynced position packet. Such a
+	 * reading is re-synced and ignored (never flagged), because punishing it was
+	 * how honest high-ping players got kicked.
+	 */
+	public static final double DESYNC_CEILING = 16.0;
+
 	private static Set<Block> rareOres() {
 		return Set.of(Blocks.DIAMOND_ORE, Blocks.DEEPSLATE_DIAMOND_ORE, Blocks.ANCIENT_DEBRIS);
 	}
@@ -144,6 +152,30 @@ public final class AntiCheatManager {
 		return pingMs / 100;
 	}
 
+	/**
+	 * Pure desync test (unit-tested): a distance past {@link #DESYNC_CEILING}
+	 * cannot be produced by a genuine client and is treated as stale data.
+	 */
+	public static boolean isDesync(double dist) {
+		return dist > DESYNC_CEILING;
+	}
+
+	/**
+	 * Pure reach test for block breaking (unit-tested): the ping-aware limit is
+	 * {@code 5.6 + reachBreakAllowance(ping)}.
+	 */
+	public static boolean beyondBreakReach(double dist, int pingMs) {
+		return dist > 5.6 + reachBreakAllowance(pingMs);
+	}
+
+	/**
+	 * Pure reach test for attacking (unit-tested): the ping-aware limit is
+	 * {@code 3.85 + reachAllowance(ping)}.
+	 */
+	public static boolean beyondAttackReach(double dist, int pingMs) {
+		return dist > 3.85 + reachAllowance(pingMs);
+	}
+
 	// ---- Movement & Packet Checks -------------------------------------------
 
 	/** @return true if the movement packet should be cancelled/rubberbanded. */
@@ -163,7 +195,9 @@ public final class AntiCheatManager {
 			return true;
 		}
 
-		// 2. Timer check (rolling 2s window; normal = 40 pkt/2s, allow up to 54 for lag bursts;
+		// 2. Timer check (rolling 2s window; normal = 40 pkt/2s. The threshold is
+		//    75 here (generous for lag bursts and modem jitter — a genuine
+		//    1.5x+ timer is still caught);
 		//    flag at most ONCE per 2s window so a single burst never snowballs into an instant kick).
 		if (d.moveWindowStartMs == 0 || now - d.moveWindowStartMs >= 2_000L) {
 			d.moveWindowStartMs = now;
@@ -381,40 +415,60 @@ public final class AntiCheatManager {
 		long now = System.currentTimeMillis();
 		PlayerACData d = data(player.getUUID());
 		int ping = pingOf(player);
+		// A lag spike inflates geometric measurements; grant a short grace
+		// (mirrors onMovePacket) so a stale position never snowballs into a kick.
+		if (ping >= HIGH_PING_MS) d.grantGrace(now, 2_000L);
+		boolean geometryTrusted = !d.inGrace(now);
 
 		// 1. Reach check (eye to closest point on target AABB; survival = 3.0, allow 3.85 for lag)
 		Vec3 eye = player.getEyePosition();
 		double dist = distanceToBox(eye, target.getBoundingBox().inflate(0.35));
-		if (dist > 3.85 + reachAllowance(ping)) {
-			if (flag(player, "Reach", 7, String.format("dist=%.2f", dist), true)) return true;
+		if (isDesync(dist)) {
+			// Far past any real reach = stale/desynced packet; ignore, never flag.
+			ClaimMap.LOGGER.info("[anticheat] {} attack dist={} (desync, ignored) ping={}ms",
+					player.getScoreboardName(), String.format("%.2f", dist), ping);
+			geometryTrusted = false;
+		} else if (geometryTrusted && beyondAttackReach(dist, ping)) {
+			// At most one Reach flag per 2s window so a single burst cannot
+			// stack VL three times in one second and trigger a kick.
+			if (now - d.attackWindowStartMs >= 2_000L) {
+				d.attackWindowStartMs = now;
+				d.attackFlaggedThisWindow = false;
+			}
+			if (!d.attackFlaggedThisWindow) {
+				d.attackFlaggedThisWindow = true;
+				if (flag(player, "Reach", 7, String.format("dist=%.2f", dist), true)) return true;
+			}
 		}
 
 		// 2. WallHit check (raycast eye -> bottom/center/top of target; only flag if ALL 3 rays hit full solid opaque cubes)
-		AABB tb = target.getBoundingBox();
-		Vec3[] targets = new Vec3[] {
-				tb.getCenter(),
-				new Vec3(tb.getCenter().x, tb.minY + 0.2, tb.getCenter().z),
-				new Vec3(tb.getCenter().x, tb.maxY - 0.2, tb.getCenter().z)
-		};
-		BlockState blocking = null;
-		boolean allBlocked = true;
-		for (Vec3 pt : targets) {
-			var hit = player.level().clip(new ClipContext(
-					eye, pt, ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, player));
-			if (hit.getType() != HitResult.Type.BLOCK || hit.getLocation().distanceTo(eye) + 0.35 >= eye.distanceTo(pt)) {
-				allBlocked = false;
-				break;
+		if (geometryTrusted) {
+			AABB tb = target.getBoundingBox();
+			Vec3[] targets = new Vec3[] {
+					tb.getCenter(),
+					new Vec3(tb.getCenter().x, tb.minY + 0.2, tb.getCenter().z),
+					new Vec3(tb.getCenter().x, tb.maxY - 0.2, tb.getCenter().z)
+			};
+			BlockState blocking = null;
+			boolean allBlocked = true;
+			for (Vec3 pt : targets) {
+				var hit = player.level().clip(new ClipContext(
+						eye, pt, ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, player));
+				if (hit.getType() != HitResult.Type.BLOCK || hit.getLocation().distanceTo(eye) + 0.35 >= eye.distanceTo(pt)) {
+					allBlocked = false;
+					break;
+				}
+				BlockState bs = player.level().getBlockState(hit.getBlockPos());
+				if (!bs.isSolidRender() || !Block.isShapeFullBlock(bs.getOcclusionShape())) {
+					allBlocked = false;
+					break;
+				}
+				blocking = bs;
 			}
-			BlockState bs = player.level().getBlockState(hit.getBlockPos());
-			if (!bs.isSolidRender() || !Block.isShapeFullBlock(bs.getOcclusionShape())) {
-				allBlocked = false;
-				break;
-			}
-			blocking = bs;
-		}
-		if (allBlocked && blocking != null) {
-			if (flag(player, "WallHit", 8, "hit through " + blocking.getBlock().getName().getString(), true)) {
-				return true;
+			if (allBlocked && blocking != null) {
+				if (flag(player, "WallHit", 8, "hit through " + blocking.getBlock().getName().getString(), true)) {
+					return true;
+				}
 			}
 		}
 
@@ -426,14 +480,17 @@ public final class AntiCheatManager {
 		d.lastAttackTick = tick;
 		d.lastTargetEntityId = target.getId();
 
-		// 4. AutoClicker check (> 22 CPS in 1s window)
-		if (d.clickWindowStartMs == 0 || now - d.clickWindowStartMs >= 1_000L) {
-			d.clickWindowStartMs = now;
-			d.clicksInWindow = 1;
-		} else {
-			d.clicksInWindow++;
-			if (d.clicksInWindow > 22) {
-				if (flag(player, "AutoClicker", 5, d.clicksInWindow + " CPS", true)) return true;
+		// 4. AutoClicker check (> 22 CPS in 1s window). Skipped during a lag
+		// grace because a stalled link delivers a burst of clicks at once.
+		if (geometryTrusted) {
+			if (d.clickWindowStartMs == 0 || now - d.clickWindowStartMs >= 1_000L) {
+				d.clickWindowStartMs = now;
+				d.clicksInWindow = 1;
+			} else {
+				d.clicksInWindow++;
+				if (d.clicksInWindow > 22) {
+					if (flag(player, "AutoClicker", 5, d.clicksInWindow + " CPS", true)) return true;
+				}
 			}
 		}
 		return false;
@@ -448,11 +505,32 @@ public final class AntiCheatManager {
 		PlayerACData d = data(player.getUUID());
 		long now = System.currentTimeMillis();
 
-		// Reach check on block interaction (> 5.6 blocks, plus a ping allowance)
 		int ping = pingOf(player);
+		// A lag spike inflates measured distances; grant a short grace
+		// (mirrors onMovePacket) so stale geometry is not punished.
+		if (ping >= HIGH_PING_MS) d.grantGrace(now, 2_000L);
+		boolean checksAllowed = !d.inGrace(now);
+
+		// Reach check on block interaction (> 5.6 blocks, plus a ping allowance)
 		double dist = player.getEyePosition().distanceTo(Vec3.atCenterOf(pos));
-		if (dist > 5.6 + reachBreakAllowance(ping)) {
-			return flag(player, "ReachBreak", 6, String.format("dist=%.2f", dist), true);
+		if (isDesync(dist)) {
+			// Far past any real reach = stale/desynced packet, not a cheat.
+			// Re-sync (report at INFO) instead of stacking VL and kicking.
+			ClaimMap.LOGGER.info("[anticheat] {} block break dist={} (desync, ignored) ping={}ms",
+					player.getScoreboardName(), String.format("%.2f", dist), ping);
+			return false;
+		}
+		if (checksAllowed && beyondBreakReach(dist, ping)) {
+			// One flag per 2s window: a burst of stale packets must not push
+			// VL from 4 to 22 (and past the kick threshold) in one second.
+			if (now - d.breakWindowStartMs >= 2_000L) {
+				d.breakWindowStartMs = now;
+				d.breakFlaggedThisWindow = false;
+			}
+			if (!d.breakFlaggedThisWindow) {
+				d.breakFlaggedThisWindow = true;
+				return flag(player, "ReachBreak", 6, String.format("dist=%.2f", dist), true);
+			}
 		}
 
 		if (action == ServerboundPlayerActionPacket.Action.START_DESTROY_BLOCK) {
@@ -461,7 +539,7 @@ public final class AntiCheatManager {
 		} else if (action == ServerboundPlayerActionPacket.Action.STOP_DESTROY_BLOCK) {
 			boolean samePos = d.breakStartPos != null && d.breakStartPos.equals(pos);
 			d.breakStartPos = null;
-			if (samePos && player.onGround()) {
+			if (checksAllowed && samePos && player.onGround()) {
 				BlockState state = level.getBlockState(pos);
 				float progressPerTick = state.getDestroyProgress(player, level, pos);
 				if (progressPerTick > 0f && progressPerTick < 0.35f) {

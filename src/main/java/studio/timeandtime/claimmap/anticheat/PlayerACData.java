@@ -35,6 +35,12 @@ public final class PlayerACData {
 	public int clicksInWindow;
 	public long lastAttackTick;
 	public int lastTargetEntityId = -1;
+	// Dedup windows so one stale/desynced packet cannot pile up VL across
+	// several checks in the same second.
+	public long attackWindowStartMs;
+	public boolean attackFlaggedThisWindow;
+	public long breakWindowStartMs;
+	public boolean breakFlaggedThisWindow;
 
 	// World / mining state
 	public long breakStartMs;

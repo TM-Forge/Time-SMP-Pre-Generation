@@ -147,6 +147,16 @@ public final class WorldSelectGui {
 	}
 
 	private static void teleport(ServerPlayer player, WorldManager wm, String worldName) {
+		// A player in a duel must not change worlds, and this GUI is the only
+		// warp path that bypasses the command gate in CommandsMixin.
+		studio.timeandtime.claimmap.ClaimMap mod = studio.timeandtime.claimmap.ClaimMap.instance();
+		studio.timeandtime.claimmap.duel.DuelManager duels = mod == null ? null : mod.duels();
+		if (duels != null && duels.isReturnLocked(player.getUUID())) {
+			player.sendSystemMessage(Component.literal(duels.isWinner(player.getUUID())
+					? "§c[ท้าประลอง] กำลังดวลอยู่ — เปลี่ยนโลกไม่ได้ §7(รอครบเวลาหรือใช้ §b/pl§7)"
+					: "§c[ท้าประลอง] กำลังดวลอยู่ — เปลี่ยนโลกไม่ได้"));
+			return;
+		}
 		// Always close the world-select screen before starting the warp. The
 		// client only drops back to the game when it receives the container
 		// close packet; without it the chest screen stays open after a /wo warp.

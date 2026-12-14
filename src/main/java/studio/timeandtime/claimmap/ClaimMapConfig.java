@@ -165,6 +165,10 @@ public final class ClaimMapConfig {
 	/** Combat tagging: leaving a fight (disconnect or any dimension change) kills the player. */
 	public boolean combatTagEnabled = true;
 	public int combatTagSeconds = 30;
+	/** Duel arena ({@code /duel}): challenge, random find arena, 60s winner loot window. */
+	public boolean duelEnabled = true;
+	public int duelReturnCountdownSeconds = 60;
+	public int duelChallengeTimeoutSeconds = 120;
 	/** A creeper targeting a claim owner may break blocks inside that owner's claim. */
 	public boolean creeperBreaksOwnClaim = true;
 	/** Send resource pack push packet to connecting players automatically. */
@@ -509,6 +513,9 @@ public final class ClaimMapConfig {
 		antiCheatKickVl = getInt("antiCheatKickVl", antiCheatKickVl, 5, 200);
 		combatTagEnabled = getBool("combatTagEnabled", combatTagEnabled);
 		combatTagSeconds = getInt("combatTagSeconds", combatTagSeconds, 1, 600);
+		duelEnabled = getBool("duelEnabled", duelEnabled);
+		duelReturnCountdownSeconds = getInt("duelReturnCountdownSeconds", duelReturnCountdownSeconds, 5, 600);
+		duelChallengeTimeoutSeconds = getInt("duelChallengeTimeoutSeconds", duelChallengeTimeoutSeconds, 10, 3600);
 		itemClearWarnings = props.getProperty("itemClearWarnings", itemClearWarnings).trim();
 		itemClearMessage = props.getProperty("itemClearMessage", itemClearMessage);
 		if (itemClearMessage == null || itemClearMessage.isBlank()) {
@@ -640,6 +647,7 @@ public final class ClaimMapConfig {
 				"antiXrayEnabled", "antiXrayMode", "antiXrayMaxY", "antiXrayUpdateRadius",
 				"antiXrayHideChests", "antiCheatEnabled", "antiCheatMode", "antiCheatKickVl",
 				"combatTagEnabled", "combatTagSeconds",
+				"duelEnabled", "duelReturnCountdownSeconds", "duelChallengeTimeoutSeconds",
 				"creeperBreaksOwnClaim",
 				"statusWebEnabled", "statusWebBind", "statusWebPort", "statusWebToken",
 				"statusWebWriteRatePerSec",
@@ -740,6 +748,9 @@ public final class ClaimMapConfig {
 					case "antiCheatKickVl" -> Integer.toString(antiCheatKickVl);
 					case "combatTagEnabled" -> Boolean.toString(combatTagEnabled);
 					case "combatTagSeconds" -> Integer.toString(combatTagSeconds);
+					case "duelEnabled" -> Boolean.toString(duelEnabled);
+					case "duelReturnCountdownSeconds" -> Integer.toString(duelReturnCountdownSeconds);
+					case "duelChallengeTimeoutSeconds" -> Integer.toString(duelChallengeTimeoutSeconds);
 					case "creeperBreaksOwnClaim" -> Boolean.toString(creeperBreaksOwnClaim);
 					case "resourcePackAutoPush" -> Boolean.toString(resourcePackAutoPush);
 					case "resourcePackUrl" -> resourcePackUrl;
@@ -890,6 +901,9 @@ public final class ClaimMapConfig {
 		props.setProperty("antiCheatKickVl", Integer.toString(antiCheatKickVl));
 		props.setProperty("combatTagEnabled", Boolean.toString(combatTagEnabled));
 		props.setProperty("combatTagSeconds", Integer.toString(combatTagSeconds));
+		props.setProperty("duelEnabled", Boolean.toString(duelEnabled));
+		props.setProperty("duelReturnCountdownSeconds", Integer.toString(duelReturnCountdownSeconds));
+		props.setProperty("duelChallengeTimeoutSeconds", Integer.toString(duelChallengeTimeoutSeconds));
 		props.setProperty("creeperBreaksOwnClaim", Boolean.toString(creeperBreaksOwnClaim));
 		props.setProperty("statusWebEnabled", Boolean.toString(statusWebEnabled));
 		props.setProperty("statusWebBind", statusWebBind);

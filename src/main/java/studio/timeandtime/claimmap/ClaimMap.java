@@ -220,6 +220,11 @@ public class ClaimMap implements ModInitializer {
 		return endArena;
 	}
 
+	/** The duel arena ({@code /duel}). */
+	public studio.timeandtime.claimmap.duel.DuelManager duels() {
+		return duelManager;
+	}
+
 	private volatile MinecraftServer server;
 	private ClaimMapConfig config;
 	private ServerSettings serverSettings;
@@ -254,6 +259,7 @@ public class ClaimMap implements ModInitializer {
 	private TeleportManager teleports;
 	private HomeManager homeManager;
 	private studio.timeandtime.claimmap.world.WorldManager worldManager;
+	private studio.timeandtime.claimmap.duel.DuelManager duelManager;
 	private LandPriceService landPrices;
 	private GroundItemCleaner groundItemCleaner;
 	private TabListManager tabListManager;
@@ -278,6 +284,7 @@ public class ClaimMap implements ModInitializer {
 		config.load();
 		serverSettings = new ServerSettings();
 		worldManager = new studio.timeandtime.claimmap.world.WorldManager(config);
+		duelManager = new studio.timeandtime.claimmap.duel.DuelManager(config, worldManager);
 		regions = new RegionManager(config);
 		regions.load();
 		links = new LinkManager(config);
@@ -469,6 +476,7 @@ public class ClaimMap implements ModInitializer {
 			if (orders != null) orders.pruneHistory(System.currentTimeMillis());
 			if (staticAntiCheat != null) staticAntiCheat.tick(srv);
 			if (staticCombatTag != null) staticCombatTag.tick(srv);
+			if (duelManager != null) duelManager.tick(srv);
 			if (staticPlaytime != null) staticPlaytime.tick(srv);
 			if (staticPlaced != null) staticPlaced.tick(srv);
 			dynamicDistance.tick(srv);
@@ -514,6 +522,8 @@ public class ClaimMap implements ModInitializer {
 		new PortalGate(worldManager).register();
 		spawnProtection = new WorldSpawnProtection(config.dataDir());
 		spawnProtection.register();
+		duelManager.register();
+		new studio.timeandtime.claimmap.duel.DuelCommands(duelManager).register();
 		groundItemCleaner = new GroundItemCleaner(config);
 		authGate.registerHooks();
 

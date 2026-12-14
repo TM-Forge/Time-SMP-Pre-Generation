@@ -32,10 +32,11 @@ public final class HelpGui {
 	}
 
 	private static final List<String> NAMES = List.of(
-			"help", "wo", "main",
+			"help", "wo", "main", "lobby",
 			"pay", "price", "sell", "buy", "ah", "order",
 			"map", "claim", "home", "sethome", "delhome",
 			"mail", "tpa", "sb", "skin",
+			"duel", "pl",
 			"worlds", "twhite", "timesmp");
 
 	public static List<String> names() {
@@ -73,6 +74,18 @@ public final class HelpGui {
 					List.of("/main"),
 					"วาร์ปกลับโลกหลัก (main) ณ ตำแหน่งเดิมของคุณ",
 					"ฟรี", "รอวาร์ป 5 วินาที", "/main", List.of("wo"));
+			case "lobby" -> new CommandInfo("lobby", "พื้นฐาน",
+					List.of("/lobby"),
+					"วาร์ปกลับโลก Lobby (จุดเกิดหลัก)",
+					"ฟรี", "รอวาร์ป 5 วินาที", "/lobby", List.of("wo", "main"));
+			case "duel" -> new CommandInfo("duel", "สังคม & เดินทาง",
+					List.of("/duel", "/duel open", "/duel accept <ชื่อผู้เล่น>", "/duel cancel"),
+					"ท้าประลอง: เปิดคำท้าให้ทุกคน คนแรกที่กดรับเป็นคู่ต่อสู้ — วาร์ปไปโลก find จุดสุ่มเดียวกัน หันหน้า คุ้มครอง 30 วิ แล้วสู้กัน ผู้แพ้กลับ lobby ผู้ชนะมีเวลา 60 วิเก็บของ",
+					"ฟรี", "ไม่มี", "/duel accept Steve", List.of("pl", "main"));
+			case "pl" -> new CommandInfo("pl", "สังคม & เดินทาง",
+					List.of("/pl"),
+					"หลังชนะการดวล: กลับสู่โลก/ตำแหน่งล่าสุดก่อนท้าทันที (ใช้ได้เฉพาะผู้ชนะ)",
+					"ฟรี", "ไม่มี", "/pl", List.of("duel"));
 			case "pay" -> new CommandInfo("pay", "เศรษฐกิจ",
 					List.of("/pay <ชื่อผู้เล่น> <จำนวน>"),
 					"โอนเงินให้ผู้เล่นคนอื่น (ใส่ทศนิยมได้ 2 ตำแหน่ง)",
@@ -246,6 +259,13 @@ public final class HelpGui {
 						Component.literal("§e/delhome <ชื่อ> §7- ลบจุดเซฟบ้าน"),
 						Component.literal("§7ค่าใช้จ่าย: §aฟรี"),
 						Component.literal("§8[คลิก] ดูรายละเอียด /delhome"))));
+		container.setItem(34, zoneButton(GuiButtons.SWORD, "§6§lท้าประลอง §f(/duel)",
+				List.of(
+						Component.literal("§e/duel §7- เปิดเมนูท้าประลอง"),
+						Component.literal("§e/duel accept <ชื่อ> §7- รับคำท้า"),
+						Component.literal("§7สู้ในโลก §ffind §7จุดสุ่มเดียวกัน คุ้มครอง §f30 §7วิ"),
+						Component.literal("§7ผู้ชนะมีเวลา §f60 §7วิเก็บของ (§b/pl §7กลับก่อนได้)"),
+						Component.literal("§8[คลิก] เปิดเมนูท้าประลอง"))));
 
 		// ---- zone 4: social & travel --------------------------------------
 		container.setItem(37, zoneButton(GuiButtons.PARCEL, "§d§lกล่องพัสดุ §f(/mail)",
@@ -325,6 +345,7 @@ public final class HelpGui {
 						case 28 -> runCommand(sp, "map");
 						case 30 -> runCommand(sp, "home");
 						case 32 -> openDetail(sp, "delhome", config);
+						case 34 -> runCommand(sp, "duel");
 						case 37 -> runCommand(sp, "mail");
 						case 39 -> runCommand(sp, "tpa");
 						case 41 -> {

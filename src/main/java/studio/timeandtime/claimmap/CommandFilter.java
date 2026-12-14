@@ -16,7 +16,17 @@ public final class CommandFilter {
 			"claim", "timesmp", "map", "help",
 			"sethome", "delhome", "home", "d",
 			"tpa", "tpaccept", "tpdeny", "tpacancel",
-			"main", "sb", "wo", "skin"
+			"main", "sb", "wo", "skin",
+			"duel", "lobby", "pl"
+	);
+
+	/**
+	 * Commands that move a player to another world and are therefore blocked
+	 * while a duel return-lock is active. Checked in {@code CommandsMixin} so
+	 * the player gets a clear warning instead of a silent no-op.
+	 */
+	public static final Set<String> WORLD_CHANGE_COMMANDS = Set.of(
+			"main", "lobby", "wo", "home", "sethome", "delhome", "tpa", "tpaccept"
 	);
 
 	public static final Set<String> ALLOWED_WHISPER_COMMANDS = Set.of(

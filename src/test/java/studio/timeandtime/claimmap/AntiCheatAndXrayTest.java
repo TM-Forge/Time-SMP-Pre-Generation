@@ -39,6 +39,33 @@ class AntiCheatAndXrayTest {
 	}
 
 	@Test
+	void desyncCeilingTreatsImpossibleDistancesAsStale() {
+		// 35 blocks (the "Alone" kick) is impossible for a real client and must
+		// be re-synced, never flagged.
+		assertTrue(AntiCheatManager.isDesync(35.93));
+		assertFalse(AntiCheatManager.isDesync(AntiCheatManager.DESYNC_CEILING));
+		assertFalse(AntiCheatManager.isDesync(4.0));
+	}
+
+	@Test
+	void pingAwareReachLimits() {
+		// No lag: the vanilla-ish thresholds are exact, and an equal distance is
+		// never "beyond".
+		assertFalse(AntiCheatManager.beyondAttackReach(3.85, 0));
+		assertTrue(AntiCheatManager.beyondAttackReach(3.86, 0));
+		assertFalse(AntiCheatManager.beyondBreakReach(5.6, 0));
+		assertTrue(AntiCheatManager.beyondBreakReach(5.61, 0));
+
+		// High ping widens the allowance, so a distance that would be flagged on
+		// a clean connection is allowed for a laggy player.
+		// ping=500 → +0.7 attack reach (limit 4.55) and +1.0 break reach (limit 6.6).
+		assertFalse(AntiCheatManager.beyondAttackReach(4.5, 500));
+		assertTrue(AntiCheatManager.beyondAttackReach(4.56, 500));
+		assertFalse(AntiCheatManager.beyondBreakReach(6.5, 500));
+		assertTrue(AntiCheatManager.beyondBreakReach(6.61, 500));
+	}
+
+	@Test
 	void revealAroundSkipsPositionsOutsideBuildHeight() {
 		// Overworld range is -64..319. Breaking a block at y=-63 used to scan
 		// down to y=-66 and crash ChunkHolder.blockChanged with

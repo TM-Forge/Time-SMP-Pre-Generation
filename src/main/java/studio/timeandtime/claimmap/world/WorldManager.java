@@ -1380,6 +1380,74 @@ public final class WorldManager {
 		}
 	}
 
+	/**
+	 * Loads (if needed) and returns a managed world's live {@link ServerLevel}.
+	 * Runs on the server thread when called from elsewhere. Used by the duel
+	 * system to warp into a world without going through the world's saved
+	 * position.
+	 */
+	public ServerLevel loadAndGetLevel(String worldName) {
+		try {
+			return onServer(() -> {
+				WorldDefinition def = require(worldName);
+				if (!def.loaded()) loadLocked(def);
+				if (def.level == null) throw new IllegalStateException("โลก " + worldName + " ยังโหลดไม่เสร็จ");
+				return def.level;
+			});
+		} catch (RuntimeException e) {
+			throw e;
+		} catch (Exception e) {
+			throw new IllegalStateException("โหลดโลก " + worldName + " ไม่สำเร็จ: " + e.getMessage(), e);
+		}
+	}
+
+	/** The name of the managed world that owns {@code level}, or {@code null}. */
+	public String managedWorldName(ServerLevel level) {
+		WorldDefinition def = definitionOf(level);
+		return def == null ? null : def.name();
+	}
+
+	/**
+	 * A custom teleport to an explicit position that deliberately does <b>not</b>
+	 * touch the destination world's saved position. The duel system uses it so
+	 * the random duel arena never overwrites a player's permanent position in
+	 * {@code find} (which they need to return to later).
+	 *
+	 * @param saveOriginPosition when true, remembers the player's current
+	 *                           position first (the same behaviour as
+	 *                           {@code /main}/{@code /wo}); the duel passes
+	 *                           {@code false} on the way back so a warp out of
+	 *                           {@code find} cannot clobber {@code find}'s saved
+	 *                           position.
+	 */
+	public void teleportToPosition(ServerLevel destination, ServerPlayer player,
+			double x, double y, double z, float yaw, float pitch, boolean saveOriginPosition) {
+		if (destination == null || player == null) return;
+		if (saveOriginPosition) recordPlayerCurrentWorldPosition(player);
+		TeleportTransition transition = new TeleportTransition(destination, new Vec3(x, y, z), Vec3.ZERO,
+				yaw, pitch, Set.of(), TeleportTransition.PLACE_PORTAL_TICKET);
+		ServerPlayer moved = player.teleport(transition);
+		if (moved == null) {
+			player.teleportTo(destination, x, y, z, Set.of(), yaw, pitch, true);
+		}
+	}
+
+	/** {@code /lobby}: warps to the lobby world (blocked by the duel return-lock). */
+	public void teleportToLobby(ServerPlayer player) {
+		if (player == null) return;
+		if (isLobby(player.level())) {
+			player.sendSystemMessage(Component.literal("คุณอยู่ในโลก Lobby อยู่แล้ว"));
+			return;
+		}
+		try {
+			WorldDefinition def = require("lobby");
+			loadLocked(def);
+			teleportLocked(player, def);
+		} catch (Exception e) {
+			player.sendSystemMessage(Component.literal("§c[lobby] " + e.getMessage()));
+		}
+	}
+
 	public void teleportToMainWorld(ServerPlayer player) {
 		MinecraftServer s = server;
 		if (s == null) throw new IllegalStateException("เซิร์ฟเวอร์ยังไม่พร้อม");
@@ -1669,6 +1737,16 @@ public final class WorldManager {
 				return 0;
 			}
 			teleportToMainWorld(p);
+			return 1;
+		}));
+
+		dispatcher.register(Commands.literal("lobby").executes(ctx -> {
+			ServerPlayer p = ctx.getSource().getPlayer();
+			if (p == null) {
+				ctx.getSource().sendFailure(Component.literal("คำสั่งนี้ใช้ได้เฉพาะผู้เล่น"));
+				return 0;
+			}
+			teleportToLobby(p);
 			return 1;
 		}));
 

@@ -74,6 +74,16 @@ public final class GroundItemCleaner {
 			worlds++;
 			for (Entity entity : level.getAllEntities()) {
 				if (entity instanceof ItemEntity item && item.isAlive() && !item.isRemoved()) {
+					// Duel drops are cleaned by their own 60s timer
+					// (DuelManager.tick) and must not be swept early by the
+					// 30-minute round. If the server restarted mid-duel the
+					// duel state is gone, so only keep protecting them for the
+					// intended 60s window; older ones fall through and are
+					// swept normally instead of lingering forever.
+					if (item.entityTags().contains(studio.timeandtime.claimmap.duel.DuelManager.DUEL_DROP_TAG)
+							&& item.getAge() < 60 * 20) {
+						continue;
+					}
 					items.add(item);
 				}
 			}

@@ -107,6 +107,24 @@ public final class CombatTagManager {
 	 */
 	public void killIfTagged(ServerPlayer player, String reason) {
 		if (player == null || !inCombat(player.getUUID())) return;
+		doKill(player, reason);
+	}
+
+	/**
+	 * Kills a player directly, ignoring whether they are currently combat-tagged.
+	 *
+	 * <p>The duel system uses this to enforce "leaving mid-duel = loss + death"
+	 * even during the 30s preparation window, when a player has not yet been hit
+	 * and therefore has no combat tag. Everything else (dropping loot, the
+	 * server-thread kill and the logout fallback) is identical to
+	 * {@link #killIfTagged(ServerPlayer, String)}.
+	 */
+	public void killNow(ServerPlayer player, String reason) {
+		if (player == null) return;
+		doKill(player, reason);
+	}
+
+	private void doKill(ServerPlayer player, String reason) {
 		clear(player.getUUID());
 		MinecraftServer server = player.level().getServer();
 		if (server == null) return;
@@ -155,7 +173,8 @@ public final class CombatTagManager {
 	 */
 	private void dropAtLogout(ServerPlayer player, ServerLevel level, BlockPos pos,
 			String name, String reason, List<ItemStack> loot) {
-		if (loot.isEmpty() || player.isDeadOrDying()) return;
+		int xp = Math.max(0, player.totalExperience);
+		if (player.isDeadOrDying()) return;
 		if (!player.isRemoved() && player.isAlive()) {
 			// The queued kill did run after all — let the normal death drop the loot.
 			performKill(player, reason);
@@ -168,6 +187,13 @@ public final class CombatTagManager {
 		notifyCombatLog(name, reason);
 		for (ItemStack stack : loot) {
 			Block.popResource(level, pos, stack);
+		}
+		// Vanilla drops experience as orbs on death; the fallback wiped the
+		// inventory in place, so spawn the orbs too instead of silently deleting
+		// the logger's XP.
+		if (xp > 0) {
+			net.minecraft.world.entity.ExperienceOrb.award(level,
+					net.minecraft.world.phys.Vec3.atCenterOf(pos), xp);
 		}
 	}
 

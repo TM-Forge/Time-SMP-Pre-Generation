@@ -25,6 +25,7 @@ import studio.timeandtime.claimmap.world.PortalRouting;
 import studio.timeandtime.claimmap.world.WorldConfig;
 import studio.timeandtime.claimmap.world.WorldDefinition;
 import studio.timeandtime.claimmap.world.WorldManager;
+import studio.timeandtime.claimmap.duel.DuelManager;
 
 /**
  * Enforces Nether/The End access per world.
@@ -99,6 +100,15 @@ public final class PortalGate {
 		if (gate == null || entity == null || portal == null) return false;
 		Level level = entity.level();
 		if (level == null || level.isClientSide()) return false;
+		// A duelling player may not leave the arena through any portal.
+		if (entity instanceof ServerPlayer sp) {
+			DuelManager duels = ClaimMap.instance() == null ? null : ClaimMap.instance().duels();
+			if (duels != null && duels.isReturnLocked(sp.getUUID())) {
+				sp.sendSystemMessage(Component.literal(
+						"§c[ท้าประลอง] กำลังดวลอยู่ — ใช้พอร์ทัลไม่ได้ (รอครบเวลาหรือใช้ /pl)"));
+				return true;
+			}
+		}
 		if (portal instanceof NetherPortalBlock) {
 			return gate.netherBlocked(level);
 		}
