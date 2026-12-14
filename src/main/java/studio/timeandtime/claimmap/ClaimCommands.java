@@ -1434,7 +1434,7 @@ public final class ClaimCommands {
 		// Never reveal the owner's name — players only learn whether the cell is
 		// free, theirs, or already taken by someone else.
 		String owner = c == null ? "free"
-				: (c.isOwner(player.getUUID()) ? "you" : "claimed by another player");
+				: (c.isOwner(player.getUUID().toString()) ? "you" : "claimed by another player");
 		src.sendSuccess(() -> Component.literal("Cell " + id + " -> " + owner + " (claimed " + regions.countClaimedBy(player.getUUID().toString())
 				+ " by you)"), false);
 		return 1;
