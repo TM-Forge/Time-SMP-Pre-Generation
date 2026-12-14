@@ -1432,22 +1432,6 @@ public final class WorldManager {
 		}
 	}
 
-	/** {@code /lobby}: warps to the lobby world (blocked by the duel return-lock). */
-	public void teleportToLobby(ServerPlayer player) {
-		if (player == null) return;
-		if (isLobby(player.level())) {
-			player.sendSystemMessage(Component.literal("คุณอยู่ในโลก Lobby อยู่แล้ว"));
-			return;
-		}
-		try {
-			WorldDefinition def = require("lobby");
-			loadLocked(def);
-			teleportLocked(player, def);
-		} catch (Exception e) {
-			player.sendSystemMessage(Component.literal("§c[lobby] " + e.getMessage()));
-		}
-	}
-
 	public void teleportToMainWorld(ServerPlayer player) {
 		MinecraftServer s = server;
 		if (s == null) throw new IllegalStateException("เซิร์ฟเวอร์ยังไม่พร้อม");
@@ -1737,16 +1721,6 @@ public final class WorldManager {
 				return 0;
 			}
 			teleportToMainWorld(p);
-			return 1;
-		}));
-
-		dispatcher.register(Commands.literal("lobby").executes(ctx -> {
-			ServerPlayer p = ctx.getSource().getPlayer();
-			if (p == null) {
-				ctx.getSource().sendFailure(Component.literal("คำสั่งนี้ใช้ได้เฉพาะผู้เล่น"));
-				return 0;
-			}
-			teleportToLobby(p);
 			return 1;
 		}));
 

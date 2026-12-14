@@ -17,7 +17,7 @@ public final class CommandFilter {
 			"sethome", "delhome", "home", "d",
 			"tpa", "tpaccept", "tpdeny", "tpacancel",
 			"main", "sb", "wo", "skin",
-			"duel", "lobby", "pl"
+			"duel", "pl"
 	);
 
 	/**
