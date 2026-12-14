@@ -66,8 +66,12 @@ public abstract class CommandsMixin {
 		ci.cancel();
 	}
 
-	@Inject(method = "performPrefixedCommand", at = @At("HEAD"), cancellable = true)
-	private void claimmap$gateCommands(CommandSourceStack source, String command, CallbackInfo ci) {
+	@Inject(method = "performCommand", at = @At("HEAD"), cancellable = true)
+	private void claimmap$gateCommands(com.mojang.brigadier.ParseResults<CommandSourceStack> parse, String command, CallbackInfo ci) {
+		// Player chat commands call Commands.performCommand directly
+		// (ServerGamePacketListenerImpl.performUnsignedChatCommand), not
+		// performPrefixedCommand, and performPrefixedCommand forwards here too.
+		CommandSourceStack source = parse.getContext().getSource();
 		ServerPlayer player = source.getPlayer();
 		if (player == null) return;
 		ClaimMap mod = ClaimMap.instance();
