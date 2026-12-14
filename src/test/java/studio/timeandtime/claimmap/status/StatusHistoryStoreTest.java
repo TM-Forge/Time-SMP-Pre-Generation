@@ -26,7 +26,7 @@ class StatusHistoryStoreTest {
 		StatusSnapshot.PowerInfo power = new StatusSnapshot.PowerInfo(
 				55.5, 14.6, 22.0, 0.85, "Idle", 4.0, "บาท");
 		List<StatusSnapshot.WorldUsage> worlds = List.of(
-				new StatusSnapshot.WorldUsage("main", "main", 1, 6.28, 11.0, 188, 59));
+				new StatusSnapshot.WorldUsage("main", "main", 1, 6.28, 11.0, 188, 59, "06:30", 3, "day"));
 		StatusSnapshot.PlayerInfo steve = new StatusSnapshot.PlayerInfo(
 				"Steve", "main", "minecraft:overworld",
 				new StatusSnapshot.AreaInfo("area-1", "Alex", 3),
