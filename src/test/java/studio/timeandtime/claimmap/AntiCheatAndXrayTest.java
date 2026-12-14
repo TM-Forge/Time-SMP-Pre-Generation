@@ -6,6 +6,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import studio.timeandtime.claimmap.anticheat.AntiCheatManager;
 import studio.timeandtime.claimmap.anticheat.ViolationStore;
+import studio.timeandtime.claimmap.antixray.AntiXrayUpdater;
 
 import java.nio.file.Path;
 
@@ -35,6 +36,17 @@ class AntiCheatAndXrayTest {
 		AABB box = new AABB(0, 0, 0, 1, 2, 1);
 		assertEquals(0.0, AntiCheatManager.distanceToBox(new Vec3(0.5, 1.0, 0.5), box), 1e-6);
 		assertEquals(3.0, AntiCheatManager.distanceToBox(new Vec3(4.0, 1.0, 0.5), box), 1e-6);
+	}
+
+	@Test
+	void revealAroundSkipsPositionsOutsideBuildHeight() {
+		// Overworld range is -64..319. Breaking a block at y=-63 used to scan
+		// down to y=-66 and crash ChunkHolder.blockChanged with
+		// "Index -1 out of bounds for length 24".
+		assertTrue(AntiXrayUpdater.withinBuildHeight(-64, -64, 320));
+		assertTrue(AntiXrayUpdater.withinBuildHeight(319, -64, 320));
+		assertFalse(AntiXrayUpdater.withinBuildHeight(-65, -64, 320));
+		assertFalse(AntiXrayUpdater.withinBuildHeight(320, -64, 320));
 	}
 
 	@Test
