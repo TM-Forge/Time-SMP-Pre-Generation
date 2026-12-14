@@ -13,7 +13,6 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.effect.MobEffects;
-import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.chunk.ChunkAccess;
@@ -631,7 +630,9 @@ public final class WorldSpawnProtection {
 
 			int cx = rx >> 4;
 			int cz = rz >> 4;
-			level.getChunkSource().addTicketWithRadius(net.minecraft.server.level.TicketType.PLAYER_SPAWN, new ChunkPos(cx, cz), 1);
+			// Force-load only for this read. A PLAYER_SPAWN ticket would pin the
+			// chunk for the whole server lifetime and, run from the duel-arena
+			// search (up to 40 attempts per call), leak loaded chunks over time.
 			ChunkAccess chunk = level.getChunkSource().getChunk(cx, cz, ChunkStatus.FULL, true);
 			if (chunk == null) continue;
 
@@ -677,7 +678,7 @@ public final class WorldSpawnProtection {
 		if (sp == null) sp = new BlockPos(0, 64, 0);
 		int cx = sp.getX() >> 4;
 		int cz = sp.getZ() >> 4;
-		level.getChunkSource().addTicketWithRadius(net.minecraft.server.level.TicketType.PLAYER_SPAWN, new ChunkPos(cx, cz), 1);
+		// Force-load only for this read; see findRandomSafeLocation above.
 		ChunkAccess chunk = level.getChunkSource().getChunk(cx, cz, ChunkStatus.FULL, true);
 		int fbY = sp.getY();
 		if (chunk != null) {
