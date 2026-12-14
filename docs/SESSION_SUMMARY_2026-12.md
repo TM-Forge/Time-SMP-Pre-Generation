@@ -368,3 +368,40 @@ tmux new-session -d -s mc "cd $PWD && TIMESMP_SUPERVISOR=1 ./run.sh"
 - การเตะ "Floating is not enabled" ยัง **เป็นไปได้** เพราะคง `allow-flight=false`; ต่างแค่ตอนนี้จะ **แจ้งเตือนทาง Discord** ทุกครั้งที่เกิดขึ้น
 - การบินด้วย elytra/จรวด/creative ไม่ถูกเตะอยู่แล้วทั้งสองโหมด (vanilla ยกเว้น `isFallFlying`/`mayfly`)
 - ยังคง TML identifier + เครดิต upstream ครบถ้วน
+
+---
+
+## 14. ท้าประลอง (/duel) + แก้ anti-cheat เตะผิด (2026-12-14)
+
+commit `edc35e5` (branch `main`)
+
+### ระบบท้าประลอง
+- `/duel` เปิด GUI: ลงท้าทุกคน หรือกดรับคำท้า (ใครกดรับก่อนได้เป็นคู่ต่อสู้) — ไม่มีเดิมพัน
+- วาร์ปทั้งคู่ไป**บล็อกเดียวกัน**ในโลก `find` (ห่าง 0 บล็อก หันหน้า yaw ต่าง 180°) จุดสุ่มจาก
+  `random_spawn_radius` ของโลก find (**10000**), สุ่มซ้ำไม่ตกไปจุดเกิด
+- ใช้คุ้มครองเกิด 30 วิ เป็นช่วงเตรียมตัวแล้วประกาศ "เริ่มต่อสู้ได้เลย!" — **ไม่จำกัดเวลาดวล**
+- ผู้แพ้ตาย ของร่วง (survival) แล้ว respawn lobby ตามระบบเดิม
+- ผู้ชนะนับ **60 วิ** เก็บของ: ระหว่างดวล+นับถอยหลัง **ล็อกการเปลี่ยนโลกทุกช่องทาง**
+  (`/main` `/lobby` `/wo` home/tpa พอร์ทัล และ GUI เลือกโลก) พร้อมขึ้นข้อความเตือน; `/pl`
+  ใช้ได้เฉพาะผู้ชนะเพื่อกลับก่อนกำหนด; ครบเวลา auto-warp กลับโลก/ตำแหน่งก่อนท้า
+- ออกเกมกลางดวล = **แพ้ + ตายทันที** (`CombatTagManager.killNow` ข้ามเงื่อนไข combat tag)
+- ของที่ร่วงจากการดวลติด tag `timesmp_duel_drop`: หายเองใน 60 วิ (ผู้ชนะกลับ) และ
+  `GroundItemCleaner` ข้ามไม่ให้รอบล้างไอเท็ม (~30 นาที) กวาด (ข้ามเฉพาะอายุ < 60 วิ กัน leak หลังรีสตาร์ท)
+- snapshot/restore ตำแหน่ง `find` เดิม (คงไว้ ห้ามอัปเดต) เพื่อกลับไปหาของได้
+- XP ตกเป็น orb ปกติทั้ง path ตายจริงและ fallback (`ExperienceOrb.award`)
+- เพิ่มคีย์ config: `duelEnabled=true`, `duelReturnCountdownSeconds=60`, `duelChallengeTimeoutSeconds=120`
+- เพิ่มการ์ด help `/duel` `/pl` `/lobby` + ปุ่ม `button_sword` / `button_duel`
+  (ไอคอนเป็น placeholder — แทนที่ได้ที่ `icons/button_sword.png`, `icons/button_duel.png`)
+
+### แก้ anti-cheat เตะผิด (เคส `Alone` dist=35.93 ping=993ms)
+→ เป็น **false positive** จาก ping สูงเกือบ 1 วิ แล้ว `Timer`/`ReachBreak` สะสม VL ทะลุ 20
+- ping ≥ 500 ms → `grantGrace(2s)` แล้วข้ามการเช็คเชิงเรขาคณิต (รวม AutoClicker)
+- ระยะที่วัดได้ **> 16 บล็อก** ถือเป็น packet เก่า/desync → log INFO + ไม่แฟล็ก (ไม่สะสม VL)
+- dedup `Reach`/`ReachBreak` สูงสุด 1 ครั้ง/2 วิ
+- แก้คอมเมนต์ `Timer` ที่ขัดกับโค้ด (โค้ดใช้ threshold `> 75`)
+
+### สถานะ
+- Push แล้ว `edc35e5` — CI กำลัง build
+- **ยังไม่ deploy / ยังไม่ restart** เซิร์ฟเวอร์ (รอคำสั่ง)
+- ต้องแก้ที่ตัวเซิร์ฟเวอร์ตอน deploy: `mcserver/worlds/find/world.json` ตั้ง
+  `random_spawn_radius` จาก 5000 → **10000** (แก้ไฟล์ไว้แล้ว รอ restart ให้มีผล)
