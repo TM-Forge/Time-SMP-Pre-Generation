@@ -45,7 +45,6 @@ public final class DuelManager {
 	public static final String DUEL_DROP_TAG = "timesmp_duel_drop";
 
 	private static final int ARENA_RADIUS_FALLBACK = 10000;
-	private static final int ARENA_ATTEMPTS = 50;
 	private static final int DROP_TAG_RADIUS = 6;
 
 	private final ClaimMapConfig config;
@@ -248,10 +247,12 @@ public final class DuelManager {
 			radius = findDef.config().randomSpawnRadius();
 		}
 
-		BlockPos arena = null;
-		for (int i = 0; i < ARENA_ATTEMPTS && arena == null; i++) {
-			arena = WorldSpawnProtection.findRandomSafeLocation(findLevel, -radius, radius, -radius, radius);
-		}
+		// A single search picks one safe block and both fighters spawn on it:
+		// findRandomSafeLocation already samples several candidate columns
+		// internally, so no outer retry loop is needed. (The old 50-iteration
+		// loop multiplied the synchronous 3x3 chunk generation per attempt and
+		// stalled the server — dozens of loads for every duel.)
+		BlockPos arena = WorldSpawnProtection.findRandomSafeLocation(findLevel, -radius, radius, -radius, radius);
 		if (arena == null) {
 			challenges.remove(challenger.getUUID());
 			broadcast("§c[ท้าประลอง] หาพื้นที่ดวลไม่สำเร็จ ลองเปิดคำท้าใหม่อีกครั้ง");
