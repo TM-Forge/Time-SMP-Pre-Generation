@@ -137,13 +137,26 @@ flowchart TD
 - **คำสั่งแอดมินในเกม (OP level 4):**
   - `/ac status` — ดูสถานะ Anti-Cheat & Anti-Xray, จำนวน alert 24 ชม. ล่าสุด
   - `/ac mode <monitor|enforce|off>` — สลับโหมดทันทีโดยไม่ต้องรีสตาร์ท
-  - `/ac xray <off|1|2>` — สลับโหมด Anti-Xray (มีผลกับ chunk ใหม่ที่ส่งทันที)
+  - `/ac xray <off|1>` — สลับโหมด Anti-Xray (มีผลกับ chunk ใหม่ที่ส่งทันที)
+  - `/ac freecam <on|off>` — เปิด/ปิดตัวกัน Freecam/Freeview (ดู §4.3)
   - `/ac alerts [on|off]` — เปิด/ปิดการรับข้อความแจ้งเตือนในแชทของ OP
   - `/ac vl <player>` — ดูคะแนน VL ปัจจุบันและประวัติล่าสุดของผู้เล่น
   - `/ac clear <player>` — ล้าง VL ของผู้เล่น
 - **หน้าเว็บ Dashboard (Read-only / Admin):**
   - เพิ่ม API `/api/anticheat` และ `/api/anticheat.csv` (30 วัน)
   - แสดงตาราง Violation ล่าสุด + สถิติการขุดแร่หายากต่อผู้เล่น (Mining Ratio)
+
+### 4.3 ตัวกัน Freecam / Freeview (Occlusion ตามตาผู้เล่น)
+
+Anti-Xray ปกติซ่อนเฉพาะแร่ที่ถูกหินปิดทึบ 6 ด้าน แต่กล้อง Freecam (หรือ Freeview) ออกจากตัวผู้เล่นได้ จึงยังมองเห็น **ฐานใต้ดิน, เหมืองที่น้ำท่วม, และหีบที่ฝังอยู่** ได้ ตัวกัน Freecam ปิดช่องนี้โดยให้การซ่อนขึ้นกับ **ตำแหน่งตาของผู้เล่นที่รับ chunk นั้นจริง ๆ**:
+
+- ตอนสร้าง chunk packet ต่อผู้เล่นหนึ่งคน (`PlayerChunkSender.sendChunk`) จะรู้ว่ากำลังส่งให้ใคร (ผ่าน ThreadLocal `ChunkSendContext`) แล้วส่ง `ServerPlayer` เข้า `AntiXrayEngine.obfuscateSection`
+- ทำ **flood-fill แบบ 6 ทิศ** จากตาผู้เล่นผ่านช่องที่ "ผ่านได้" (ไม่ทึบแสงเต็มก้อน) โดยจำกัดรัศมี + จำนวนโหนด (กัน tick ค้าง)
+- บล็อกในชุดที่ต้องซ่อน (แร่, หีบ/container, **น้ำ/ลาวา**, **บล็อกก่อสร้าง**) ที่ **ไม่มีด้านใดเปิดสู่อากาศที่ตาเอื้อมถึง** จะถูกซ่อน (แทนด้วยหิน/deepslate/netherrack)
+- เพราะการซ่อนขึ้นกับตำแหน่งตา chunk ที่ได้รับผลจะถูก **ส่งซ้ำเมื่อตาขยับไกลพอ** (`antiFreecamResendDistance`) และส่งซ้ำอีกครั้งเมื่อ chunk หลุดรัศมี เพื่อให้ไคลเอนต์ได้บล็อกจริงคืน
+- ข้ามผู้เล่น **creative / spectator** (บินได้) เพราะกฎนี้สมมติผู้เล่นยืนอยู่กับที่
+- ปรับได้ด้วย `antiFreecamRadius`, `antiFreecamHideBuilds`, `antiFreecamHideFluids` และปิดทั้งระบบด้วย `/ac freecam off`
+- ยังคง **ไม่แตะ `LevelChunk` จริง** (obfuscate บนสำเนา `LevelChunkSection`) จึงปลอดภัยกับ `c2me` / `lithium` เหมือนเดิม
 
 ---
 
@@ -177,6 +190,7 @@ flowchart TD
 
 ### 5.3 ไฟล์เดิมที่ต้องแก้เล็กน้อย
 - **`ClaimMapConfig.java`**: เพิ่ม config keys `antiXrayEnabled`, `antiXrayMode` (default `2`), `antiXrayMaxY` (default `64`), `antiXrayUpdateRadius` (default `2`), `antiXrayHideChests` (default `true`), `antiCheatEnabled`, `antiCheatMode` (default `monitor`), `antiCheatKickVl` (default `30`), `discordAlertChannelId`
+  - เพิ่มชุดคีย์ของตัวกัน Freecam: `antiFreecamEnabled` (default `true`), `antiFreecamRadius` (default `24`), `antiFreecamResendDistance` (default `16`), `antiFreecamHideBuilds` (default `true`), `antiFreecamHideFluids` (default `true`)
 - **`ClaimMap.java`**: Initialize `AntiXrayEngine`, `AntiCheatManager`, ผูก event `SERVER_STARTED` (สร้าง lookup table), `END_SERVER_TICK` (VL decay + prune offline players), และส่ง grace window เมื่อ `TeleportManager` / `HomeManager` / `WorldManager` วาร์ปผู้เล่น
 - **`ServerExplosionMixin.java`**: เรียก `AntiXrayUpdater.revealAround` และให้ grace window กับผู้เล่นที่โดนแรงระเบิด
 - **`DiscordBridge.java`**: เพิ่มเมธอด `sendAlert(String message)` ไปยัง `discordAlertChannelId` (ถ้าตั้งค่าไว้)
