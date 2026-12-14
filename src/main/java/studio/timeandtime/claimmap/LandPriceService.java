@@ -7,6 +7,7 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.function.LongSupplier;
 
 /**
  * Manages dynamic land/cell pricing with natural market fluctuations.
@@ -25,21 +26,28 @@ public class LandPriceService {
 	public static final double DECAY_PER_MS = (double) DECAY_PER_HOUR / (60.0 * 60.0 * 1000.0);
 
 	private final Path file;
+	private final LongSupplier clock;
 	private long currentPrice = MIN_PRICE;
-	private long lastUpdateTime = System.currentTimeMillis();
+	private long lastUpdateTime;
 
+	/** Uses the system clock; the {@link LongSupplier} overload exists for tests. */
 	public LandPriceService(Path file, int initialClaimedCount) {
+		this(file, initialClaimedCount, System::currentTimeMillis);
+	}
+
+	public LandPriceService(Path file, int initialClaimedCount, LongSupplier clock) {
 		this.file = file;
+		this.clock = clock;
 		load(initialClaimedCount);
 	}
 
 	public synchronized long currentPrice() {
-		applyDecay(System.currentTimeMillis());
+		applyDecay(clock.getAsLong());
 		return currentPrice;
 	}
 
 	public synchronized void onCellPurchased() {
-		long now = System.currentTimeMillis();
+		long now = clock.getAsLong();
 		applyDecay(now);
 		currentPrice = Math.min(MAX_PRICE, currentPrice + PURCHASE_INCREMENT);
 		lastUpdateTime = now;
@@ -66,7 +74,7 @@ public class LandPriceService {
 			// Seed initial price based on current claimed cells if starting fresh
 			long seed = Money.fromEria(100_000L + ((long) initialClaimedCount * 15_000L));
 			currentPrice = Math.min(MAX_PRICE, Math.max(MIN_PRICE, seed));
-			lastUpdateTime = System.currentTimeMillis();
+			lastUpdateTime = clock.getAsLong();
 			save();
 			return;
 		}
@@ -82,7 +90,7 @@ public class LandPriceService {
 				currentPrice = Math.min(MAX_PRICE, Math.max(MIN_PRICE, stored));
 			}
 			if (obj.has("lastUpdateTime")) lastUpdateTime = obj.get("lastUpdateTime").getAsLong();
-			applyDecay(System.currentTimeMillis());
+			applyDecay(clock.getAsLong());
 			if (storedScale != Money.SCALE) save();
 		} catch (Exception e) {
 			ClaimMap.LOGGER.warn("[timesmp] Could not read land-price.json: {}", e.getMessage());
