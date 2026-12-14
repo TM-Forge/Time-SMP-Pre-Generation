@@ -425,6 +425,12 @@ public final class DuelManager {
 		return id.equals(duel.winner);
 	}
 
+	/** True while {@code id} is one of the two fighters in the running duel. */
+	public boolean isParticipant(UUID id) {
+		Duel duel = active;
+		return duel != null && duel.isParticipant(id);
+	}
+
 	/** True when {@code id} is the winner of the still-running duel. */
 	public boolean isWinner(UUID id) {
 		Duel duel = active;
