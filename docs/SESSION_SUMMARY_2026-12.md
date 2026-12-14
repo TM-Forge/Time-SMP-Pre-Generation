@@ -1,0 +1,258 @@
+# Time SMP — สรุปงานรอบล่าสุด (2026-12-13 → 2026-12-14)
+
+> เอกสารสรุปการเปลี่ยนแปลง (changelog) ของม็อด Time SMP (`TimeAndTimeStudio/Mod`)
+> และการตั้งค่าเซิร์ฟเวอร์ที่เกี่ยวข้อง จัดทำเมื่อ **2026-12-14**
+> ยังคง TML identifier และเครดิต upstream ไว้ครบถ้วน
+
+- **Repo:** `TimeAndTimeStudio/Mod` (branch `main`)
+- **Jar ล่าสุดที่ติดตั้ง:** commit `dc88bb6` — sha256 `68d9bbe224fb073d65dc2d779c5a548190db6b98c69a7cebe142408a69e1aacd`
+- **CI รอบสุดท้าย:** `49123541402` (success)
+- **สถานะเซิร์ฟเวอร์:** ปิดอยู่, อัปเดตติดตั้งครบแล้ว (รอสั่งเปิด)
+
+---
+
+## 1. สรุป Commit ทั้งหมด
+
+| Commit | หัวข้อ | ไฟล์ที่แตะ (สรุป) |
+|---|---|---|
+| `dc88bb6` | kick: แจ้งเตือนการเตะ anti-fly ของ vanilla ไปช่อง Discord | `KickNotices.java`, `mixin/FlyingKickNoticeMixin.java`, `timesmp.mixins.json`, `KickNoticesTest.java` |
+| `2ba12e7` | discord: บล็อก mention + DM แจ้งเตือน; combat-log ไปช่อง anticheat | `CombatTagManager.java`, `DiscordBridge.java`, `DiscordRest.java`, `DiscordMentionTest.java` |
+| `c4c8ab4` | chore: ลบ method ที่ไม่ใช้ + ลบ SVG icon ต้นฉบับ | ไฟล์ `.java` หลายไฟล์, `icons/svg/*` |
+| `1fe1a1a` | icons: ย้าย texture UI ไป `icons/` แล้ว build pack จากโฟลเดอร์นั้น | `build.gradle`, `build.yml`, `icons/*`, `README.md` |
+| `e43f9ca` | announce: ตัดไอคอนนำหน้า; โพสต์การ์ด Discord embed | `DiscordBridge.java`, `StatusHttpServer.java`, `admin.html`, `AnnounceMessageTest.java` |
+| `6654159` | admin: แสดงสถานะตารางราคาบนแดชบอร์ด | `StatusHttpServer.java`, `admin.html`, `app.js`, `PriceServiceTest.java` |
+| `931959a` | prices: ประทับเวลา rebalance; ตาราง local ไม่มีวัน stale | `PriceService.java`, `default-prices.json` |
+| `46aa2d1` | fix: combat-log penalty ถูกข้ามหลังผู้เล่นถูก remove | `ClaimMap.java`, `CombatTagManager.java` |
+| `fc6c3b9` | anticheat: กัน rubberband flag ซ้ำการเคลื่อนไหวเดิม | `AntiCheatManager.java` |
+| `adaff2b` | rebalance ราคาฐานตาม rarity; ทำตารางราคาเต็ม | `docs/PRICES.md`, `default-prices.json` |
+| `f23c6aa` | fix: combat-log kill ยกเลิกกลางทาง (logger รอด) | `CombatTagManager.java` |
+| `78deb7e` | fix: เสียงแจ้งเตือนไม่ถึงผู้เล่น; เพิ่ม cue เศรษฐกิจ/ออเดอร์ | `NotifySounds.java` + GUI หลายไฟล์ |
+| `0fe947f` | web: ส่งประกาศไปเซิร์ฟเวอร์ + Discord จากหน้าแอดมิน | `StatusHttpServer.java`, `admin.html`, `app.js`, `DiscordBridge.java` |
+| `f5d2f7d` | threads: ตั้งชื่อ background task ให้อ่านง่าย/ไม่ซ้ำ | `Threads.java` + หลายไฟล์ |
+| `9adc7a5` | discord: offline wipe ลบทุกข้อความตาม rate limit | `DiscordRest.java`, `ClaimMapConfig.java`, `DiscordBridge.java` |
+
+---
+
+## 2. ราคา (Price Rebalance by Rarity)
+
+**ปัญหา:** ราคาฐานไม่สอดคล้องกับความหายาก (หญ้า/ของพื้นๆ แพงเกิน, ลูทหายากถูกเกิน)
+
+| หัวข้อ | รายละเอียด |
+|---|---|
+| ไอเท็มที่มีราคาทั้งหมด | **1,551** รายการ |
+| ปรับในรอบนี้ | **325** รายการ |
+| เอกสารอ้างอิง | `Mod/docs/PRICES.md` (ตารางเต็ม) |
+| ไฟล์ที่เกมอ่านจริง | `config/timesmp/prices.json` |
+| เทมเพลตติดตั้งใหม่ | `Mod/src/main/resources/default-prices.json` |
+
+### สูตรราคา
+| รายการ | สูตร |
+|---|---|
+| ผู้เล่นขายได้ | `base × 70% × demandMultiplier` |
+| ซื้อจากร้าน | `base × 130% × demandMultiplier` |
+| ตัวคูณอุปสงค์ | `max(0.20, 1 / (1 + sold × 0.0015))` |
+
+### ชั้นความหายาก (Rarity Tiers)
+| Tier | ช่วงราคาฐาน | ตัวอย่าง |
+|---|---|---|
+| **SS** | 1000+ | Dragon Egg, Block of Netherite, Elytra |
+| **S** | 250–999 | Shulker Box, Trident, Totem of Undying |
+| **A** | 80–249 | Saddle, Name Tag, Bundle |
+| **B** | 25–79 | Bucket, Iron Ingot, Gunpowder |
+| **C** | 10–24 | Gold Ingot, Glowstone, Blue Orchid |
+| **D** | 5–9 | Coal, Copper Ingot, Glass |
+| **E** | 2–4 | Oak Log, Cobblestone, Poppy |
+| **F** | 1 | Dirt, Short Grass, Oak Leaves, Wheat Seeds |
+
+### ตัวอย่างการปรับที่สำคัญ
+| กลุ่ม | ตัวอย่าง |
+|---|---|
+| พืชคลุมดิน/วัชพืช | หญ้า-เฟิร์น 15 → 1, pink_petals 15 → 4 |
+| ลูทเฉพาะจุด | อานม้า 20 → 120, ป้ายชื่อ 3 → 80, ไข่สนิฟเฟอร์ 15 → 650 |
+| เกราะสัตว์ | เกราะม้าเหล็ก 90 → 60, เพชร 450 → 1,000 |
+| กล่องโชร์กเกอร์ (ย้อมสี) | 600 → 260 (เท่ากล่องเปล่า) |
+| เศษเครื่องปั้น | 180 → 50 |
+
+### พฤติกรรม staleness
+| แหล่งราคา | พฤติกรรม |
+|---|---|
+| `prices.json` (local) | **ไม่มีวัน stale** (ใช้ทันที) |
+| Remote (default จาก release) | stale หลัง 1 ชั่วโมง |
+| `fetchedAt` | ประทับเวลา rebalance เพื่อตรวจความสด |
+
+---
+
+## 3. Combat-Log (การหนีการต่อสู้)
+
+| หัวข้อ | ก่อน | หลัง |
+|---|---|---|
+| Kill path | ถูกยกเลิกกลางทาง / ถูกข้ามหลังผู้เล่น remove | แก้ให้ kill ทำงานถูกต้อง (`46aa2d1`, `f23c6aa`) |
+| การประกาศ | ประกาศในแชทเกมให้ **ทุกคน** เห็น | ส่งเข้า Discord `1580882988621635625` + server log |
+| ฟังก์ชันที่ใช้ | `broadcastSystemMessage` | `notifyCombatLog()` → `DiscordBridge.sendAnticheat()` |
+| ตัวนับของ ray_ | 4 ครั้ง | 12-12 18:49, 12-13 17:58, 12-13 19:23, 12-13 20:25 |
+| ตัวนับของ KOPEKUP | 2 ครั้ง | 12-11 22:17, 12-13 13:42 |
+
+> หมายเหตุ: การตายเองยังมีข้อความ death ปกติอยู่; ที่ย้ายคือ "ประกาศโทษ combat-log" เท่านั้น
+
+---
+
+## 4. Anti-Cheat
+
+| หัวข้อ | รายละเอียด |
+|---|---|
+| ปัญหา | rubberband ทำให้ตรวจ movement เดิมซ้ำ → flag ทับถม |
+| แก้ | `fc6c3b9` — flag ได้สูงสุดครั้งเดียวต่อหน้าต่าง 2 วินาที |
+| Checks ที่มี | `Fly/Hover` (flag 7), `Speed` (flag 6), `VClip` (flag 6) |
+| เกณฑ์เตะ | `VL ≥ max(10, antiCheatKickVl)` — ตั้งไว้ **20** |
+| การแจ้งเตือน | เข้า Discord `discordAnticheatChannelId` เท่านั้น (ไม่เข้าแชทเกม) |
+| ยกเว้น (skip) | elytra, mayfly, levitation, slow falling, water/lava, climbable, grace หลังโดนดาเมจ |
+
+---
+
+## 5. ประกาศ / ไอคอน / UI
+
+| หัวข้อ | รายละเอียด | Commit |
+|---|---|---|
+| ประกาศจากเว็บ | ตัดไอคอน emoji นำหน้าออก (`stripLeadingIcons`) | `e43f9ca` |
+| ประกาศ Discord | เปลี่ยนเป็น **การ์ด embed** สวยงาม | `e43f9ca` |
+| การ์ดสถานะราคา | แสดงบนแดชบอร์ดแอดมิน (`/api/admin/...`) | `6654159` |
+| ไอคอนในเกม | PNG อยู่โฟลเดอร์ `icons/` (สลับง่าย); build ประกอบ pack จาก `icons/*.png` + template | `1fe1a1a` |
+| template zip เก่า | ไม่ถูกฝังใน jar อีกต่อไป | `1fe1a1a` |
+| เสียงแจ้งเตือน | ส่งแบบ **ส่วนตัว** (`ClientboundSoundPacket`) ถึงผู้รับเท่านั้น; เพิ่ม cue เศรษฐกิจ/ออเดอร์ | `78deb7e` |
+| Toggle แชท | มีผลกับ HUD เท่านั้น (ไม่แตะ `chat_visibility`) | — |
+
+---
+
+## 6. Discord Bridge
+
+| หัวข้อ | ก่อน | หลัง | Commit |
+|---|---|---|---|
+| ข้อความ mention (`@`) | ส่งเข้าเกมเป็น `<@ไอดี>` ดิบ | **ลบข้อความ + DM แจ้งว่าไม่รองรับ** | `2ba12e7` |
+| การจับ mention | ไม่มี | `containsMention()` จับ `<@id>`, `<@!id>`, `<@&role>`, `<#channel>`, `@everyone`, `@here` | `2ba12e7` |
+| ข้อความแจ้ง (รูป/ไฟล์/สติกเกอร์) | โพสต์ในห้องแล้วลบใน 10 วิ (ทุกคนเห็น) | **ส่งเป็น DM** (เห็นเฉพาะคนส่ง) | `2ba12e7` |
+| วิธีส่ง DM | ไม่มี | `DiscordRest.sendDirectMessage()` (เปิด DM channel ก่อน) | `2ba12e7` |
+| offline wipe | ลบไม่ครบ | ลบทุกข้อความตาม rate limit | `9adc7a5` |
+
+### ข้อความแจ้งเมื่อถูกลบ
+| กรณี | ข้อความ (ส่งเป็น DM) |
+|---|---|
+| ส่งรูป/ไฟล์/สติกเกอร์ | `⚠️ ข้อความของคุณถูกลบ — ห้องนี้รองรับเฉพาะข้อความ ไม่รองรับรูปภาพ ไฟล์ หรือสติกเกอร์` |
+| ส่ง mention (`@`) | `⚠️ ข้อความของคุณถูกลบ — ห้องนี้รองรับเฉพาะข้อความ ไม่รองรับการแท็ก (@)` |
+
+---
+
+## 7. แจ้งเตือนเมื่อโดนเตะด้วย `allow-flight=false`
+
+**ปัญหา:** การเตะ "Flying is not enabled" เกิดจาก **vanilla** ล้วน
+(`ServerGamePacketListenerImpl.tickPlayer()` → `disconnect("multiplayer.disconnect.flying")`)
+ม็อดไม่มี hook จุดนี้มาก่อน
+
+| หัวข้อ | รายละเอียด | Commit |
+|---|---|---|
+| Mixin | `FlyingKickNoticeMixin` @ `ServerCommonPacketListenerImpl.disconnect(Component)` | `dc88bb6` |
+| การจับ | ตรวจ translatable key = `multiplayer.disconnect.flying` | `dc88bb6` |
+| รองรับ | ทั้งเคสผู้เล่นลอยเอง และพาหนะลอย | `dc88bb6` |
+| การแจ้ง | `sendAnticheat()` → ช่อง `1580882988621635625` | `dc88bb6` |
+| Environment | `server` (ไม่โหลดบน client) | — |
+
+**ข้อความที่ขึ้นใน Discord:**
+```
+🚫 [Vanilla Kick] `ray_` ถูกเตะ: Flying is not enabled on this server (allow-flight=false — ลอยนานเกินไป)
+```
+
+### กลไก vanilla (ยืนยันจาก bytecode)
+| เงื่อนไขทำให้ `clientIsFloating = true` | ค่า |
+|---|---|
+| แกน Y | `dy ≥ -0.03125` (ไม่ร่วง) |
+| ชนข้างล่าง | ต้องไม่มี (`verticalCollisionBelow == false`) |
+| spectator / `mayfly` / levitation | ต้องไม่มี |
+| elytra (`isFallFlying`) / riptide (`isAutoSpinAttack`) | **ยกเว้น** (บินปกติไม่โดนเตะ) |
+| บล็อกรอบตัว | ต้องไม่มี (`noBlocksAround`) |
+| `allowFlight()` | ต้องเป็น false (`allow-flight=false`) |
+| เกณฑ์เตะ | `aboveGroundTickCount > 80` tick (~4 วิ) |
+
+**สรุป:** บินด้วย elytra/จรวด/creative **ไม่โดนเตะทั้งสองโหมด**; จะโดนเฉพาะลอยนิ่งที่ระบบเข้าใจผิดหรือแฮกแบบไม่มี elytra
+
+---
+
+## 8. ลด Log ขยะ (PacketSendListener)
+
+| หัวข้อ | รายละเอียด |
+|---|---|
+| ปัญหา | `Failed to deliver packet ... clientbound/minecraft:system_chat` + `StacklessClosedChannelException` ท่วม log (สูงสุด ~115 บรรทัด/วินาที) |
+| ต้นตอ | vanilla `net.minecraft.network.PacketSendListener` (ไม่ใช่โค้ดม็อด) |
+| วิธีแก้ | เพิ่ม `mcserver/log4j2.xml` ตั้ง logger `net.minecraft.network.PacketSendListener` = `off` |
+| การโหลด | `run.sh` เพิ่ม `-Dlog4j2.configurationFile="$DIR/log4j2.xml"` |
+| ทดสอบ | รัน JVM แยกกับ log4j ของเซิร์ฟเวอร์: noisy ถูกปิดจริง, log อื่นออกปกติ, ไม่มี error |
+| มีผลเมื่อ | เริ่ม JVM ครั้งถัดไป |
+
+---
+
+## 9. ไฟล์ / การตั้งค่าที่เกี่ยวข้อง
+
+| ไฟล์ | บทบาท | สถานะ |
+|---|---|---|
+| `mcserver/mods/timesmp.jar` | ม็อดที่รันจริง | ✅ `68d9bbe2…` (สำรอง `timesmp.jar.bak-20261213-222235`) |
+| `mcserver/log4j2.xml` | ปิด log noisy | ✅ XML valid |
+| `mcserver/run.sh` | เพิ่ม `-Dlog4j2.configurationFile` | ✅ บรรทัด 68 |
+| `mcserver/server.properties` | `allow-flight` | `false` (คงไว้ตามสั่ง) |
+| `mcserver/config/timesmp/prices.json` | ราคาที่เกมอ่าน | โหลดตอนสตาร์ท |
+| `mcserver/config/timesmp/timesmp.properties` | Discord/anticheat config | อ่านค่าด้านล่าง |
+| `mcserver/logs/` | `latest.log` + `YYYY-MM-DD-N.log.gz` | ที่เก็บ log |
+| `mcserver/config/timesmp/anticheat/violations-*.jsonl` | flag รายวัน | — |
+
+### ค่าคอนฟิกสำคัญ
+| Key | ค่า |
+|---|---|
+| `discordChatChannelId` | `1579785791171854376` |
+| `discordAnticheatChannelId` | `1580882988621635625` |
+| `discordAuctionChannelId` | `1581310784162496564` |
+| `discordImageChannelId` | `1579785791171854376` |
+| `discordOrderChannelId` | `1580872705077415987` |
+| `antiCheatKickVl` | `20` |
+| `sellPercent` / `buyPercent` | `70` / `130` |
+
+---
+
+## 10. สถานะ Deploy
+
+| ขั้นตอน | สถานะ |
+|---|---|
+| Push commit ล่าสุด | ✅ `dc88bb6` |
+| CI (build + release) | ✅ `49123541402` success |
+| ติดตั้ง jar ใหม่ (`mods/`) | ✅ เปลี่ยนเป็น `68d9bbe2…` |
+| `log4j2.xml` + `run.sh` | ✅ พร้อม (มีผลตอนเปิด) |
+| Backup jar เก่า | ✅ `timesmp.jar.bak-20261213-222235` |
+| สตาร์ทเซิร์ฟเวอร์ | ⏳ **ยังไม่สตาร์ท** (รอคำสั่ง) |
+| flag `.timesmp-no-restart` | มีอยู่ — ต้องลบก่อนสตาร์ท |
+
+**วิธีเปิดเซิร์ฟเวอร์ภายหลัง:**
+```bash
+cd /var/lib/tmos/tmsystem/mcserver
+rm -f .timesmp-no-restart
+tmux new-session -d -s mc "cd $PWD && TIMESMP_SUPERVISOR=1 ./run.sh"
+```
+
+---
+
+## 11. ขั้นตอนตรวจสอบหลังเปิดเซิร์ฟเวอร์
+
+| # | สิ่งที่ตรวจ | วิธี |
+|---|---|---|
+| 1 | ราคาตาม rarity | เทียบกับ `docs/PRICES.md` |
+| 2 | ไม่มี log `Failed to deliver packet` ถี่อีก | `grep "Failed to deliver packet" logs/latest.log` |
+| 3 | combat-log → Discord | ออกเกมตอนติด tag แล้วดูช่อง `1580882988621635625` |
+| 4 | เตะด้วย `allow-flight=false` → Discord | ดูข้อความ `[Vanilla Kick]` ในช่องเดียวกัน |
+| 5 | mention (`@`) → ลบ + DM | พิมพ์ `@` ในห้องแชท ควรถูกลบและได้ DM |
+| 6 | เสียงแจ้งเตือนส่วนตัว | ทำรายการเศรษฐกิจ แล้วฟังเสียงเฉพาะผู้รับ |
+| 7 | การ์ดแอดมิน (สถานะราคา) | เปิดแดชบอร์ดแอดมิน |
+| 8 | `/mail`, `/wo` | ทดสอบคำสั่งในเกม |
+| 9 | Health | `curl http://127.0.0.1:8010/healthz` = ok |
+
+---
+
+## 12. หมายเหตุ
+
+- การเตะ "Floating is not enabled" ยัง **เป็นไปได้** เพราะคง `allow-flight=false`; ต่างแค่ตอนนี้จะ **แจ้งเตือนทาง Discord** ทุกครั้งที่เกิดขึ้น
+- การบินด้วย elytra/จรวด/creative ไม่ถูกเตะอยู่แล้วทั้งสองโหมด (vanilla ยกเว้น `isFallFlying`/`mayfly`)
+- ยังคง TML identifier + เครดิต upstream ครบถ้วน
