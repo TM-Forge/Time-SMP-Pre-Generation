@@ -377,7 +377,7 @@ public final class DuelManager {
 			broadcast("§c☠ §eมีผู้เล่นออกกลางการดวล (แพ้)");
 		} else if (duel.winner.equals(id)) {
 			// Winner left while looting: quietly finish up.
-			finalizeDuel(false);
+			finalizeDuel();
 		}
 	}
 
@@ -432,7 +432,7 @@ public final class DuelManager {
 					"§c[ท้าประลอง] /pl ใช้ได้เฉพาะผู้ชนะ หลังการดวลจบและระหว่างช่วงเก็บของเท่านั้น"));
 			return;
 		}
-		finalizeDuel(true);
+		finalizeDuel();
 	}
 
 	// ---- tick ---------------------------------------------------------------
@@ -460,7 +460,7 @@ public final class DuelManager {
 		if (duel.winner != null) {
 			long left = duel.collectUntilMs - now;
 			if (left <= 0) {
-				finalizeDuel(true);
+				finalizeDuel();
 				return;
 			}
 			long secondsLeft = (left + 999) / 1000;
@@ -500,7 +500,7 @@ public final class DuelManager {
 
 	// ---- finalize -----------------------------------------------------------
 
-	private void finalizeDuel(boolean announce) {
+	private void finalizeDuel() {
 		Duel duel = active;
 		if (duel == null) return;
 		active = null;
@@ -520,10 +520,6 @@ public final class DuelManager {
 			if (winner != null && winner.isAlive()) {
 				DuelSpot spot = duel.spotOf(duel.winner);
 				teleportBack(winner, spot);
-				if (announce) {
-					winner.sendSystemMessage(Component.literal(
-							"§a[ท้าประลอง] กลับสู่ตำแหน่งก่อนการดวลแล้ว"));
-				}
 			}
 		}
 	}

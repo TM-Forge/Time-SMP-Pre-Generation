@@ -526,7 +526,7 @@ public final class WorldSpawnProtection {
 		if (firstTime) {
 			moved.sendSystemMessage(Component.literal("§a[Lobby] ยินดีต้อนรับสู่เซิร์ฟเวอร์! พิมพ์ §f/main §aเพื่อเดินทางเข้าสู่โลกหลัก"));
 		} else {
-			moved.sendSystemMessage(Component.literal("§a[Lobby] คุณกลับมาที่ Lobby (พิมพ์ §f/main §aเพื่อไปโลกหลัก)"));
+			moved.sendSystemMessage(Component.literal("§a[Lobby] คุณกลับมาที่ Lobby (พิมพ์ §f/wo §aเพื่อไปโลกอื่น)"));
 		}
 	}
 
