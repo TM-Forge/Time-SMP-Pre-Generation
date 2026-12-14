@@ -31,7 +31,8 @@ public final class AntiCheatCommands {
 									+ " §fradius=§e" + config.antiFreecamRadius
 									+ " §fresend=§e" + config.antiFreecamResendDistance
 									+ " §fbuilds=§e" + config.antiFreecamHideBuilds
-									+ " §ffluids=§e" + config.antiFreecamHideFluids), false);
+									+ " §ffluids=§e" + config.antiFreecamHideFluids
+									+ " §ffillAir=§e" + config.antiFreecamFillAir), false);
 					return 1;
 				}))
 				.then(Commands.literal("freecam")

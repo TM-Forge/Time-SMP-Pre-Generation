@@ -12,7 +12,6 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.util.RandomSource;
-import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.block.Blocks;
@@ -304,6 +303,9 @@ public final class WorldSpawnProtection {
 			if (server == null) continue;
 			ServerPlayer sp = server.getPlayerList().getPlayer(uuid);
 			if (sp == null || studio.timeandtime.claimmap.world.WorldManager.isLobby(sp.level())) continue;
+			// Emulate the removed potion buffs every tick so fire and drowning
+			// cannot hurt (or even visually bother) a protected player.
+			applyProtectionGuard(sp);
 			// Refresh the action-bar countdown only when the whole-second value
 			// changes, so the overlay updates once per second, not once per tick.
 			int secondsLeft = (int) ((remaining + 999L) / 1000L);
@@ -553,11 +555,32 @@ public final class WorldSpawnProtection {
 			return;
 		}
 		protectedUntil.put(player.getUUID(), System.currentTimeMillis() + (PROTECTION_SECONDS * 1000L));
-		player.addEffect(new MobEffectInstance(MobEffects.RESISTANCE, PROTECTION_SECONDS * 20, 4, false, false, true));
-		player.addEffect(new MobEffectInstance(MobEffects.FIRE_RESISTANCE, PROTECTION_SECONDS * 20, 0, false, false, true));
-		player.addEffect(new MobEffectInstance(MobEffects.WATER_BREATHING, PROTECTION_SECONDS * 20, 0, false, false, true));
+		// Protection is granted purely through the damage gate
+		// (ServerLivingEntityEvents.ALLOW_DAMAGE) plus the per-tick environment
+		// guard, so no potion effects are applied. Buffs would show HUD icons and
+		// swirl particles that give away a freshly spawned player, and they can be
+		// milked away; the gate cannot.
+		applyProtectionGuard(player);
 		ActionBar.send(player, "§a[ระบบคุ้มครอง] คุณได้รับการคุ้มครองความปลอดภัย 30 วินาที");
 		NotifySounds.alert(player);
+	}
+
+	/**
+	 * Per-tick environment guard for a protected player. Replaces the potion
+	 * effects that used to carry the protection: the fire-resistance and
+	 * water-breathing buffs are now emulated by clearing fire and refilling the
+	 * air supply, while all other damage is already cancelled by the ALLOW_DAMAGE
+	 * gate. Runs only on the server thread.
+	 */
+	private static void applyProtectionGuard(ServerPlayer player) {
+		if (player == null) return;
+		if (player.getRemainingFireTicks() > 0) {
+			player.clearFire();
+		}
+		int maxAir = player.getMaxAirSupply();
+		if (player.getAirSupply() < maxAir) {
+			player.setAirSupply(maxAir);
+		}
 	}
 
 	/** Action-bar line with a shrinking bar and the remaining protection seconds. */

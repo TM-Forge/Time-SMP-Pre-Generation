@@ -146,6 +146,8 @@ public final class ClaimMapConfig {
 	public boolean notifySoundsEnabled = true;
 	/** Play a rising note-block pling on each teleport-warmup second. */
 	public boolean teleportCountdownSound = true;
+	/** Play a ticking note-block sound on each combat-tag countdown second. */
+	public boolean combatCountdownSound = true;
 	/** Show the sell / warehouse price of the held item on the action bar. */
 	public boolean handPriceActionbarEnabled = true;
 	/** How often (seconds) the held-item price is refreshed on the action bar. */
@@ -172,6 +174,12 @@ public final class ClaimMapConfig {
 	public boolean antiFreecamHideBuilds = true;
 	/** Include water and lava in the freecam guard's hidden set. */
 	public boolean antiFreecamHideFluids = true;
+	/**
+	 * Plug sealed air (and other see-through blocks the player cannot reach) with
+	 * stone in the sent chunk, so a freecam client reads solid rock where a mine
+	 * or cave is, not an empty passage.
+	 */
+	public boolean antiFreecamFillAir = true;
 	/** Server-side Anti-Cheat (monitor | enforce | off). */
 	public boolean antiCheatEnabled = true;
 	public String antiCheatMode = "enforce";
@@ -532,6 +540,7 @@ public final class ClaimMapConfig {
 		antiFreecamResendDistance = getInt("antiFreecamResendDistance", antiFreecamResendDistance, 4, 64);
 		antiFreecamHideBuilds = getBool("antiFreecamHideBuilds", antiFreecamHideBuilds);
 		antiFreecamHideFluids = getBool("antiFreecamHideFluids", antiFreecamHideFluids);
+		antiFreecamFillAir = getBool("antiFreecamFillAir", antiFreecamFillAir);
 		antiCheatEnabled = getBool("antiCheatEnabled", antiCheatEnabled);
 		antiCheatMode = props.getProperty("antiCheatMode", antiCheatMode).trim();
 		antiCheatKickVl = getInt("antiCheatKickVl", antiCheatKickVl, 5, 200);
@@ -547,6 +556,7 @@ public final class ClaimMapConfig {
 		}
 		notifySoundsEnabled = getBool("notifySoundsEnabled", notifySoundsEnabled);
 		teleportCountdownSound = getBool("teleportCountdownSound", teleportCountdownSound);
+		combatCountdownSound = getBool("combatCountdownSound", combatCountdownSound);
 		creeperBreaksOwnClaim = getBool("creeperBreaksOwnClaim", creeperBreaksOwnClaim);
 		resourcePackAutoPush = getBool("resourcePackAutoPush", resourcePackAutoPush);
 		resourcePackUrl = props.getProperty("resourcePackUrl", resourcePackUrl).trim();
@@ -667,11 +677,12 @@ public final class ClaimMapConfig {
 				"resourcePackAutoPush",
 				"resourcePackUrl", "resourcePackHash", "resourcePackPrompt",
 				"itemClearEnabled", "itemClearSeconds", "itemClearWarnings", "itemClearMessage",
-				"notifySoundsEnabled", "teleportCountdownSound",
+				"notifySoundsEnabled", "teleportCountdownSound", "combatCountdownSound",
 				"handPriceActionbarEnabled", "handPriceActionbarSeconds", "handPriceActionbarShowSeconds",
 				"antiXrayEnabled", "antiXrayMode", "antiXrayMaxY", "antiXrayUpdateRadius",
 				"antiXrayHideChests", "antiFreecamEnabled", "antiFreecamRadius",
 				"antiFreecamResendDistance", "antiFreecamHideBuilds", "antiFreecamHideFluids",
+				"antiFreecamFillAir",
 				"antiCheatEnabled", "antiCheatMode", "antiCheatKickVl",
 				"combatTagEnabled", "combatTagSeconds",
 				"duelEnabled", "duelReturnCountdownSeconds", "duelChallengeTimeoutSeconds",
@@ -763,6 +774,7 @@ public final class ClaimMapConfig {
 					case "itemClearMessage" -> itemClearMessage;
 					case "notifySoundsEnabled" -> Boolean.toString(notifySoundsEnabled);
 					case "teleportCountdownSound" -> Boolean.toString(teleportCountdownSound);
+					case "combatCountdownSound" -> Boolean.toString(combatCountdownSound);
 					case "handPriceActionbarEnabled" -> Boolean.toString(handPriceActionbarEnabled);
 					case "handPriceActionbarSeconds" -> Integer.toString(handPriceActionbarSeconds);
 					case "handPriceActionbarShowSeconds" -> Integer.toString(handPriceActionbarShowSeconds);
@@ -776,6 +788,7 @@ public final class ClaimMapConfig {
 					case "antiFreecamResendDistance" -> Integer.toString(antiFreecamResendDistance);
 					case "antiFreecamHideBuilds" -> Boolean.toString(antiFreecamHideBuilds);
 					case "antiFreecamHideFluids" -> Boolean.toString(antiFreecamHideFluids);
+					case "antiFreecamFillAir" -> Boolean.toString(antiFreecamFillAir);
 					case "antiCheatEnabled" -> Boolean.toString(antiCheatEnabled);
 					case "antiCheatMode" -> antiCheatMode;
 					case "antiCheatKickVl" -> Integer.toString(antiCheatKickVl);
@@ -922,6 +935,7 @@ public final class ClaimMapConfig {
 		props.setProperty("itemClearMessage", itemClearMessage);
 		props.setProperty("notifySoundsEnabled", Boolean.toString(notifySoundsEnabled));
 		props.setProperty("teleportCountdownSound", Boolean.toString(teleportCountdownSound));
+		props.setProperty("combatCountdownSound", Boolean.toString(combatCountdownSound));
 		props.setProperty("handPriceActionbarEnabled", Boolean.toString(handPriceActionbarEnabled));
 		props.setProperty("handPriceActionbarSeconds", Integer.toString(handPriceActionbarSeconds));
 		props.setProperty("handPriceActionbarShowSeconds", Integer.toString(handPriceActionbarShowSeconds));
@@ -935,6 +949,7 @@ public final class ClaimMapConfig {
 		props.setProperty("antiFreecamResendDistance", Integer.toString(antiFreecamResendDistance));
 		props.setProperty("antiFreecamHideBuilds", Boolean.toString(antiFreecamHideBuilds));
 		props.setProperty("antiFreecamHideFluids", Boolean.toString(antiFreecamHideFluids));
+		props.setProperty("antiFreecamFillAir", Boolean.toString(antiFreecamFillAir));
 		props.setProperty("antiCheatEnabled", Boolean.toString(antiCheatEnabled));
 		props.setProperty("antiCheatMode", antiCheatMode);
 		props.setProperty("antiCheatKickVl", Integer.toString(antiCheatKickVl));

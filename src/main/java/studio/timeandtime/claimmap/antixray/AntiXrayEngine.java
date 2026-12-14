@@ -1,6 +1,6 @@
 package studio.timeandtime.claimmap.antixray;
 
-import it.unimi.dsi.fastutil.longs.LongArrayFIFOQueue;
+import it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap;
 import it.unimi.dsi.fastutil.longs.LongIterator;
 import it.unimi.dsi.fastutil.longs.LongOpenHashSet;
 import it.unimi.dsi.fastutil.longs.LongSet;
@@ -29,22 +29,24 @@ import java.util.concurrent.ConcurrentHashMap;
  * completely safe with C2ME, Lithium, and world saving.
  *
  * <p>The freecam guard goes one step further: when a chunk is built for a
- * specific player, blocks the player could not see even by turning around
- * (i.e. with no face open to the region of air the player's eye sits in) are
- * hidden too. That defeats freecam/xray clients, which read the block data the
- * server actually sent, and reaches buried bases and flooded mines the static
- * six-neighbour rule cannot. Because visibility depends on where the eye is,
- * the affected chunks are re-sent whenever the eye moves far enough.
+ * specific player, a block is kept real only when the player's own eyes have an
+ * unobstructed line to it. Anything the eye cannot see through — ores, chests,
+ * water and other fluids, player-built blocks, and even plain <em>air</em> in a
+ * mine or cave around the corner — is sent as solid stone. That defeats
+ * freecam/xray clients, which render the block data the server actually sent,
+ * and reaches buried bases and flooded mines the static six-neighbour rule
+ * cannot. Because visibility depends on where the eye is, the affected chunks
+ * are re-sent whenever the eye moves far enough (or a nearby block changes).
  */
 public final class AntiXrayEngine {
-	private static final int[] DX = {1, -1, 0, 0, 0, 0};
-	private static final int[] DY = {0, 0, 1, -1, 0, 0};
-	private static final int[] DZ = {0, 0, 0, 0, 1, -1};
-
-	/** Hard cap on the flood-fill size so a single player can never stall a tick. */
-	private static final int MAX_PASSABLE_NODES = 200_000;
 	/** Eye must move this far before the visible region is recomputed (2 blocks). */
 	private static final double VIS_RECOMPUTE_SQR = 4.0;
+	/** A block edit at most this often triggers a local chunk re-send (ms). */
+	private static final long BLOCK_CHANGE_RESEND_MS = 400L;
+	/** Blocks this close to the eye are always kept real (no close-up artifacts). */
+	private static final int SAFE_RADIUS = 5;
+	/** Max voxels a single line-of-sight ray may traverse before giving up. */
+	private static final int MAX_RAY_STEPS = 256;
 
 	private volatile AntiXrayPalette palette;
 	private final ClaimMapConfig config;
@@ -53,23 +55,14 @@ public final class AntiXrayEngine {
 	/** Per-player visibility cache; only ever touched on the server thread. */
 	private static final class Viewer {
 		Vec3 visEye;
-		LongSet passable;
-		boolean visComplete;
+		LongSet visible;
 		long visMs;
 		Vec3 tickEye;
 		Vec3 resendEye;
 		LongSet viewChunks;
-	}
-
-	/** Result of a visibility flood-fill. */
-	private static final class Vis {
-		final LongSet set;
-		final boolean complete;
-
-		Vis(LongSet set, boolean complete) {
-			this.set = set;
-			this.complete = complete;
-		}
+		/** A nearby block edit may have changed what is sealed; re-send soon. */
+		boolean resendPending;
+		long lastResendMs;
 	}
 
 	public AntiXrayEngine(ClaimMapConfig config) {
@@ -119,6 +112,7 @@ public final class AntiXrayEngine {
 		boolean hideChests = config.antiXrayHideChests;
 		boolean hideBuilds = config.antiFreecamHideBuilds;
 		boolean hideFluids = config.antiFreecamHideFluids;
+		boolean fillAir = config.antiFreecamFillAir;
 
 		int cx0 = chunk.getPos().x() << 4;
 		int cz0 = chunk.getPos().z() << 4;
@@ -134,10 +128,15 @@ public final class AntiXrayEngine {
 			}
 		}
 
-		// Skip any section that contains nothing we could hide.
+		// A block is kept real only when the eye has an unobstructed line to it.
+		// Everything else — ores/containers/builds/fluids with no line of sight,
+		// and even plain air in a mine around the corner — becomes stone.
 		final boolean viewActive = view != null;
+		final boolean fillActive = view != null && fillAir;
+		// Skip any section that contains nothing we could hide or plug.
 		if (!section.maybeHas(s -> pal.isHidden(s, hideChests)
-				|| (viewActive && pal.isViewHidable(s, hideBuilds, hideFluids)))) {
+				|| (viewActive && pal.isViewHidable(s, hideBuilds, hideFluids))
+				|| (fillActive && !pal.isOpaque(s)))) {
 			return section;
 		}
 
@@ -161,9 +160,10 @@ public final class AntiXrayEngine {
 		double eyeZ = view != null ? view.visEye.z : 0.0;
 		double viewLimitSqr = 0.0;
 		if (view != null) {
-			// Keep a margin from the flood-fill edge so truncated coverage can
-			// never be mistaken for "not visible" and hide a lit-up block.
-			double limit = Math.max(1.0, config.antiFreecamRadius - 3.0);
+			// Cover the whole guarded radius; the visible set is computed two
+			// blocks wider than this, so the (up to 2-block-stale) eye snapshot
+			// can never mistake an edge cell for "not visible".
+			double limit = config.antiFreecamRadius + 1.0;
 			viewLimitSqr = limit * limit;
 		}
 
@@ -175,21 +175,34 @@ public final class AntiXrayEngine {
 					BlockState state = section.getBlockState(lx, ly, lz);
 					boolean hide = false;
 
-					// View-independent rule: an eight-way sealed ore/container.
-					if (pal.isHidden(state, hideChests)
-							&& allSixNeighborsOpaque(pal, section, below, above, north, south, west, east,
-									sectionIndex, lx, ly, lz)) {
-						hide = true;
-					} else if (view != null && pal.isViewHidable(state, hideBuilds, hideFluids)) {
+					// View-dependent rules: with no line of sight from the eye, an
+					// ore/container/fluid/build is hidden and, when air-plugging is
+					// on, any see-through block (air included) is replaced by stone
+					// so a freecam client reads solid rock instead of a mine.
+					if (viewActive) {
 						int wx = cx0 + lx;
 						int wz = cz0 + lz;
 						double dx = (wx + 0.5) - eyeX;
 						double dy = (wy + 0.5) - eyeY;
 						double dz = (wz + 0.5) - eyeZ;
-						if (dx * dx + dy * dy + dz * dz <= viewLimitSqr
-								&& !visibleFrom(view.passable, wx, wy, wz)) {
-							hide = true;
+						if (dx * dx + dy * dy + dz * dz <= viewLimitSqr) {
+							long key = BlockPos.asLong(wx, wy, wz);
+							if (!view.visible.contains(key)) {
+								if (fillActive && !pal.isOpaque(state)) {
+									hide = true;
+								} else if (!state.isAir()
+										&& pal.isViewHidable(state, hideBuilds, hideFluids)) {
+									hide = true;
+								}
+							}
 						}
+					}
+
+					// View-independent rule: a six-way sealed ore/container.
+					if (!hide && pal.isHidden(state, hideChests)
+							&& allSixNeighborsOpaque(pal, section, below, above, north, south, west, east,
+									sectionIndex, lx, ly, lz)) {
+						hide = true;
 					}
 
 					if (hide) {
@@ -230,7 +243,9 @@ public final class AntiXrayEngine {
 
 		Vec3 eye = player.getEyePosition();
 		Viewer v = viewers.computeIfAbsent(player.getUUID(), k -> new Viewer());
-		if (v.tickEye != null && eye.distanceToSqr(v.tickEye) < 1.0) return;
+		long now = System.currentTimeMillis();
+		boolean due = v.resendPending && now - v.lastResendMs >= BLOCK_CHANGE_RESEND_MS;
+		if (v.tickEye != null && eye.distanceToSqr(v.tickEye) < 1.0 && !due) return;
 		v.tickEye = eye;
 
 		int radius = config.antiFreecamRadius;
@@ -250,8 +265,12 @@ public final class AntiXrayEngine {
 		LongSet active = v.viewChunks;
 		boolean setChanged = active == null || !active.equals(near);
 		int resend = config.antiFreecamResendDistance;
+		// Air-plugging changes what a chunk should show as the eye moves, so keep
+		// the re-send gap short enough that a newly revealed corner updates before
+		// it is close enough to notice.
+		if (config.antiFreecamFillAir) resend = Math.min(resend, 6);
 		boolean moved = v.resendEye == null || eye.distanceToSqr(v.resendEye) >= (double) resend * resend;
-		if (!setChanged && !moved) return;
+		if (!setChanged && !moved && !due) return;
 
 		// Chunks that left the radius need one more send so the client gets the
 		// real blocks back; chunks inside the radius are sent with fresh hiding.
@@ -266,6 +285,41 @@ public final class AntiXrayEngine {
 		}
 		v.viewChunks = near;
 		v.resendEye = eye;
+		v.lastResendMs = now;
+		v.resendPending = false;
+	}
+
+	/**
+	 * A block near a viewer changed (mined, exploded, placed): what the eye can
+	 * see through may now be different, so drop the cached visibility and
+	 * schedule a fresh chunk send for every viewer close enough for the freecam
+	 * guard to apply.
+	 */
+	public void onBlockChanged(ServerLevel level, BlockPos pos) {
+		if (level == null || pos == null || palette == null
+				|| !config.antiXrayEnabled || config.antiXrayMode <= 0
+				|| !config.antiFreecamEnabled) {
+			return;
+		}
+		if (!dimActive(level)) return;
+		double range = (double) config.antiFreecamRadius + 8.0;
+		double rangeSqr = range * range;
+		double px = pos.getX() + 0.5;
+		double py = pos.getY() + 0.5;
+		double pz = pos.getZ() + 0.5;
+		for (ServerPlayer player : level.players()) {
+			if (player.isCreative() || player.isSpectator()) continue;
+			Vec3 eye = player.getEyePosition();
+			double dx = eye.x - px;
+			double dy = eye.y - py;
+			double dz = eye.z - pz;
+			if (dx * dx + dy * dy + dz * dz > rangeSqr) continue;
+			Viewer v = viewers.computeIfAbsent(player.getUUID(), k -> new Viewer());
+			// Visibility changed: drop the cached region and re-send the chunks.
+			v.visible = null;
+			v.visEye = null;
+			v.resendPending = true;
+		}
 	}
 
 	private static void markChunk(ServerPlayer player, ServerLevel level, long key) {
@@ -300,119 +354,168 @@ public final class AntiXrayEngine {
 		return dx * dx + dz * dz <= (double) radius * radius;
 	}
 
-	// ---- Visibility flood-fill ----------------------------------------------
+	// ---- Line-of-sight visibility -------------------------------------------
 
 	/** @return the viewer with a usable visibility set, or {@code null} if none. */
 	private Viewer ensureVisibility(ServerPlayer player, ServerLevel level, Vec3 eye) {
 		Viewer v = viewers.computeIfAbsent(player.getUUID(), k -> new Viewer());
 		long now = System.currentTimeMillis();
-		boolean stale = v.passable == null || v.visEye == null
+		boolean stale = v.visible == null || v.visEye == null
 				|| eye.distanceToSqr(v.visEye) >= VIS_RECOMPUTE_SQR
-				|| (!v.visComplete && now - v.visMs >= 500L);
+				|| now - v.visMs >= 1000L;
 		if (!stale) return v;
 
-		Vis vis = computePassable(level, eye, config.antiFreecamRadius + 4);
+		LongSet vis = computeVisible(level, eye);
 		v.visMs = now;
 		if (vis == null) {
-			v.passable = null;
+			v.visible = null;
 			v.visEye = null;
-			v.visComplete = false;
 			return null;
 		}
-		v.passable = vis.set;
-		v.visComplete = vis.complete;
+		v.visible = vis;
 		v.visEye = eye;
 		return v;
 	}
 
-	/** Floods the region of blocks the eye can "see through" to, up to {@code r}. */
-	private Vis computePassable(ServerLevel level, Vec3 eye, int r) {
+	/**
+	 * Every cell inside the guarded radius that the eye can see with an
+	 * unobstructed straight line, plus everything within {@link #SAFE_RADIUS} so
+	 * the player's immediate surroundings are never faked. A cell with a solid
+	 * block anywhere along the line to the eye is left out and therefore sent as
+	 * stone. Cells that are neither see-through nor in a hidable set are ignored:
+	 * they are already opaque, so plugging them would be a no-op.
+	 */
+	private LongSet computeVisible(ServerLevel level, Vec3 eye) {
 		AntiXrayPalette pal = this.palette;
 		if (pal == null) return null;
+		int radius = config.antiFreecamRadius;
+		int reach = radius + 2;
 		int ex = (int) Math.floor(eye.x);
 		int ey = (int) Math.floor(eye.y);
 		int ez = (int) Math.floor(eye.z);
 		int minY = level.getMinY();
 		int maxY = level.getMaxY();
+		if (ey < minY || ey >= maxY) return null;
 
-		int sx = Integer.MIN_VALUE, sy = 0, sz = 0;
-		search:
-		for (int ox = -1; ox <= 1; ox++) {
-			for (int oy = -1; oy <= 1; oy++) {
-				for (int oz = -1; oz <= 1; oz++) {
-					int x = ex + ox;
-					int y = ey + oy;
-					int z = ez + oz;
-					if (y < minY || y >= maxY) continue;
-					if (passableState(level, pal, x, y, z) == 1) {
-						sx = x;
-						sy = y;
-						sz = z;
-						break search;
+		boolean hideBuilds = config.antiFreecamHideBuilds;
+		boolean hideFluids = config.antiFreecamHideFluids;
+		LongSet visible = new LongOpenHashSet(1 << 14);
+		Long2ObjectOpenHashMap<LevelChunk> chunks = new Long2ObjectOpenHashMap<>();
+		int reachSqr = reach * reach;
+		int safeSqr = SAFE_RADIUS * SAFE_RADIUS;
+
+		for (int dy = -reach; dy <= reach; dy++) {
+			int wy = ey + dy;
+			if (wy < minY || wy >= maxY) continue;
+			for (int dz = -reach; dz <= reach; dz++) {
+				int wz = ez + dz;
+				for (int dx = -reach; dx <= reach; dx++) {
+					int d2 = dx * dx + dy * dy + dz * dz;
+					if (d2 > reachSqr) continue;
+					int wx = ex + dx;
+					BlockState state = stateAt(level, chunks, wx, wy, wz);
+					if (state == null) continue;
+					if (pal.isOpaque(state)
+							&& !pal.isViewHidable(state, hideBuilds, hideFluids)) {
+						continue;
+					}
+					if (d2 <= safeSqr || hasLineOfSight(level, pal, chunks,
+							eye.x, eye.y, eye.z, wx, wy, wz)) {
+						visible.add(BlockPos.asLong(wx, wy, wz));
 					}
 				}
 			}
 		}
-		if (sx == Integer.MIN_VALUE) return null;
-
-		LongSet visited = new LongOpenHashSet(1 << 14);
-		LongArrayFIFOQueue queue = new LongArrayFIFOQueue();
-		long start = BlockPos.asLong(sx, sy, sz);
-		visited.add(start);
-		queue.enqueue(start);
-
-		long r2 = (long) r * r;
-		boolean complete = true;
-		int nodes = 0;
-		while (!queue.isEmpty() && nodes < MAX_PASSABLE_NODES) {
-			long p = queue.dequeueLong();
-			nodes++;
-			int x = BlockPos.getX(p);
-			int y = BlockPos.getY(p);
-			int z = BlockPos.getZ(p);
-			for (int d = 0; d < 6; d++) {
-				int nx = x + DX[d];
-				int ny = y + DY[d];
-				int nz = z + DZ[d];
-				if (ny < minY || ny >= maxY) continue;
-				long ddx = nx - ex;
-				long ddy = ny - ey;
-				long ddz = nz - ez;
-				if (ddx * ddx + ddy * ddy + ddz * ddz > r2) continue;
-				long key = BlockPos.asLong(nx, ny, nz);
-				if (visited.contains(key)) continue;
-				int st = passableState(level, pal, nx, ny, nz);
-				if (st < 1) {
-					if (st < 0) complete = false;
-					continue;
-				}
-				visited.add(key);
-				queue.enqueue(key);
-			}
-		}
-		if (nodes >= MAX_PASSABLE_NODES) complete = false;
-		return new Vis(visited, complete);
+		return visible;
 	}
 
-	/** @return 1 passable, 0 blocked, -1 unknown (chunk not loaded). */
-	private static int passableState(ServerLevel level, AntiXrayPalette pal, int x, int y, int z) {
-		LevelChunk chunk = level.getChunkSource().getChunkNow(x >> 4, z >> 4);
-		if (chunk == null) return -1;
+	/**
+	 * Voxel ray walk (Amanatides &amp; Woo) from the eye to the centre of
+	 * {@code (tx, ty, tz)}. Returns {@code false} as soon as the ray enters an
+	 * opaque cell, or an unloaded one (treated as blocking so a freecam cannot
+	 * exploit a chunk that is merely not loaded). The target cell itself is not
+	 * tested, so an exposed ore keeps the face the player can genuinely see.
+	 */
+	private static boolean hasLineOfSight(ServerLevel level, AntiXrayPalette pal,
+			Long2ObjectOpenHashMap<LevelChunk> chunks,
+			double ex, double ey, double ez, int tx, int ty, int tz) {
+		return lineOfSight(ex, ey, ez, tx, ty, tz, (x, y, z) -> {
+			BlockState state = stateAt(level, chunks, x, y, z);
+			return state == null || pal.isOpaque(state);
+		});
+	}
+
+	/** Predicate over voxels: {@code true} means the cell blocks the ray. */
+	@FunctionalInterface
+	interface VoxelOpaque {
+		boolean isOpaque(int x, int y, int z);
+	}
+
+	/**
+	 * Pure voxel ray march, separated from the world so it can be unit-tested.
+	 * Walks from the eye to the centre of the target and stops at the first
+	 * blocking cell; the target cell is never tested.
+	 */
+	static boolean lineOfSight(double ex, double ey, double ez, int tx, int ty, int tz,
+			VoxelOpaque opaque) {
+		int x = (int) Math.floor(ex);
+		int y = (int) Math.floor(ey);
+		int z = (int) Math.floor(ez);
+		if (x == tx && y == ty && z == tz) return true;
+
+		double rx = (tx + 0.5) - ex;
+		double ry = (ty + 0.5) - ey;
+		double rz = (tz + 0.5) - ez;
+		int stepX = Integer.compare(tx, x);
+		int stepY = Integer.compare(ty, y);
+		int stepZ = Integer.compare(tz, z);
+
+		double tDeltaX = stepX == 0 ? Double.POSITIVE_INFINITY : Math.abs(1.0 / rx);
+		double tDeltaY = stepY == 0 ? Double.POSITIVE_INFINITY : Math.abs(1.0 / ry);
+		double tDeltaZ = stepZ == 0 ? Double.POSITIVE_INFINITY : Math.abs(1.0 / rz);
+		double tMaxX = stepX == 0 ? Double.POSITIVE_INFINITY
+				: Math.abs(((stepX > 0 ? x + 1 : x) - ex) / rx);
+		double tMaxY = stepY == 0 ? Double.POSITIVE_INFINITY
+				: Math.abs(((stepY > 0 ? y + 1 : y) - ey) / ry);
+		double tMaxZ = stepZ == 0 ? Double.POSITIVE_INFINITY
+				: Math.abs(((stepZ > 0 ? z + 1 : z) - ez) / rz);
+		if (tDeltaX == 0.0) tDeltaX = Double.POSITIVE_INFINITY;
+		if (tDeltaY == 0.0) tDeltaY = Double.POSITIVE_INFINITY;
+		if (tDeltaZ == 0.0) tDeltaZ = Double.POSITIVE_INFINITY;
+
+		for (int steps = 0; steps < MAX_RAY_STEPS; steps++) {
+			if (tMaxX <= tMaxY && tMaxX <= tMaxZ) {
+				x += stepX;
+				tMaxX += tDeltaX;
+			} else if (tMaxY <= tMaxZ) {
+				y += stepY;
+				tMaxY += tDeltaY;
+			} else {
+				z += stepZ;
+				tMaxZ += tDeltaZ;
+			}
+			if (x == tx && y == ty && z == tz) return true;
+			if (opaque.isOpaque(x, y, z)) return false;
+		}
+		return false;
+	}
+
+	/** The block at a world position, or {@code null} when its chunk is absent. */
+	private static BlockState stateAt(ServerLevel level, Long2ObjectOpenHashMap<LevelChunk> chunks,
+			int x, int y, int z) {
+		long key = chunkKey(x >> 4, z >> 4);
+		LevelChunk chunk = chunks.get(key);
+		if (chunk == null) {
+			chunk = level.getChunkSource().getChunkNow(x >> 4, z >> 4);
+			if (chunk == null) return null;
+			chunks.put(key, chunk);
+		}
 		int idx = (y >> 4) - chunk.getMinSectionY();
 		LevelChunkSection[] sections = chunk.getSections();
-		if (idx < 0 || idx >= sections.length) return 0;
-		LevelChunkSection sec = sections[idx];
-		if (sec == null || sec.hasOnlyAir()) return 1;
-		return pal.isPassable(sec.getBlockState(x & 15, y & 15, z & 15)) ? 1 : 0;
-	}
-
-	private static boolean visibleFrom(LongSet passable, int x, int y, int z) {
-		return passable.contains(BlockPos.asLong(x + 1, y, z))
-				|| passable.contains(BlockPos.asLong(x - 1, y, z))
-				|| passable.contains(BlockPos.asLong(x, y + 1, z))
-				|| passable.contains(BlockPos.asLong(x, y - 1, z))
-				|| passable.contains(BlockPos.asLong(x, y, z + 1))
-				|| passable.contains(BlockPos.asLong(x, y, z - 1));
+		if (idx < 0 || idx >= sections.length) return null;
+		LevelChunkSection section = sections[idx];
+		if (section == null) return null;
+		return section.getBlockState(x & 15, y & 15, z & 15);
 	}
 
 	// ---- Static six-neighbour rule ------------------------------------------

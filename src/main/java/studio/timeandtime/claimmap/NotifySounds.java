@@ -62,6 +62,19 @@ public final class NotifySounds {
 		play(player, SoundEvents.EXPERIENCE_ORB_PICKUP, 0.6f, 1.4f);
 	}
 
+	/**
+	 * One tick of the combat-tag countdown. A short note-block "hat" click whose
+	 * pitch climbs as the tag nears expiry; only the final ten seconds chirp so a
+	 * long tag is not a constant drone.
+	 */
+	public static void combatCountdown(ServerPlayer player, long secondsLeft) {
+		if (secondsLeft < 0 || secondsLeft > 10) return;
+		ClaimMapConfig cfg = ClaimMap.activeConfig();
+		if (cfg != null && !cfg.combatCountdownSound) return;
+		float pitch = 0.7f + (float) (10 - Math.max(0, (int) secondsLeft)) * 0.08f;
+		play(player, SoundEvents.NOTE_BLOCK_HAT.value(), 0.6f, pitch);
+	}
+
 	/** Teleport (or another action) was cancelled / denied. */
 	public static void cancelled(ServerPlayer player) {
 		play(player, SoundEvents.VILLAGER_NO, 0.6f, 1.0f);

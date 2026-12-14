@@ -80,6 +80,7 @@ public final class CombatTagManager {
 			if (until <= now) {
 				clear(id);
 				ActionBar.send(player, "§a[Combat] ปลอดภัยแล้ว — ออกจากสถานะต่อสู้");
+				NotifySounds.teleportSuccess(player);
 				continue;
 			}
 			long seconds = (until - now + 999L) / 1000L;
@@ -87,6 +88,9 @@ public final class CombatTagManager {
 			if (shown == null || shown != seconds) {
 				ActionBar.send(player, "§c[Combat] ห้ามออก/เปลี่ยนมิติ §e" + seconds
 						+ "§c วิ §7" + bar(seconds));
+				// The bar changes once a second; chirp on the same edge so the
+				// countdown is audible (the final ten seconds only).
+				NotifySounds.combatCountdown(player, seconds);
 			}
 		}
 	}
