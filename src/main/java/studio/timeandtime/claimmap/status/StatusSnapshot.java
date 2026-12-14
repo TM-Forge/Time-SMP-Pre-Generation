@@ -84,7 +84,10 @@ public record StatusSnapshot(
 			double mspt,
 			double msptP95,
 			int chunks,
-			int entities
+			int entities,
+			String time,
+			long day,
+			String phase
 	) {
 	}
 

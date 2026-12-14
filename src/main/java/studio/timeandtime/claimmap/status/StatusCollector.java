@@ -311,6 +311,7 @@ public final class StatusCollector {
 			boolean core = "lobby".equals(label) || "main".equals(label);
 			if (!core && players == 0) continue;
 			TickStats st = stats(key(level));
+			long clock = level.getDefaultClockTime();
 			worlds.add(new StatusSnapshot.WorldUsage(
 					WorldLabels.id(level),
 					label,
@@ -318,7 +319,10 @@ public final class StatusCollector {
 					round(st.avg()),
 					round(st.p95()),
 					level.getChunkSource().getLoadedChunksCount(),
-					st.entities));
+					st.entities,
+					studio.timeandtime.claimmap.world.GameClock.format(clock),
+					studio.timeandtime.claimmap.world.GameClock.day(clock),
+					studio.timeandtime.claimmap.world.GameClock.isDay(clock) ? "day" : "night"));
 		}
 		worlds.sort(Comparator.comparingInt((StatusSnapshot.WorldUsage w) -> worldRank(w.label()))
 				.thenComparing(StatusSnapshot.WorldUsage::label));

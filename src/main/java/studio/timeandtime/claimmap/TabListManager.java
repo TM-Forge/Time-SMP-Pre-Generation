@@ -32,7 +32,7 @@ import java.util.UUID;
  */
 public final class TabListManager {
 	private static final int REFRESH_TICKS = 200;
-	private static final DateTimeFormatter REAL_CLOCK = DateTimeFormatter.ofPattern("HH:mm:ss");
+	private static final DateTimeFormatter REAL_CLOCK = DateTimeFormatter.ofPattern("HH:mm");
 	private static final ZoneId BANGKOK = ZoneId.of("Asia/Bangkok");
 
 	private record Sent(String key, int tick) {
@@ -123,9 +123,14 @@ public final class TabListManager {
 
 		long clearSec = GroundItemCleaner.secondsLeft();
 		if (clearSec > 0) {
-			long mins = clearSec / 60;
-			long secs = clearSec % 60;
-			baseFooter.append("\n\n§7ล้างไอเท็มในอีก §6").append(mins).append(" นาที ").append(secs).append(" วิ");
+			// Minutes-only until the final minute, so the footer text (and thus the
+			// tab packet) does not change every single second.
+			baseFooter.append("\n\n§7ล้างไอเท็มในอีก §6");
+			if (clearSec >= 60) {
+				baseFooter.append(clearSec / 60).append(" §7นาที");
+			} else {
+				baseFooter.append(clearSec).append(" §7วิ");
+			}
 		}
 
 		String headerStr = "§6§lTime SMP §7(" + players.size() + " ออนไลน์)";
@@ -149,11 +154,9 @@ public final class TabListManager {
 	}
 
 	private static String formatMcTime(long dayTime) {
-		long t = Math.floorMod(dayTime + 6000L, 24000L);
-		int hours = (int) (t / 1000L);
-		int mins = (int) ((t % 1000L) * 60L / 1000L);
-		String icon = (hours >= 6 && hours < 18) ? "§e☀ " : "§9🌙 ";
-		return String.format("%s§f%02d:%02d", icon, hours, mins);
+		// Quantised to 10 in-game minutes: see GameClock.
+		return studio.timeandtime.claimmap.world.GameClock.icon(dayTime) + "§f"
+				+ studio.timeandtime.claimmap.world.GameClock.format(dayTime);
 	}
 
 	private static void refresh(MinecraftServer server, ServerPlayer player) {

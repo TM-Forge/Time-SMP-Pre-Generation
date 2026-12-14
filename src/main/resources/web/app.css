@@ -147,6 +147,8 @@
   .wc-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px; }
   .wc-players { font-size: 23px; font-weight: 650; font-variant-numeric: tabular-nums; }
   .wc-players small { font-size: 11px; color: var(--muted); font-weight: 400; margin-left: 2px; }
+  .wc-clock { font-size: 15px; font-variant-numeric: tabular-nums; color: var(--text); margin: -6px 0 10px; }
+  .wc-clock small { font-size: 10.5px; color: var(--muted-2); margin-left: 4px; }
   .wc-metrics { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; margin-bottom: 11px; }
   .wc-metrics div { display: flex; flex-direction: column; gap: 1px; }
   .wc-metrics span { font-size: 9.5px; text-transform: uppercase; letter-spacing: .6px; color: var(--muted-2); }

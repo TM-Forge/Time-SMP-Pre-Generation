@@ -21,6 +21,9 @@
   var distanceData = null;
   var accessIp = "";
   var accessLimit = 200;
+  var plogPlayer = "";
+  var plogIp = "";
+  var plogLimit = 200;
 
   var LEVEL_COLORS = {
     Idle: "#3ddc97", Light: "#8fe0c0", Normal: "#5b8cff",
@@ -158,9 +161,13 @@
     setText("world-total", worlds.length + " active world(s)");
     var wcards = worlds.map(function (w) {
       var pct = Math.max(2, Math.min(100, (w.mspt / 50) * 100));
+      var icon = w.phase === "night" ? "\uD83C\uDF19" : "\u2600";
+      var clock = w.time ? ('<div class="wc-clock">' + icon + ' ' + esc(w.time)
+        + ' <small>\u0e27\u0e31\u0e19\u0e17\u0e35\u0e48 ' + esc(w.day) + '</small></div>') : '';
       return '<div class="world-card">' +
         '<div class="wc-head"><span class="' + tagClass(w.label) + '">' + esc(w.label) + '</span>' +
         '<span class="wc-players">' + w.players + '<small>players</small></span></div>' +
+        clock +
         '<div class="wc-metrics">' +
           '<div><span>MSPT</span><b>' + fmtNum(w.mspt, 2) + '</b></div>' +
           '<div><span>P95</span><b>' + fmtNum(w.msptP95, 2) + '</b></div>' +
@@ -470,6 +477,11 @@
     if (acc) {
       acc.href = withToken("/api/access.csv");
       acc.setAttribute("download", "timesmp-access.csv");
+    }
+    var plog = $("export-plog");
+    if (plog) {
+      plog.href = withToken("/api/players/log.csv");
+      plog.setAttribute("download", "timesmp-players-log.csv");
     }
   }
 
@@ -2077,6 +2089,91 @@
       accessLimit = parseInt(limEl.value, 10) || 200;
       fetchAccess();
     });
+
+    var pApply = $("plog-apply");
+    var pName = $("plog-player");
+    var pIp = $("plog-ip");
+    var pLim = $("plog-limit");
+    function pullPlayerFilters() {
+      plogPlayer = pName ? pName.value.trim() : "";
+      plogIp = pIp ? pIp.value.trim() : "";
+      plogLimit = pLim ? (parseInt(pLim.value, 10) || 200) : 200;
+      fetchPlayerLog();
+    }
+    if (pApply) pApply.addEventListener("click", pullPlayerFilters);
+    [pName, pIp].forEach(function (el) {
+      if (el) el.addEventListener("keydown", function (e) {
+        if (e.key === "Enter") pullPlayerFilters();
+      });
+    });
+    if (pLim) pLim.addEventListener("change", pullPlayerFilters);
+  }
+
+  function fetchPlayerLog() {
+    var url = "/api/players/log?limit=" + encodeURIComponent(plogLimit);
+    if (plogPlayer) url += "&player=" + encodeURIComponent(plogPlayer);
+    if (plogIp) url += "&ip=" + encodeURIComponent(plogIp);
+    fetch(withToken(url), { cache: "no-store" })
+      .then(function (r) { if (!r.ok) throw new Error(String(r.status)); return r.json(); })
+      .then(renderPlayerLog)
+      .catch(function () {
+        setHTML("plog-body", '<tr><td colspan="6" class="muted-cell">โหลดบันทึกผู้เล่นไม่ได้</td></tr>');
+      });
+  }
+
+  function fmtOnline(sec) {
+    if (!sec) return "-";
+    var m = Math.floor(sec / 60);
+    if (m < 60) return m + " \u0e19\u0e32\u0e17\u0e35";
+    return Math.floor(m / 60) + " \u0e0a\u0e21. " + (m % 60) + " \u0e19\u0e32\u0e17\u0e35";
+  }
+
+  function renderPlayerLog(d) {
+    setText("p-today", String(d.joinsToday || 0));
+    setText("p-players", String(d.uniquePlayers || 0));
+    setText("p-uniq", String(d.uniqueIps || 0));
+    setText("p-buffered", String(d.buffered || 0));
+
+    if (!d.enabled) {
+      setHTML("plog-body", '<tr><td colspan="6" class="muted-cell">ปิดบันทึกผู้เล่นอยู่ (statusPlayerLogEnabled=false)</td></tr>');
+      return;
+    }
+
+    var players = d.topPlayers || [];
+    setHTML("plog-players-body", players.length ? players.map(function (p) {
+      return '<tr>'
+        + '<td class="item">' + esc(p.name) + '</td>'
+        + '<td class="num">' + esc(p.joins) + '</td>'
+        + '<td class="muted-cell">' + esc(fmtStamp(p.last)) + '</td>'
+        + '</tr>';
+    }).join("") : '<tr><td colspan="3" class="muted-cell">ยังไม่มีข้อมูล</td></tr>');
+
+    var ips = d.topIps || [];
+    setHTML("plog-ips-body", ips.length ? ips.map(function (x) {
+      return '<tr>'
+        + '<td class="mono">' + esc(x.ip) + '</td>'
+        + '<td>' + esc(x.country || "ไม่ทราบ") + (x.city ? ' <span class="muted-cell">/ ' + esc(x.city) + '</span>' : "") + '</td>'
+        + '<td class="muted-cell">' + esc(x.isp || "-") + '</td>'
+        + '<td class="num">' + esc(x.hits) + '</td>'
+        + '</tr>';
+    }).join("") : '<tr><td colspan="4" class="muted-cell">ยังไม่มีข้อมูล</td></tr>');
+
+    var entries = d.entries || [];
+    setHTML("plog-body", entries.length ? entries.map(function (e) {
+      var join = e.action === "join";
+      var badge = join
+        ? '<span style="color:#3ddc97">เข้า</span>'
+        : '<span style="color:#f4c44e">ออก</span>';
+      var geo = e.country ? esc(e.country) + (e.city ? ' <span class="muted-cell">/ ' + esc(e.city) + '</span>' : "") : '<span class="muted-cell">-</span>';
+      return '<tr>'
+        + '<td class="muted-cell">' + esc(fmtStamp(e.time)) + '</td>'
+        + '<td class="item">' + esc(e.name) + '</td>'
+        + '<td>' + badge + '</td>'
+        + '<td class="mono">' + esc(e.ip) + '</td>'
+        + '<td>' + geo + '</td>'
+        + '<td class="num">' + esc(join ? "-" : fmtOnline(e.onlineSeconds)) + '</td>'
+        + '</tr>';
+    }).join("") : '<tr><td colspan="6" class="muted-cell">ยังไม่มีข้อมูล</td></tr>');
   }
 
   function fetchAccess() {
@@ -2232,7 +2329,9 @@
     } else if (PAGE === "access") {
       bindAccessControls();
       fetchAccess();
+      fetchPlayerLog();
       setInterval(fetchAccess, 15000);
+      setInterval(fetchPlayerLog, 15000);
     } else if (PAGE === "admin") {
       bindAdminControls();
       fetchAdminPrices();

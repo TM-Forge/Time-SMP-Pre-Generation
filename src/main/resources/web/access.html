@@ -70,7 +70,72 @@
       <div class="note">
         <b>IP</b> อ่านจากซ็อกเก็ตโดยตรง (ไม่เชื่อ X-Forwarded-For) &middot; ที่มา (ประเทศ/เมือง/ISP) ค้นหาผ่านบริการสาธารณะแบบไม่ใช้คีย์ และ <b>แคชต่อ IP</b> (ค้นครั้งเดียวต่อ address)<br>
         ที่อยู่ LAN/private จะติดป้าย "LAN/private" และไม่ถูกส่งออกไปค้น &middot; พารามิเตอร์ <code>token</code> ถูกตัดออกจาก log เสมอ<br>
-        ปิด/ปรับได้ที่ config: <code>statusAccessLogEnabled</code>, <code>statusAccessGeoEnabled</code>, <code>statusAccessLogMax</code>
+        ปิด/ปรับได้ที่ config: <code>statusAccessLogEnabled</code>, <code>statusAccessGeoEnabled</code>, <code>statusAccessLogMax</code>, <code>statusWebAllowCidrs</code>
+      </div>
+    </div>
+  </section>
+
+  <section class="block anchor" id="players">
+    <div class="block-head"><h2>การเข้าเซิร์ฟ (ผู้เล่น)</h2><span class="muted">บันทึกทุกครั้งที่ผู้เล่นเข้า/ออก พร้อม IP จริงและที่มา &middot; เก็บย้อนหลัง 30 วัน</span></div>
+    <div class="panel">
+      <div class="sales-top">
+        <div class="sales-filters">
+          <input type="text" id="plog-player" placeholder="กรองชื่อผู้เล่น..." autocomplete="off" style="min-width:160px">
+          <input type="text" id="plog-ip" placeholder="กรอง IP..." autocomplete="off" style="min-width:150px">
+          <select id="plog-limit">
+            <option value="100">100 รายการ</option>
+            <option value="200" selected>200 รายการ</option>
+            <option value="500">500 รายการ</option>
+          </select>
+          <button type="button" class="btn" id="plog-apply">กรอง</button>
+        </div>
+        <div class="sales-filters">
+          <a class="btn" id="export-plog" download>Export CSV</a>
+        </div>
+      </div>
+
+      <div class="sales-kpis">
+        <div class="sales-kpi"><span>เข้าเซิร์ฟวันนี้</span><b id="p-today">-</b><small>จำนวนครั้งที่ join วันนี้</small></div>
+        <div class="sales-kpi"><span>ผู้เล่นไม่ซ้ำ</span><b id="p-players">-</b><small>UUID ที่ต่างกันในบันทึก</small></div>
+        <div class="sales-kpi"><span>IP ไม่ซ้ำ</span><b id="p-uniq">-</b><small>address ที่ต่างกัน</small></div>
+        <div class="sales-kpi"><span>ในหน่วยความจำ</span><b id="p-buffered">-</b><small>รายการที่เก็บอยู่</small></div>
+      </div>
+
+      <div class="sales-grid">
+        <div>
+          <h3>ผู้เล่นที่เข้าเซิร์ฟบ่อยสุด</h3>
+          <div class="tbl-wrap" style="max-height:360px">
+            <table class="tbl" id="plog-players-table">
+              <thead><tr><th>ผู้เล่น</th><th class="num">เข้า (ครั้ง)</th><th>ล่าสุด</th></tr></thead>
+              <tbody id="plog-players-body"><tr><td colspan="3" class="muted-cell">Waiting for data...</td></tr></tbody>
+            </table>
+          </div>
+        </div>
+        <div>
+          <h3>IP ที่เข้าเซิร์ฟบ่อยสุด</h3>
+          <div class="tbl-wrap" style="max-height:360px">
+            <table class="tbl" id="plog-ips-table">
+              <thead><tr><th>IP</th><th>ที่มา</th><th>ISP</th><th class="num">ครั้ง</th></tr></thead>
+              <tbody id="plog-ips-body"><tr><td colspan="4" class="muted-cell">Waiting for data...</td></tr></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+      <div style="margin-top:16px">
+        <h3>บันทึกเข้า/ออกล่าสุด</h3>
+        <div class="tbl-wrap" style="max-height:520px">
+          <table class="tbl" id="plog-table">
+            <thead><tr><th>เวลา</th><th>ผู้เล่น</th><th>การกระทำ</th><th>IP</th><th>ที่มา</th><th class="num">ออนไลน์</th></tr></thead>
+            <tbody id="plog-body"><tr><td colspan="6" class="muted-cell">Waiting for data...</td></tr></tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="note">
+        อ่าน IP จากซ็อกเก็ตของผู้เล่นโดยตรง (ไม่เชื่อ header) &middot; ที่มาใช้ geo ตัวเดียวกับ log เว็บ<br>
+        ถ้าเห็น IP เดียวกันทุกคน (เช่น <code>10.x</code>) แปลว่า <b>router/proxy เขียน source IP ทับ</b> ก่อนถึงเครื่องนี้ — ต้องแก้ที่ router (ปิด masquerade / NAT boost) หรือให้ตัวกลางส่ง IP จริงมาให้<br>
+        ปิดได้ที่ config: <code>statusPlayerLogEnabled</code>
       </div>
     </div>
   </section>

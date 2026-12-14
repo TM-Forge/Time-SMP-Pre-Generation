@@ -187,6 +187,13 @@ public final class ClaimMapConfig {
 	public boolean statusAccessGeoEnabled = true;
 	/** Bounded in-memory ring of recent access entries. */
 	public int statusAccessLogMax = 500;
+	/** Record player join/leave with real IP (socket address), same ring size. */
+	public boolean statusPlayerLogEnabled = true;
+	/**
+	 * Comma-separated CIDRs allowed to reach the dashboard (empty = any). Lets the
+	 * web UI stay LAN-only even when a router forwards the port from the internet.
+	 */
+	public String statusWebAllowCidrs = "";
 	/** Max write requests per second per IP (reads keep the separate 20/s cap). */
 	public int statusWebWriteRatePerSec = 3;
 	public int statusRefreshMs = 2000;
@@ -545,6 +552,8 @@ public final class ClaimMapConfig {
 		statusAccessLogEnabled = getBool("statusAccessLogEnabled", statusAccessLogEnabled);
 		statusAccessGeoEnabled = getBool("statusAccessGeoEnabled", statusAccessGeoEnabled);
 		statusAccessLogMax = getInt("statusAccessLogMax", statusAccessLogMax, 50, 5_000);
+		statusPlayerLogEnabled = getBool("statusPlayerLogEnabled", statusPlayerLogEnabled);
+		statusWebAllowCidrs = props.getProperty("statusWebAllowCidrs", statusWebAllowCidrs).trim();
 		statusWebWriteRatePerSec = getInt("statusWebWriteRatePerSec", statusWebWriteRatePerSec, 1, 100);
 		statusRefreshMs = getInt("statusRefreshMs", statusRefreshMs, 500, 60_000);
 		statusSnapshotMs = getInt("statusSnapshotMs", statusSnapshotMs, 250, 60_000);
@@ -660,6 +669,7 @@ public final class ClaimMapConfig {
 				"statusWebEnabled", "statusWebBind", "statusWebPort", "statusWebToken",
 				"statusWebWriteRatePerSec",
 				"statusAccessLogEnabled", "statusAccessGeoEnabled", "statusAccessLogMax",
+				"statusPlayerLogEnabled", "statusWebAllowCidrs",
 				"statusRefreshMs", "statusSnapshotMs", "statusActivityAfkSeconds",
 				"statusEntitySampleSeconds", "statusHostProcesses",
 				"statusHistoryEnabled", "statusHistorySeconds", "statusHistoryDays",
@@ -772,6 +782,8 @@ public final class ClaimMapConfig {
 					case "statusAccessLogEnabled" -> Boolean.toString(statusAccessLogEnabled);
 					case "statusAccessGeoEnabled" -> Boolean.toString(statusAccessGeoEnabled);
 					case "statusAccessLogMax" -> Integer.toString(statusAccessLogMax);
+					case "statusPlayerLogEnabled" -> Boolean.toString(statusPlayerLogEnabled);
+					case "statusWebAllowCidrs" -> statusWebAllowCidrs;
 					case "statusWebWriteRatePerSec" -> Integer.toString(statusWebWriteRatePerSec);
 					case "statusRefreshMs" -> Integer.toString(statusRefreshMs);
 					case "statusSnapshotMs" -> Integer.toString(statusSnapshotMs);
@@ -924,6 +936,8 @@ public final class ClaimMapConfig {
 		props.setProperty("statusAccessLogEnabled", Boolean.toString(statusAccessLogEnabled));
 		props.setProperty("statusAccessGeoEnabled", Boolean.toString(statusAccessGeoEnabled));
 		props.setProperty("statusAccessLogMax", Integer.toString(statusAccessLogMax));
+		props.setProperty("statusPlayerLogEnabled", Boolean.toString(statusPlayerLogEnabled));
+		props.setProperty("statusWebAllowCidrs", statusWebAllowCidrs);
 		props.setProperty("statusWebWriteRatePerSec", Integer.toString(statusWebWriteRatePerSec));
 		props.setProperty("statusRefreshMs", Integer.toString(statusRefreshMs));
 		props.setProperty("statusSnapshotMs", Integer.toString(statusSnapshotMs));

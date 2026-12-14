@@ -100,6 +100,9 @@ public final class StatusJson {
 			o.addProperty("msptP95", w.msptP95());
 			o.addProperty("chunks", w.chunks());
 			o.addProperty("entities", w.entities());
+			o.addProperty("time", w.time());
+			o.addProperty("day", w.day());
+			o.addProperty("phase", w.phase());
 			worlds.add(o);
 		}
 		root.add("worlds", worlds);

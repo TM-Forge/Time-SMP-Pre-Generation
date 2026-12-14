@@ -55,6 +55,8 @@ public final class StatusHttpServer {
 	private final MarketWebApi market;
 	private final AuditLog audit;
 	private final AccessLog accessLog;
+	private final PlayerAccessLog playerLog;
+	private final IpAllowList allowList;
 	private final WriteAuth writeAuth;
 	private final IncomeReport income;
 	private final PlayerLedgerReport ledger;
@@ -111,6 +113,8 @@ public final class StatusHttpServer {
 		this.modUpdate = modUpdate;
 		this.writeAuth = new WriteAuth(config, System::currentTimeMillis);
 		this.accessLog = new AccessLog(config, config.dataDir().resolve("status"));
+		this.playerLog = new PlayerAccessLog(config, config.dataDir().resolve("status"));
+		this.allowList = IpAllowList.parse(config.statusWebAllowCidrs);
 		this.css = loadAsset("app.css", 0);
 		this.js = loadAsset("app.js", config.statusRefreshMs);
 		pages.put("index", loadAsset("index.html", 0));
@@ -163,6 +167,12 @@ public final class StatusHttpServer {
 			executor = null;
 		}
 		if (accessLog != null) accessLog.shutdown();
+		if (playerLog != null) playerLog.shutdown();
+	}
+
+	/** The player join/leave log, so the mod can register its Fabric hooks. */
+	public PlayerAccessLog playerLog() {
+		return playerLog;
 	}
 
 	private void handle(HttpExchange exchange) throws IOException {
@@ -171,6 +181,13 @@ public final class StatusHttpServer {
 			if (path == null || path.isEmpty()) path = "/";
 			String method = exchange.getRequestMethod();
 			boolean get = "GET".equalsIgnoreCase(method) || "HEAD".equalsIgnoreCase(method);
+
+			// Keep the dashboard on the LAN: with a non-empty allow list an address
+			// outside it is refused even if the router forwards the port inward.
+			if (!allowList.allows(remoteIp(exchange))) {
+				send(exchange, 403, TEXT, "forbidden");
+				return;
+			}
 
 			// Read-only APIs never accept writes; answers 405 before auth so a
 			// misconfigured token can never turn them into write endpoints.
@@ -226,6 +243,8 @@ public final class StatusHttpServer {
 				case "/api/admin/prices" -> send(exchange, 200, JSON, adminPricesJson());
 				case "/api/access" -> send(exchange, 200, JSON, accessLog.json(query(exchange)));
 				case "/api/access.csv" -> sendCsv(exchange, "timesmp-access.csv", accessLog.csv(query(exchange)));
+				case "/api/players/log" -> send(exchange, 200, JSON, playerLog.json(query(exchange)));
+				case "/api/players/log.csv" -> sendCsv(exchange, "timesmp-players-log.csv", playerLog.csv(query(exchange)));
 				case "/api/status" -> send(exchange, 200, JSON, collector.statusJson());
 				case "/api/weather" -> {
 					var inst = ClaimMap.instance();
@@ -860,7 +879,8 @@ public final class StatusHttpServer {
 				|| path.equals("/api/warehouse") || path.equals("/api/warehouse.csv")
 				|| path.equals("/api/orders") || path.equals("/api/orders.csv")
 				|| path.equals("/api/feed")
-				|| path.equals("/api/access") || path.equals("/api/access.csv");
+				|| path.equals("/api/access") || path.equals("/api/access.csv")
+				|| path.equals("/api/players/log") || path.equals("/api/players/log.csv");
 	}
 
 	private static String writeAction(String path) {
@@ -965,6 +985,22 @@ public final class StatusHttpServer {
 		} catch (NumberFormatException e) {
 			return def;
 		}
+	}
+
+	/** Client IP as plain text, normalised off any IPv6 mapping; never the port. */
+	private static String remoteIp(HttpExchange exchange) {
+		try {
+			var addr = exchange.getRemoteAddress();
+			if (addr != null && addr.getAddress() != null) {
+				String ip = addr.getAddress().getHostAddress();
+				if (ip.startsWith("::ffff:")) ip = ip.substring("::ffff:".length());
+				int pct = ip.indexOf('%');
+				if (pct > 0) ip = ip.substring(0, pct);
+				return ip;
+			}
+		} catch (RuntimeException ignored) {
+		}
+		return "unknown";
 	}
 
 	private static Map<String, String> query(HttpExchange exchange) {
