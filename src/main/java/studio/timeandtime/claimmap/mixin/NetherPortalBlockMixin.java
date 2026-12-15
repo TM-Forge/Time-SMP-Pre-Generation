@@ -90,10 +90,15 @@ public abstract class NetherPortalBlockMixin {
 	}
 
 	/**
-	 * When the player has a recorded trip back to {@code originKey}, teleports
-	 * them onto that portal (reusing vanilla's exit-portal placement so they
-	 * stand safely beside it) and returns {@code true}. Otherwise records
+	 * When the player has a recorded trip back to {@code originKey} and walked
+	 * into <em>the same portal they arrived through</em>, teleports them onto
+	 * the portal they left from (reusing vanilla's exit-portal placement so
+	 * they stand safely beside it) and returns {@code true}. Otherwise records
 	 * nothing and returns {@code false} so the caller falls back to vanilla.
+	 *
+	 * <p>The arrival check matters: without it any portal in the Nether sent the
+	 * player back to the portal they used on a previous trip, so walking into a
+	 * second portal appeared to do nothing.</p>
 	 */
 	private boolean returnViaRecordedPortal(Entity entity, ServerPlayer player, BlockPos pos,
 			ResourceKey<Level> originKey, ResourceKey<Level> enteredKey, ServerLevel dest,
@@ -101,6 +106,12 @@ public abstract class NetherPortalBlockMixin {
 		PortalReturn.Entry entry = PortalReturn.peek(player);
 		if (entry == null || dest == null
 				|| !entry.originIs(originKey) || !entry.enteredIs(enteredKey)) {
+			return false;
+		}
+		BlockPos arrival = entry.arrival();
+		if (arrival == null || !PortalReturn.samePortal(arrival, pos)) {
+			// A different portal: this is a new trip, so the old record is stale.
+			PortalReturn.clear(player);
 			return false;
 		}
 		BlockPos origin = entry.pos();

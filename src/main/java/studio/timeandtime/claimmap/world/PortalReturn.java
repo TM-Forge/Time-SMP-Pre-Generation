@@ -40,10 +40,23 @@ public final class PortalReturn {
 	 * @param enteredDim dimension the portal led to (the Nether/End they entered)
 	 * @param x y z      the portal block they stood in, in {@code originDim}
 	 * @param yaw pitch  the direction the player faced when entering
+	 * @param arriveX arriveY arriveZ the portal block they actually landed in,
+	 *                   or {@code 0,0,0} until the arrival is known
 	 */
-	public record Entry(String originDim, String enteredDim, int x, int y, int z, float yaw, float pitch) {
+	public record Entry(String originDim, String enteredDim, int x, int y, int z, float yaw, float pitch,
+			int arriveX, int arriveY, int arriveZ) {
 		public BlockPos pos() {
 			return new BlockPos(x, y, z);
+		}
+
+		/** The portal the player arrived through, or {@code null} when unset. */
+		public BlockPos arrival() {
+			return arriveX == 0 && arriveY == 0 && arriveZ == 0 ? null : new BlockPos(arriveX, arriveY, arriveZ);
+		}
+
+		public Entry withArrival(BlockPos arrived) {
+			return arrived == null ? this : new Entry(originDim, enteredDim, x, y, z, yaw, pitch,
+					arrived.getX(), arrived.getY(), arrived.getZ());
 		}
 
 		public boolean originIs(ResourceKey<Level> key) {
@@ -69,7 +82,24 @@ public final class PortalReturn {
 		if (player == null || origin == null || entered == null || pos == null) return;
 		ensureLoaded();
 		ENTRIES.put(player.getUUID(), new Entry(origin.identifier().toString(), entered.identifier().toString(),
-				pos.getX(), pos.getY(), pos.getZ(), yaw, pitch));
+				pos.getX(), pos.getY(), pos.getZ(), yaw, pitch, 0, 0, 0));
+		save();
+	}
+
+	/**
+	 * Remembers the portal the player actually landed on after a trip. The
+	 * return trip is only allowed from that portal: walking into a different
+	 * portal in the Nether/End must take the player where <em>that</em> portal
+	 * leads, not back to the one they happened to use last time.
+	 */
+	public static void recordArrival(ServerPlayer player, BlockPos arrived) {
+		if (player == null || arrived == null) return;
+		ensureLoaded();
+		Entry current = ENTRIES.get(player.getUUID());
+		if (current == null) return;
+		Entry updated = current.withArrival(arrived);
+		if (updated.equals(current)) return;
+		ENTRIES.put(player.getUUID(), updated);
 		save();
 	}
 
@@ -94,6 +124,23 @@ public final class PortalReturn {
 		if (player != null && ENTRIES.remove(player.getUUID()) != null) save();
 	}
 
+	/**
+	 * True when {@code pos} is the portal recorded as {@code arrival}: the same
+	 * block, or the neighbour block of a 2-wide portal (the player is recorded
+	 * where their feet were when it fired, which can be the block beside the
+	 * one that fires the exit). Pure and unit-tested: getting this wrong either
+	 * sends a player back from a portal they never entered or strands them in a
+	 * portal that "does nothing".
+	 */
+	public static boolean samePortal(BlockPos recorded, BlockPos pos) {
+		if (recorded == null || pos == null) return false;
+		if (recorded.equals(pos)) return true;
+		int dx = Math.abs(recorded.getX() - pos.getX());
+		int dy = Math.abs(recorded.getY() - pos.getY());
+		int dz = Math.abs(recorded.getZ() - pos.getZ());
+		return dy <= 1 && dx + dz <= 1;
+	}
+
 	private static synchronized void ensureLoaded() {
 		if (loaded) return;
 		loaded = true;
@@ -111,7 +158,10 @@ public final class PortalReturn {
 						o.get("y").getAsInt(),
 						o.get("z").getAsInt(),
 						o.get("yaw").getAsFloat(),
-						o.get("pitch").getAsFloat()));
+						o.get("pitch").getAsFloat(),
+						o.has("arriveX") ? o.get("arriveX").getAsInt() : 0,
+						o.has("arriveY") ? o.get("arriveY").getAsInt() : 0,
+						o.has("arriveZ") ? o.get("arriveZ").getAsInt() : 0));
 			}
 		} catch (Exception e) {
 			LOGGER.warn("[portals] Could not read {}: {}", FILE, e.getMessage());
@@ -132,6 +182,9 @@ public final class PortalReturn {
 				o.addProperty("z", v.z());
 				o.addProperty("yaw", v.yaw());
 				o.addProperty("pitch", v.pitch());
+				o.addProperty("arriveX", v.arriveX());
+				o.addProperty("arriveY", v.arriveY());
+				o.addProperty("arriveZ", v.arriveZ());
 				root.add(e.getKey().toString(), o);
 			}
 			Files.createDirectories(FILE.getParent());

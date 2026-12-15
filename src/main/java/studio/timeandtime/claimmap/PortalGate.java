@@ -21,6 +21,7 @@ import net.minecraft.world.level.block.NetherPortalBlock;
 import net.minecraft.world.level.block.Portal;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.BlockHitResult;
+import studio.timeandtime.claimmap.world.PortalReturn;
 import studio.timeandtime.claimmap.world.PortalRouting;
 import studio.timeandtime.claimmap.world.WorldConfig;
 import studio.timeandtime.claimmap.world.WorldDefinition;
@@ -72,6 +73,13 @@ public final class PortalGate {
 		//    Each world decides for itself: the main world uses world/world.json,
 		//    a managed world uses its own world.json (and its own dimension).
 		ServerEntityLevelChangeEvents.AFTER_PLAYER_CHANGE_LEVEL.register((player, origin, destination) -> {
+			// Arriving through a Nether/End portal: remember the portal the player
+			// actually landed on. Only that portal may return them to the one they
+			// left from — any other portal is a new trip and must behave normally.
+			if (PortalRouting.isNetherDimension(destination.dimension())
+					|| PortalRouting.isEndDimension(destination.dimension())) {
+				PortalReturn.recordArrival(player, player.blockPosition());
+			}
 			var destDim = destination.dimension();
 			if (PortalRouting.isNetherDimension(destDim) && netherBlocked(origin)) {
 				player.sendSystemMessage(Component.literal("§c[!] มิติเนเธอร์ (The Nether) ยังไม่เปิดให้บริการในโลกนี้"));
