@@ -14,19 +14,25 @@ import studio.timeandtime.claimmap.ClaimMapConfig;
  * serialization; never mutates the live {@link LevelChunk} in memory, so it is
  * completely safe with C2ME, Lithium, and world saving.
  *
- * <p>A block is sent as stone only when all six of its neighbours are opaque
- * (the static six-neighbour rule): anything a player can genuinely see from the
- * surface — an exposed ore vein, a cave wall, a chest in an open room — is sent
- * unchanged, while a fully sealed ore deep in solid rock reads as stone.
+ * <p>Two rules, chosen by {@code antiXrayStrict} (default on):
  *
- * <p>The rule used to give up as soon as one neighbour chunk had not been
- * generated on the server yet ({@code getChunkNow} returning {@code null}),
+ * <ul>
+ *   <li><b>Strict</b> — every hidden ore and container is sent as stone, in
+ *   rock or exposed on a cave wall. A camera that flies through terrain, a
+ *   spectator and a see-through client all find nothing, and the ore only
+ *   appears when the player actually breaks up to it
+ *   ({@link AntiXrayUpdater#revealAround}).</li>
+ *   <li><b>Sealed only</b> — the static six-neighbour rule: a block is sent as
+ *   stone only when all six neighbours are opaque, so an exposed vein stays
+ *   visible. This is what the server shipped before.</li>
+ * </ul>
+ *
+ * <p>The sealed rule used to give up as soon as one neighbour chunk had not
+ * been generated on the server yet ({@code getChunkNow} returning {@code null}),
  * which left a ring of untouched chunks around every unloaded area — the
  * "some chunks are not hidden until I walk closer" report. An unloaded
  * neighbour holds no cave either, so with {@code antiXrayEdgeOpaque} (default)
- * it counts as opaque and the ore is hidden straight away. The real block is
- * pushed back to everyone as soon as the chunk loads or the ore is broken,
- * through {@link AntiXrayUpdater#revealAround}.
+ * it counts as opaque and the ore is hidden straight away.
  */
 public final class AntiXrayEngine {
 	private volatile AntiXrayPalette palette;
@@ -71,6 +77,10 @@ public final class AntiXrayEngine {
 		boolean hideChests = config.antiXrayHideChests;
 		// Unloaded neighbours hold no cave, so they must not make an ore visible.
 		boolean edgeOpaque = config.antiXrayEdgeOpaque;
+		// Strict: hide every ore, sealed or not. Nothing a camera can see
+		// through rock survives, and a broken block brings its own ore back
+		// through `AntiXrayUpdater`.
+		boolean strict = config.antiXrayStrict;
 
 		// Skip any section that contains nothing we could hide.
 		if (!section.maybeHas(s -> pal.isHidden(s, hideChests))) {
@@ -98,11 +108,13 @@ public final class AntiXrayEngine {
 			for (int lz = 0; lz < 16; lz++) {
 				for (int lx = 0; lx < 16; lx++) {
 					BlockState state = section.getBlockState(lx, ly, lz);
+					if (!pal.isHidden(state, hideChests)) continue;
 
-					// The view-independent rule: a six-way sealed ore/container.
-					if (pal.isHidden(state, hideChests)
-							&& allSixNeighborsOpaque(pal, section, below, above, north, south, west, east,
-									sectionIndex, lx, ly, lz, edgeOpaque)) {
+					// Strict hides everything; otherwise only the six-way
+					// sealed ore, so an exposed vein on a cave wall stays.
+					boolean hide = strict || allSixNeighborsOpaque(pal, section, below, above,
+							north, south, west, east, sectionIndex, lx, ly, lz, edgeOpaque);
+					if (hide) {
 						if (copy == null) copy = section.copy();
 						// Write directly into the copied PalettedContainer to bypass
 						// LevelChunkSection.setBlockState mixins (e.g. Lithium's

@@ -171,6 +171,12 @@ public final class ClaimMapConfig {
 	public boolean antiXrayEnabled = true;
 	public int antiXrayMode = 1;
 	public int antiXrayMaxY = 256;
+	/**
+	 * Kept for old configs. Breaks only reveal the block that was broken plus
+	 * its six faces; a wider radius sent the ore around a mined block to the
+	 * client before the player reached it, which is what made "mine one block,
+	 * see everything" work.
+	 */
 	public int antiXrayUpdateRadius = 2;
 	public boolean antiXrayHideChests = true;
 	/**
@@ -180,6 +186,15 @@ public final class ClaimMapConfig {
 	 * neighbour. Turning this off restores the old "walk closer" behaviour.
 	 */
 	public boolean antiXrayEdgeOpaque = true;
+	/**
+	 * Hide every ore and container, whether or not it is sealed on six sides.
+	 * This is the mode a server wants when it cannot trust what the camera is
+	 * doing: an ore shows only once the player has actually broken up to it
+	 * ({@code AntiXrayUpdater} then re-sends it), so a freecam flying through
+	 * rock, a spectator camera or a see-through client finds nothing. The cost
+	 * is that ore sitting in a cave wall is invisible until it is mined.
+	 */
+	public boolean antiXrayStrict = true;
 	/** Server-side Anti-Cheat (monitor | enforce | off). */
 	public boolean antiCheatEnabled = true;
 	public String antiCheatMode = "enforce";
@@ -584,6 +599,7 @@ public final class ClaimMapConfig {
 		antiXrayUpdateRadius = getInt("antiXrayUpdateRadius", antiXrayUpdateRadius, 1, 3);
 		antiXrayHideChests = getBool("antiXrayHideChests", antiXrayHideChests);
 		antiXrayEdgeOpaque = getBool("antiXrayEdgeOpaque", antiXrayEdgeOpaque);
+		antiXrayStrict = getBool("antiXrayStrict", antiXrayStrict);
 		antiCheatEnabled = getBool("antiCheatEnabled", antiCheatEnabled);
 		antiCheatMode = props.getProperty("antiCheatMode", antiCheatMode).trim();
 		antiCheatKickVl = getInt("antiCheatKickVl", antiCheatKickVl, 5, 200);
@@ -740,7 +756,7 @@ public final class ClaimMapConfig {
 				"notifySoundsEnabled", "teleportCountdownSound", "combatCountdownSound",
 				"handPriceActionbarEnabled", "handPriceActionbarSeconds", "handPriceActionbarShowSeconds",
 				"antiXrayEnabled", "antiXrayMode", "antiXrayMaxY", "antiXrayUpdateRadius",
-				"antiXrayHideChests", "antiXrayEdgeOpaque",
+				"antiXrayHideChests", "antiXrayEdgeOpaque", "antiXrayStrict",
 				"antiCheatEnabled", "antiCheatMode", "antiCheatKickVl",
 				"antiCheatFreecamEnabled", "antiCheatFreecamHoverSeconds",
 				"antiCheatFreecamIdleLogSeconds",
@@ -851,6 +867,7 @@ public final class ClaimMapConfig {
 					case "antiXrayUpdateRadius" -> Integer.toString(antiXrayUpdateRadius);
 					case "antiXrayHideChests" -> Boolean.toString(antiXrayHideChests);
 					case "antiXrayEdgeOpaque" -> Boolean.toString(antiXrayEdgeOpaque);
+					case "antiXrayStrict" -> Boolean.toString(antiXrayStrict);
 					case "antiCheatEnabled" -> Boolean.toString(antiCheatEnabled);
 					case "antiCheatMode" -> antiCheatMode;
 					case "antiCheatKickVl" -> Integer.toString(antiCheatKickVl);
@@ -1019,6 +1036,7 @@ public final class ClaimMapConfig {
 		props.setProperty("antiXrayUpdateRadius", Integer.toString(antiXrayUpdateRadius));
 		props.setProperty("antiXrayHideChests", Boolean.toString(antiXrayHideChests));
 		props.setProperty("antiXrayEdgeOpaque", Boolean.toString(antiXrayEdgeOpaque));
+		props.setProperty("antiXrayStrict", Boolean.toString(antiXrayStrict));
 		props.setProperty("antiCheatEnabled", Boolean.toString(antiCheatEnabled));
 		props.setProperty("antiCheatMode", antiCheatMode);
 		props.setProperty("antiCheatKickVl", Integer.toString(antiCheatKickVl));

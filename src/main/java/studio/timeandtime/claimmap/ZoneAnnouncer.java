@@ -7,12 +7,24 @@ import java.util.HashMap;
 import java.util.Map;
 
 /**
- * Announces zone (claim cell) enter/exit on the player's action bar.
- * Claims only exist in the main overworld, so other dimensions are ignored.
- * Positions are re-checked every 20 ticks (1 second).
+ * Announces claim cells on the player's action bar with the colour of their
+ * relationship to that claim: green inside your own cell, blue inside a cell
+ * you are a member of, red inside someone else's, plain when leaving to
+ * unclaimed land.
+ *
+ * <p>Claims only exist in the main overworld, so other dimensions are ignored.
+ * Positions are re-checked every 20 ticks (1 second).</p>
  */
 public final class ZoneAnnouncer {
 	private static final int TICK_INTERVAL = 20;
+
+	/** What the player is to the cell they stand in. */
+	public enum Standing {
+		UNCLAIMED,
+		OWNER,
+		MEMBER,
+		OTHER
+	}
 
 	private final ClaimMapConfig config;
 	private final RegionManager regions;
@@ -22,6 +34,25 @@ public final class ZoneAnnouncer {
 	public ZoneAnnouncer(ClaimMapConfig config, RegionManager regions) {
 		this.config = config;
 		this.regions = regions;
+	}
+
+	/** The relationship of {@code uuid} to {@code cell} (pure, unit-tested). */
+	public static Standing standing(RegionManager.CellData cell, String uuid) {
+		if (cell == null || uuid == null) return Standing.UNCLAIMED;
+		if (cell.ownerUuid == null) return Standing.UNCLAIMED;
+		if (cell.isOwner(uuid)) return Standing.OWNER;
+		if (cell.isMember(uuid)) return Standing.MEMBER;
+		return Standing.OTHER;
+	}
+
+	/** The action bar line for entering {@code standing}, or null for no line. */
+	public static String line(Standing standing, String ownerName) {
+		return switch (standing) {
+			case OWNER -> "§a[เขต] เข้าเขตของคุณ";
+			case MEMBER -> "§b[เขต] เข้าเขตที่คุณเป็นสมาชิก";
+			case OTHER -> "§c[เขต] เข้าเขตของ " + (ownerName == null || ownerName.isBlank() ? "ผู้เล่นอื่น" : ownerName);
+			case UNCLAIMED -> null;
+		};
 	}
 
 	public void tick(MinecraftServer srv) {
@@ -39,10 +70,12 @@ public final class ZoneAnnouncer {
 				lastCell.put(key, now);
 				continue;
 			}
-			if (!now.isEmpty()) {
-				ActionBar.send(p, "§a[เขต] เข้าเขตของผู้เล่น");
+			if (now.isEmpty()) {
+				ActionBar.send(p, "§7[เขต] ออกจากเขต");
 			} else {
-				ActionBar.send(p, "§c[เขต] ออกจากเขต");
+				Standing standing = standing(cell, key);
+				String text = line(standing, cell.ownerName);
+				if (text != null) ActionBar.send(p, text);
 			}
 			lastCell.put(key, now);
 		}

@@ -28,6 +28,7 @@ public final class AntiCheatCommands {
 									+ " §fmode=§e" + config.antiXrayMode
 									+ " §fmaxY=§e" + config.antiXrayMaxY
 									+ " §fedge=§e" + (config.antiXrayEdgeOpaque ? "on" : "off")
+									+ " §fstrict=§e" + (config.antiXrayStrict ? "on" : "off")
 									+ " §fradius=§e" + config.antiXrayUpdateRadius), false);
 					ctx.getSource().sendSuccess(() -> Component.literal(
 							"§6[Anti-Freecam] §fchecks=§e" + (config.antiCheatFreecamEnabled ? "on" : "off")

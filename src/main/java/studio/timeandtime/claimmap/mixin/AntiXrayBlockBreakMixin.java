@@ -30,11 +30,11 @@ public abstract class AntiXrayBlockBreakMixin {
 	@Inject(method = "handleBlockBreakAction", at = @At("HEAD"), cancellable = true)
 	private void timesmp$onBreakAction(BlockPos pos, ServerboundPlayerActionPacket.Action action,
 			Direction dir, int maxBuildHeight, int seq, CallbackInfo ci) {
-		if (action == ServerboundPlayerActionPacket.Action.START_DESTROY_BLOCK
-				|| action == ServerboundPlayerActionPacket.Action.STOP_DESTROY_BLOCK) {
-			var cfg = ClaimMap.activeConfig();
-			if (cfg != null) AntiXrayUpdater.revealAround(level, pos, cfg.antiXrayUpdateRadius);
-		}
+		// Nothing is revealed here. `START_DESTROY_BLOCK` arrives for every click
+		// on a block — including the clicks that never break one — so revealing
+		// on it handed the ore around any targeted block to the client before the
+		// block was gone. The real reveal happens in `destroyBlock` below, once
+		// the block has actually left the world.
 		AntiCheatManager ac = ClaimMap.antiCheat();
 		if (ac != null && ac.onBlockBreakAction(player, level, pos, action)) {
 			player.connection.send(new ClientboundBlockUpdatePacket(pos, level.getBlockState(pos)));
@@ -65,7 +65,10 @@ public abstract class AntiXrayBlockBreakMixin {
 	private void timesmp$afterDestroyBlock(BlockPos pos, CallbackInfoReturnable<Boolean> cir) {
 		if (Boolean.TRUE.equals(cir.getReturnValue())) {
 			var cfg = ClaimMap.activeConfig();
-			if (cfg != null) AntiXrayUpdater.revealAround(level, pos, cfg.antiXrayUpdateRadius);
+			// Radius 1: the broken block and the six faces it opened, nothing
+			// more. A wider radius sent the ore around every mined block to the
+			// client even though the player had not reached it yet.
+			if (cfg != null && cfg.antiXrayEnabled) AntiXrayUpdater.revealAround(level, pos, 1);
 			AntiCheatManager ac = ClaimMap.antiCheat();
 			if (ac != null && timesmp$lastBrokenState != null) {
 				ac.onBlockBroken(player, level, pos, timesmp$lastBrokenState);
