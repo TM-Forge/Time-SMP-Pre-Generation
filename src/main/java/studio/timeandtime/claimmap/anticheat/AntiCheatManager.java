@@ -20,7 +20,6 @@ import studio.timeandtime.claimmap.ClaimMapConfig;
 import studio.timeandtime.claimmap.DiscordBridge;
 
 import java.nio.file.Path;
-import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -116,10 +115,11 @@ public final class AntiCheatManager {
 	}
 
 	/**
-	 * Drives one probe cycle per player: first probe a few seconds after join,
-	 * then every {@code antiCheatSignProbeSeconds}, and a quick confirming
-	 * re-probe after a hit so two agreeing signs reach the kick threshold.
-	 * Runs on the server thread.
+	 * Drives one probe cycle per player: first probe a few seconds after
+	 * join, then every {@code antiCheatSignProbeSeconds}. A cycle sends one
+	 * sign per {@link SignProbe#KEY_LINES} keys, so every configured key is
+	 * asked on the first probe; a quick confirming re-probe after a hit lets
+	 * two agreeing signs reach the kick threshold. Runs on the server thread.
 	 */
 	private void signProbeTick(ServerPlayer p, long now) {
 		if (!config.antiCheatSignProbeEnabled || isExempt(p)) return;
@@ -129,46 +129,52 @@ public final class AntiCheatManager {
 			d.signNextAtMs = now + SignProbe.JOIN_DELAY_MS;
 			return;
 		}
-		// A reply the client never sent: drop the probe and move on.
-		if (d.signPending != null && now - d.signPending.sentAtMs() >= SignProbe.REPLY_TIMEOUT_MS) {
-			d.signPending = null;
-			d.signNextAtMs = now + probeIntervalMs();
-			ClaimMap.LOGGER.info("[anticheat] {} did not answer the sign probe (blocked or still loading)",
-					p.getScoreboardName());
+		// A hit the network thread recorded: flag it and drop the rest of the
+		// cycle, then re-probe soon for the confirming second hit.
+		java.util.List<String> hitKeys = d.signHitKeys;
+		if (hitKeys != null) {
+			d.signHitKeys = null;
+			d.signPending.clear();
+			d.signNextAtMs = now + SignProbe.RETRY_AFTER_HIT_MS;
+			flag(p, "SignProbe", 10, "keys=" + String.join("|", hitKeys), false);
 			return;
 		}
-		// Consume a reply the network thread recorded.
-		SignProbe.Reply reply = d.signReply;
-		if (reply != null) {
-			d.signReply = null;
-			if (reply == SignProbe.Reply.HIT) {
-				String detail = signHitDetail(d);
-				d.signPending = null;
-				d.signNextAtMs = now + SignProbe.RETRY_AFTER_HIT_MS;
-				flag(p, "SignProbe", 10, detail, false);
-				return;
-			}
-			d.signPending = null;
-			d.signNextAtMs = now + probeIntervalMs();
+		// Time out probes the client never answered (blocked or still loading).
+		int expired = 0;
+		SignProbe.Pending head;
+		while ((head = d.signPending.peek()) != null
+				&& now - head.sentAtMs() >= SignProbe.REPLY_TIMEOUT_MS) {
+			d.signPending.poll();
+			expired++;
 		}
-		if (d.signPending != null || now < d.signNextAtMs) return;
+		if (expired > 0) {
+			ClaimMap.LOGGER.info("[anticheat] {} did not answer {} sign probe(s) (blocked or still loading)",
+					p.getScoreboardName(), expired);
+		}
+		// The cycle is over when the last sign was answered or timed out;
+		// until then only bookkeeping happens here.
+		if (!d.signPending.isEmpty()) return;
+		if (now < d.signNextAtMs) return;
 
-		List<String> keys = probeKeys();
+		java.util.List<String> keys = probeKeys();
 		if (keys.isEmpty()) return;
-		// Round-robin batches of KEY_LINES so every configured key is asked.
-		int offset = d.signKeyOffset % keys.size();
-		List<String> batch = new ArrayList<>(SignProbe.KEY_LINES);
-		for (int i = 0; i < SignProbe.KEY_LINES; i++) {
-			batch.add(keys.get((offset + i) % keys.size()));
+		// One sign per batch: all keys, every cycle, on distinct air blocks.
+		java.util.Set<BlockPos> used = new java.util.HashSet<>();
+		int sent = 0;
+		for (java.util.List<String> batch : SignProbe.batches(keys, SignProbe.KEY_LINES)) {
+			SignProbe.Pending pending = SignProbe.send(p, batch, used);
+			if (pending != null) {
+				d.signPending.add(pending);
+				used.add(pending.pos());
+				sent++;
+			}
 		}
-		d.signKeyOffset = (offset + SignProbe.KEY_LINES) % keys.size();
-		SignProbe.Pending pending = SignProbe.send(p, batch);
-		if (pending == null) {
+		if (sent == 0) {
 			// No air block around (solid spawn, chunk not loaded): retry soon.
 			d.signNextAtMs = now + 5_000L;
 			return;
 		}
-		d.signPending = pending;
+		d.signNextAtMs = now + probeIntervalMs();
 	}
 
 	private long probeIntervalMs() {
@@ -176,26 +182,28 @@ public final class AntiCheatManager {
 		return seconds > 0 ? seconds * 1000L : Long.MAX_VALUE / 4;
 	}
 
-	private static String signHitDetail(PlayerACData d) {
-		SignProbe.Pending pending = d.signPending;
-		return pending == null ? "mod keybind resolved"
-				: "keys=" + String.join("|", pending.rawKeys());
-	}
-
 	/**
 	 * Records a sign reply from the network thread. Returns {@code true} when
-	 * the packet answers our probe, so the caller cancels vanilla handling —
-	 * the fake sign never existed server-side. Only thread-safe bookkeeping
-	 * happens here; the VL flag itself is raised later on the server thread.
+	 * the packet answers one of our probes, so the caller cancels vanilla
+	 * handling — the fake signs never existed server-side. Only thread-safe
+	 * bookkeeping happens here; the VL flag itself is raised later on the
+	 * server thread.
 	 */
 	public boolean onSignReply(ServerPlayer player, BlockPos pos, List<String> lines) {
 		PlayerACData d = players.get(player.getUUID());
 		if (d == null) return false;
-		SignProbe.Pending pending = d.signPending;
-		if (pending == null || !pending.pos().equals(pos)) return false;
+		SignProbe.Pending pending = null;
+		for (SignProbe.Pending candidate : d.signPending) {
+			if (candidate.pos().equals(pos)) {
+				pending = candidate;
+				break;
+			}
+		}
+		if (pending == null) return false;
 		SignProbe.Reply reply = SignProbe.match(pending, lines);
 		if (reply == SignProbe.Reply.UNMATCHED) return false;
-		d.signReply = reply;
+		d.signPending.remove(pending);
+		if (reply == SignProbe.Reply.HIT) d.signHitKeys = pending.rawKeys();
 		return true;
 	}
 

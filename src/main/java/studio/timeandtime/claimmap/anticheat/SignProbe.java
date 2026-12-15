@@ -102,15 +102,32 @@ public final class SignProbe {
 	}
 
 	/**
+	 * Split keys into probe batches of at most {@code size} (unit-tested):
+	 * one sign carries {@link #KEY_LINES} key lines, so a cycle sends one sign
+	 * per batch and every configured key is asked on the first probe instead
+	 * of rotating through a third of them per cycle.
+	 */
+	public static List<List<String>> batches(List<String> keys, int size) {
+		List<List<String>> out = new ArrayList<>();
+		for (int i = 0; i < keys.size(); i += size) {
+			out.add(List.copyOf(keys.subList(i, Math.min(i + size, keys.size()))));
+		}
+		return out;
+	}
+
+	/**
 	 * An air block outside the normal view: above the head first (never under
 	 * the crosshair), under the feet as a fallback. {@code null} when the area
-	 * is solid or not loaded, in which case no probe is sent.
+	 * is solid or not loaded, in which case no probe is sent. {@code used}
+	 * keeps concurrent signs of one cycle on distinct blocks.
 	 */
-	private static BlockPos probePos(ServerPlayer p) {
+	private static BlockPos probePos(ServerPlayer p, java.util.Set<BlockPos> used) {
 		BlockPos base = p.blockPosition();
 		var level = p.level();
-		for (BlockPos candidate : List.of(base.above(3), base.below(2), base.above(5), base.below(4))) {
-			if (level.hasChunkAt(candidate) && level.getBlockState(candidate).isAir()) {
+		for (BlockPos candidate : List.of(base.above(3), base.below(2), base.above(5),
+				base.below(4), base.above(7), base.below(6))) {
+			if (!used.contains(candidate) && level.hasChunkAt(candidate)
+					&& level.getBlockState(candidate).isAir()) {
 				return candidate;
 			}
 		}
@@ -119,15 +136,16 @@ public final class SignProbe {
 
 	/**
 	 * Sends one probe sign for {@code rawKeys} (up to {@link #KEY_LINES}) and
-	 * returns what was asked, or {@code null} when no air block was available.
-	 * The packet order is what makes the trick work: place the sign, set its
-	 * keybind lines, open the editor (which resolves them into the edit boxes),
-	 * close it (which sends the resolved text back), then restore the block —
-	 * all inside one tick, so the player never sees a screen.
+	 * returns what was asked, or {@code null} when no free air block was
+	 * available. The packet order is what makes the trick work: place the
+	 * sign, set its keybind lines, open the editor (which resolves them into
+	 * the edit boxes), close it (which sends the resolved text back), then
+	 * restore the block — all inside one tick, so the player never sees a
+	 * screen.
 	 */
-	public static Pending send(ServerPlayer p, List<String> rawKeys) {
+	public static Pending send(ServerPlayer p, List<String> rawKeys, java.util.Set<BlockPos> used) {
 		if (rawKeys == null || rawKeys.isEmpty()) return null;
-		BlockPos pos = probePos(p);
+		BlockPos pos = probePos(p, used);
 		if (pos == null) return null;
 
 		String nonce = UUID.randomUUID().toString().substring(0, 8);

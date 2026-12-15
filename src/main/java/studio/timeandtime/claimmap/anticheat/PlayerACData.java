@@ -69,13 +69,15 @@ public final class PlayerACData {
 	public long freecamLastFlagMs;
 	public long freecamLastIdleLogMs;
 
-	// Sign translation probe (volatile: written from the network thread when
-	// the reply arrives, consumed on the server thread in tick)
+	// Sign translation probe (volatile/queue: written from the network thread
+	// when replies arrive, consumed on the server thread in tick)
 	public long signJoinMs;
 	public long signNextAtMs;
-	public int signKeyOffset;
-	public volatile SignProbe.Pending signPending;
-	public volatile SignProbe.Reply signReply;
+	/** Probe signs in flight; the network thread removes the answered ones. */
+	public final java.util.concurrent.ConcurrentLinkedQueue<SignProbe.Pending> signPending =
+			new java.util.concurrent.ConcurrentLinkedQueue<>();
+	/** Keys of a sign hit: set by the network thread, consumed on the server thread. */
+	public volatile java.util.List<String> signHitKeys;
 
 	public void grantGrace(long nowMs, long durationMs) {
 		long until = nowMs + durationMs;

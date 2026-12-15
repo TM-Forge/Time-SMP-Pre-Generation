@@ -75,4 +75,22 @@ class SignProbeTest {
 		assertEquals(List.of("key.a", "key.b"),
 				SignProbe.parseKeys(" key.a , key.b ,,key.a,"));
 	}
+
+	@Test
+	void batchesCoverEveryConfiguredKeyOnTheFirstProbe() {
+		// Eight keys (the shipped default) split into three signs: the first
+		// probe asks all of them instead of rotating a third per cycle.
+		List<String> keys = List.of("a", "b", "c", "d", "e", "f", "g", "h");
+		List<List<String>> batches = SignProbe.batches(keys, SignProbe.KEY_LINES);
+		assertEquals(3, batches.size());
+		assertEquals(List.of("a", "b", "c"), batches.get(0));
+		assertEquals(List.of("d", "e", "f"), batches.get(1));
+		assertEquals(List.of("g", "h"), batches.get(2));
+		// Flattening the batches reproduces the key list exactly: no key is
+		// dropped, duplicated or reordered.
+		assertEquals(keys, batches.stream().flatMap(List::stream).toList());
+		// A partial final batch and degenerate inputs.
+		assertEquals(List.of(List.of("a", "b")), SignProbe.batches(List.of("a", "b"), 3));
+		assertEquals(List.of(), SignProbe.batches(List.of(), 3));
+	}
 }
