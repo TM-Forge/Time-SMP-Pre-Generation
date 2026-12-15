@@ -118,6 +118,7 @@ public final class MarketNoticeDelivery {
 					+ " ตามออเดอร์ของคุณแล้ว §7(อยู่ในกล่องรับของ, จ่ายไป §6" + money + "§7)";
 			case "server_bid" -> "§e• §f" + who + " ประมูล " + amountText + " §7ที่ §6" + money;
 			case "server_sale" -> "§a• §f" + who + " ซื้อ " + amountText + " §7→ §a+" + money;
+			case "admin_money" -> "§a• §fแอดมินเพิ่มเงินให้คุณ §a+" + money;
 			default -> "§7• §f" + amountText + " §7" + money;
 		};
 	}

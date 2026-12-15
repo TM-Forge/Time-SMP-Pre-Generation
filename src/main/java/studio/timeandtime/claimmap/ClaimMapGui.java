@@ -89,7 +89,8 @@ public final class ClaimMapGui {
 					boolean owner = cellData.isOwner(myUuid);
 					boolean member = !owner && cellData.isMember(myUuid);
 					boolean admin = player.permissions().hasPermission(Permissions.COMMANDS_ADMIN);
-					lore.add(Component.literal(owner ? "§eเจ้าของ: §aคุณ" : "§eเจ้าของ: §7ไม่เปิดเผยชื่อ"));
+					// The map hover shows no owner line: the claim owner is
+					// anonymous by policy, so "เจ้าของ: ไม่เปิดเผยชื่อ" was noise.
 					// Only the owner sees the member roster; everyone else must not
 					// learn how many members a claim has.
 					if (owner) {
@@ -329,6 +330,22 @@ public final class ClaimMapGui {
 		);
 		container.setItem(13, warp);
 
+		// Member roster with one-click removal (ClaimMembersGui).
+		if (canTogglePvp) {
+			int memberCount = cell.members == null ? 0 : cell.members.size();
+			ItemStack membersBtn = GuiButtons.button(
+					GuiButtons.HELP,
+					Component.literal("§6[สมาชิก] จัดการรายชื่อในเขต (" + memberCount + ")"),
+					List.of(
+							Component.literal("§7ดูรายชื่อสมาชิกทั้งหมดของเขตนี้"),
+							Component.literal("§7คลิกที่ชื่อเพื่อลบสิทธิ์ออกจากเขตได้ทันที"),
+							Component.literal("§8————————————————"),
+							Component.literal("§a[คลิก] เปิดรายชื่อสมาชิก")
+					)
+			);
+			container.setItem(14, membersBtn);
+		}
+
 		if (isFree) {
 			ItemStack noAuction = GuiButtons.button(
 					GuiButtons.GAVEL,
@@ -396,6 +413,8 @@ public final class ClaimMapGui {
 					} else if (slotIndex == 13) { // Warp
 						sp.closeContainer();
 						ClaimCommands.teleportToCell(sp, cell.cx, cell.cz, config);
+					} else if (slotIndex == 14) { // Member roster
+						ClaimMembersGui.open(sp, cell, regions, config, economy, 0, returnCx, returnCz);
 					} else if (slotIndex == 15) { // Auction
 						if (isFree) {
 							sp.sendSystemMessage(Component.literal("§cที่ดินที่ได้มาฟรีไม่สามารถนำขึ้นประมูลได้ (ปล่อยคืนได้แต่ห้ามประมูล)"));

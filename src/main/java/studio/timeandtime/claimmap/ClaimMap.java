@@ -103,6 +103,10 @@ public class ClaimMap implements ModInitializer {
 		return admin;
 	}
 
+	public MarketNoticeStore noticeStore() {
+		return noticeStore;
+	}
+
 	private static volatile ClaimMapConfig staticConfig;
 	private static volatile studio.timeandtime.claimmap.antixray.AntiXrayEngine staticAntiXray;
 	private static volatile studio.timeandtime.claimmap.anticheat.AntiCheatManager staticAntiCheat;

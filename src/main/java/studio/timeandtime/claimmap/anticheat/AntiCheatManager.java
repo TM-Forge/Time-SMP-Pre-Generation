@@ -414,7 +414,15 @@ public final class AntiCheatManager {
 			}
 			if (horiz > maxHoriz && horiz < 12.0) {
 				d.speedStreak++;
-				if (d.speedStreak >= 2) {
+				// One Speed flag per second: `speedStreak` restarts on every
+				// rubberband, so without this a desync burst re-arms the check
+				// every other tick and stacks VL to a kick in under a second.
+				if (now - d.speedFlagWindowStartMs >= 1_000L) {
+					d.speedFlagWindowStartMs = now;
+					d.speedFlaggedThisWindow = false;
+				}
+				if (d.speedStreak >= 2 && !d.speedFlaggedThisWindow) {
+					d.speedFlaggedThisWindow = true;
 					cancel = flag(player, "Speed", 6, String.format("h=%.2f > %.2f", horiz, maxHoriz), true) || cancel;
 				}
 			} else {
@@ -881,10 +889,28 @@ public final class AntiCheatManager {
 		return "enforce".equalsIgnoreCase(config.antiCheatMode);
 	}
 
+	/**
+	 * Pure VL budgeting (unit-tested): the first flag in a one-second window
+	 * adds its full weight, every further flag in the same window adds at most
+	 * 2. A cheat that keeps tripping the check for seconds still climbs to
+	 * kickVL; a single desync burst that trips four checks in 50 ms no longer
+	 * jumps 6 -> 24 and kicks instantly.
+	 */
+	public static int vlGain(int weight, int alreadyGainedThisSecond) {
+		int w = Math.max(1, weight);
+		return alreadyGainedThisSecond > 0 ? Math.min(w, 2) : w;
+	}
+
 	private boolean flag(ServerPlayer player, String check, int weight, String detail, boolean canCancel) {
 		long now = System.currentTimeMillis();
 		PlayerACData d = data(player.getUUID());
-		d.vl += weight;
+		// Re-open the budget window on the first flag of each second.
+		if (now - d.vlWindowStartMs >= 1_000L) {
+			d.vlWindowStartMs = now;
+			d.vlGainInWindow = 0;
+		}
+		d.vl += vlGain(weight, d.vlGainInWindow);
+		d.vlGainInWindow += Math.max(1, weight);
 		d.lastViolationMs = now;
 		// Record the player's latency alongside the violation so ops can tell a
 		// genuine cheat from a lag spike at a glance.

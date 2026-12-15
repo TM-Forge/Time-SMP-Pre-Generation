@@ -3,6 +3,10 @@ package studio.timeandtime.claimmap;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 
+import net.minecraft.network.chat.Component;
+import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.level.ServerPlayer;
+
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -135,7 +139,40 @@ public final class AdminService {
 		};
 		details.put("balance", balance);
 		audit.write(actor, "money." + op, details, ip, out == Result.OK);
+		if (out == Result.OK && "give".equals(op)) {
+			notifyReceived(uuid, amount);
+		}
 		return new MoneyOutcome(out, balance);
+	}
+
+	/**
+	 * Tells the target of an admin "give" that the money arrived. Online players
+	 * get a system chat line plus an action bar; offline players get a market
+	 * notice that is delivered the next time they join, so an admin top-up from
+	 * the web dashboard is never silent.
+	 */
+	private void notifyReceived(UUID target, long amount) {
+		if (target == null || amount <= 0) return;
+		String money = Money.format(amount) + " " + config.currencyName;
+		MinecraftServer server = ClaimMap.getServer();
+		if (server == null) return;
+		String name = accounts.nameOf(target).orElse("");
+		server.execute(() -> {
+			ServerPlayer online = server.getPlayerList().getPlayer(target);
+			if (online != null) {
+				online.sendSystemMessage(Component.literal("§a[เงินเข้า] §fได้รับเงินจากแอดมิน §e" + money));
+				ActionBar.send(online, "§a+ " + money + " §7(แอดมิน)");
+				return;
+			}
+			ClaimMap mod = ClaimMap.instance();
+			MarketNoticeStore store = mod == null ? null : mod.noticeStore();
+			if (store != null) {
+				store.add(target.toString(), "admin_money", null,
+						"แอดมินเพิ่มเงิน", 1, amount, "SYSTEM",
+						"admin_give:" + System.currentTimeMillis());
+			}
+			ClaimMap.LOGGER.info("[timesmp] admin money notice queued for {} ({})", name, target);
+		});
 	}
 
 	// ---- accounts -----------------------------------------------------------

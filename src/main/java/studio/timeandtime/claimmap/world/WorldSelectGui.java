@@ -170,6 +170,15 @@ public final class WorldSelectGui {
 	}
 
 	private static void teleport(ServerPlayer player, WorldManager wm, String worldName) {
+		// Clicking the world the player is already standing in used to fire a
+		// full teleport (portal ticket, game-mode reset, spawn re-verify). Any
+		// world id can match, so the check is on the level's dimension path.
+		if (worldName != null && player.level().dimension().identifier().getPath()
+				.equalsIgnoreCase(worldName)) {
+			player.sendSystemMessage(Component.literal(
+					"§e[wo] คุณอยู่ในโลก §f" + worldName + " §eนี้อยู่แล้ว"));
+			return;
+		}
 		// A player in a duel must not change worlds, and this GUI is the only
 		// warp path that bypasses the command gate in CommandsMixin.
 		studio.timeandtime.claimmap.ClaimMap mod = studio.timeandtime.claimmap.ClaimMap.instance();

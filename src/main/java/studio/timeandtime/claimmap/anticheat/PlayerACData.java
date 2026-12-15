@@ -29,6 +29,14 @@ public final class PlayerACData {
 	public boolean timerFlaggedThisWindow;
 	public int speedStreak;
 	public int hoverStreak;
+	// Speed dedup: one flag per window so a single desync burst cannot stack
+	// 6+6+6+6 VL inside one second and kick an honest player.
+	public long speedFlagWindowStartMs;
+	public boolean speedFlaggedThisWindow;
+	// Global VL budget: total VL a player may gain per second, whatever the
+	// check. A real cheat is caught over several seconds; a desync burst is not.
+	public long vlWindowStartMs;
+	public int vlGainInWindow;
 
 	// Combat state
 	public long clickWindowStartMs;
