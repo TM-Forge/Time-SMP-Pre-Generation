@@ -71,7 +71,18 @@ public final class LobbyDecorationGuard {
 		counter = 0;
 		if (server == null) return;
 		ServerLevel lobby = lobbyOf(server);
-		if (lobby == null) return;
+		if (lobby == null) {
+			if (!loggedFirstSweep) {
+				loggedFirstSweep = true;
+				ClaimMap mod = ClaimMap.instance();
+				ServerLevel raw = mod == null || mod.worldManager() == null
+						? null : mod.worldManager().getLobbyLevel();
+				ClaimMap.LOGGER.info("[lobby] Decoration sweep skipped: level={} dim={}",
+						raw == null ? "none" : "loaded",
+						raw == null ? "-" : raw.dimension().identifier());
+			}
+			return;
+		}
 		keepManifestChunksLoaded(lobby);
 		List<ItemFrame> frames = liveFrames(lobby);
 		if (!loggedFirstSweep) {
