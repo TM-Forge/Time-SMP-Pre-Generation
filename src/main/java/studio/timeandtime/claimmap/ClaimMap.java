@@ -483,7 +483,10 @@ public class ClaimMap implements ModInitializer {
 			if (duelManager != null) duelManager.tick(srv);
 			if (staticPlaytime != null) staticPlaytime.tick(srv);
 			if (staticPlaced != null) staticPlaced.tick(srv);
-			dynamicDistance.tick(srv);
+			if (config.dynamicDistanceEnabled) {
+				dynamicDistance.tick(srv, config.dynamicDistanceCheckSeconds * 20,
+						config.dynamicDistanceMaxView);
+			}
 			clumpOptimizer.tick(srv);
 			// Keep the per-player item JSON warm when items are used or picked up.
 			// Every 5 seconds, only carried stacks are re-read; container rows stay

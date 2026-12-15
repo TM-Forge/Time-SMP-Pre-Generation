@@ -83,6 +83,16 @@ public final class ClaimMapConfig {
 	public int marketHistoryDays = 30;
 	/** Folder (relative to the server root) containing independent world saves. */
 	public String worldDirectory = "worlds";
+	/**
+	 * Let the server pick view/simulation distance from MSPT. The distance in
+	 * {@code server.properties} is the ceiling, so this only ever lowers it.
+	 * Off keeps exactly what {@code server.properties} says.
+	 */
+	public boolean dynamicDistanceEnabled = true;
+	/** How often the distance is re-checked (seconds). */
+	public int dynamicDistanceCheckSeconds = 10;
+	/** Hard ceiling for view distance; 0 = use the configured value. */
+	public int dynamicDistanceMaxView = 0;
 	/** How often the worlds folder is rescanned while the server runs. */
 	public int worldScanSeconds = 30;
 	/** Idle time before an empty loaded world is unloaded; 0 keeps it loaded. */
@@ -505,6 +515,9 @@ public final class ClaimMapConfig {
 		marketHistoryDays = getInt("marketHistoryDays", marketHistoryDays, 1, 365);
 		worldDirectory = props.getProperty("worldDirectory", worldDirectory).trim();
 		if (worldDirectory.isEmpty()) worldDirectory = "worlds";
+		dynamicDistanceEnabled = getBool("dynamicDistanceEnabled", dynamicDistanceEnabled);
+		dynamicDistanceCheckSeconds = getInt("dynamicDistanceCheckSeconds", dynamicDistanceCheckSeconds, 5, 600);
+		dynamicDistanceMaxView = getInt("dynamicDistanceMaxView", dynamicDistanceMaxView, 0, 32);
 		worldScanSeconds = getInt("worldScanSeconds", worldScanSeconds, 5, 86_400);
 		worldIdleUnloadSeconds = getInt("worldIdleUnloadSeconds", worldIdleUnloadSeconds, 0, 86_400);
 		worldPlayerCommands = getBool("worldPlayerCommands", worldPlayerCommands);
@@ -682,6 +695,7 @@ public final class ClaimMapConfig {
 				"auctionMaxActivePerPlayer", "auctionDefaultHours", "auctionMaxHours", "auctionFeePercent",
 				"auctionMinIncrementPercent", "auctionAntiSnipeSeconds", "auctionHistoryDays",
 				"marketMaxActivePerPlayer", "marketFeePercent", "marketHistoryDays", "worldDirectory", "worldScanSeconds", "worldIdleUnloadSeconds",
+				"dynamicDistanceEnabled", "dynamicDistanceCheckSeconds", "dynamicDistanceMaxView",
 				"worldPlayerCommands", "lobbyRealTime", "lobbyTimeZone", "lobbyTimeUrl", "lobbyTimeFallbackUrl",
 				"lobbyTimeSyncSeconds", "lobbyWeather", "lobbyWeatherLatitude", "lobbyWeatherLongitude",
 				"lobbyWeatherUrl", "lobbyWeatherSyncSeconds",
@@ -761,6 +775,9 @@ public final class ClaimMapConfig {
 					case "worldDirectory" -> worldDirectory;
 					case "worldScanSeconds" -> Integer.toString(worldScanSeconds);
 					case "worldIdleUnloadSeconds" -> Integer.toString(worldIdleUnloadSeconds);
+					case "dynamicDistanceEnabled" -> Boolean.toString(dynamicDistanceEnabled);
+					case "dynamicDistanceCheckSeconds" -> Integer.toString(dynamicDistanceCheckSeconds);
+					case "dynamicDistanceMaxView" -> Integer.toString(dynamicDistanceMaxView);
 					case "worldPlayerCommands" -> Boolean.toString(worldPlayerCommands);
 					case "lobbyRealTime" -> Boolean.toString(lobbyRealTime);
 					case "lobbyTimeZone" -> lobbyTimeZone;
@@ -922,6 +939,9 @@ public final class ClaimMapConfig {
 		props.setProperty("worldDirectory", worldDirectory);
 		props.setProperty("worldScanSeconds", Integer.toString(worldScanSeconds));
 		props.setProperty("worldIdleUnloadSeconds", Integer.toString(worldIdleUnloadSeconds));
+		props.setProperty("dynamicDistanceEnabled", Boolean.toString(dynamicDistanceEnabled));
+		props.setProperty("dynamicDistanceCheckSeconds", Integer.toString(dynamicDistanceCheckSeconds));
+		props.setProperty("dynamicDistanceMaxView", Integer.toString(dynamicDistanceMaxView));
 		props.setProperty("worldPlayerCommands", Boolean.toString(worldPlayerCommands));
 		props.setProperty("lobbyRealTime", Boolean.toString(lobbyRealTime));
 		props.setProperty("lobbyTimeZone", lobbyTimeZone);
