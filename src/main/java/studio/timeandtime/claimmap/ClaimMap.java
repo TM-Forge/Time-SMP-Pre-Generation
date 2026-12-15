@@ -623,11 +623,20 @@ public class ClaimMap implements ModInitializer {
 			if (backupExecutor != null) backupExecutor.shutdownNow();
 			if (priceExecutor != null) priceExecutor.shutdownNow();
 
-			// Automated world backup before complete shutdown
-			try {
-				studio.timeandtime.claimmap.world.WorldBackupManager.performBackup(server, serverSettings);
-			} catch (Exception e) {
-				LOGGER.error("[timesmp] Error during world backup on shutdown", e);
+			// Automated world backup before complete shutdown. Skipped for a
+			// scheduled restart: the world zip takes ~70 s and blocks the server
+			// thread, so players who just watched the countdown sat on a frozen
+			// server instead of being restarted. The hourly world backup still
+			// covers the restart, so nothing is lost.
+			boolean skipBackup = autoRestart != null && autoRestart.restartInProgress();
+			if (skipBackup) {
+				LOGGER.info("[timesmp] Scheduled restart: skipping the shutdown world backup (hourly backup already exists)");
+			} else {
+				try {
+					studio.timeandtime.claimmap.world.WorldBackupManager.performBackup(server, serverSettings);
+				} catch (Exception e) {
+					LOGGER.error("[timesmp] Error during world backup on shutdown", e);
+				}
 			}
 
 			this.server = null;

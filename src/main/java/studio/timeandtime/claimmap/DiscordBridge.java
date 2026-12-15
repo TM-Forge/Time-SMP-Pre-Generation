@@ -589,7 +589,21 @@ public final class DiscordBridge implements DiscordGateway.Listener {
 				else singles.add(id);
 			}
 			int before = deleted;
-			if (!bulk.isEmpty()) {
+			if (!canBulkDelete(bulk.size())) {
+				// Discord refuses a bulk delete with fewer than two ids
+				// (HTTP 400 BASE_TYPE_BAD_LENGTH), which used to log an error and
+				// leave the last message in the channel. Delete it singly instead.
+				for (JsonElement element : bulk) {
+					if (System.currentTimeMillis() >= deadlineMs) break;
+					try {
+						if (rest.deleteMessage(channel, element.getAsString())
+								.get(40, TimeUnit.SECONDS) != null) {
+							deleted++;
+						}
+					} catch (Exception ignored) {
+					}
+				}
+			} else {
 				JsonObject result = null;
 				try {
 					result = rest.bulkDeleteMessages(channel, bulk).get(60, TimeUnit.SECONDS);
@@ -742,6 +756,16 @@ public final class DiscordBridge implements DiscordGateway.Listener {
 		} catch (NumberFormatException e) {
 			return 0L;
 		}
+	}
+
+	/**
+	 * Whether the channel wipe may use Discord's bulk-delete endpoint. Discord
+	 * rejects fewer than two ids with HTTP 400 BASE_TYPE_BAD_LENGTH, so a channel
+	 * holding a single recent message must be deleted one by one (the error that
+	 * showed up on every restart with an almost-empty chat channel).
+	 */
+	static boolean canBulkDelete(int count) {
+		return count >= 2;
 	}
 
 	/**
