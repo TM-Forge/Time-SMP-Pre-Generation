@@ -84,15 +84,18 @@ public final class ClaimMapConfig {
 	/** Folder (relative to the server root) containing independent world saves. */
 	public String worldDirectory = "worlds";
 	/**
-	 * Let the server pick view/simulation distance from MSPT. The distance in
-	 * {@code server.properties} is the ceiling, so this only ever lowers it.
-	 * Off keeps exactly what {@code server.properties} says.
+	 * Let the server pick view/simulation distance from MSPT. When on, players
+	 * get {@link #dynamicDistanceMaxView} chunks as soon as they join and the
+	 * distance is stepped down only when the tick cannot keep up.
 	 */
 	public boolean dynamicDistanceEnabled = true;
 	/** How often the distance is re-checked (seconds). */
 	public int dynamicDistanceCheckSeconds = 10;
-	/** Hard ceiling for view distance; 0 = use the configured value. */
-	public int dynamicDistanceMaxView = 0;
+	/**
+	 * View distance to open at and climb back to. It is a target, not a cap on
+	 * {@code server.properties}: 12 by default, 4..32.
+	 */
+	public int dynamicDistanceMaxView = 12;
 	/** How often the worlds folder is rescanned while the server runs. */
 	public int worldScanSeconds = 30;
 	/** Idle time before an empty loaded world is unloaded; 0 keeps it loaded. */
@@ -517,7 +520,7 @@ public final class ClaimMapConfig {
 		if (worldDirectory.isEmpty()) worldDirectory = "worlds";
 		dynamicDistanceEnabled = getBool("dynamicDistanceEnabled", dynamicDistanceEnabled);
 		dynamicDistanceCheckSeconds = getInt("dynamicDistanceCheckSeconds", dynamicDistanceCheckSeconds, 5, 600);
-		dynamicDistanceMaxView = getInt("dynamicDistanceMaxView", dynamicDistanceMaxView, 0, 32);
+		dynamicDistanceMaxView = getInt("dynamicDistanceMaxView", dynamicDistanceMaxView, 4, 32);
 		worldScanSeconds = getInt("worldScanSeconds", worldScanSeconds, 5, 86_400);
 		worldIdleUnloadSeconds = getInt("worldIdleUnloadSeconds", worldIdleUnloadSeconds, 0, 86_400);
 		worldPlayerCommands = getBool("worldPlayerCommands", worldPlayerCommands);

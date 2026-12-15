@@ -17,96 +17,90 @@ class DynamicDistanceManagerTest {
 		manager.reset();
 	}
 
+	/** server.properties: simulation-distance=4; the target view is 12. */
+	private DynamicDistanceManager.Step step(int tick, double mspt, int view, int sim) {
+		return manager.step(tick, mspt, 4, view, sim, DynamicDistanceManager.DEFAULT_MAX_VIEW);
+	}
+
 	@Test
-	void neverClimbsPastTheConfiguredViewDistance() {
-		// server.properties says 7; the old manager walked this to 12.
-		int view = 7;
+	void opensAtTheTargetDistanceInsteadOfThePropertiesValue() {
+		// The server opens at 12 and steps down, not the other way round.
+		var first = step(200, 1.0, 7, 4);
+		assertEquals(12, first.view());
+		assertFalse(first.dropped());
+	}
+
+	@Test
+	void opensAtTwelveEvenWhileTheTickIsBusy() {
+		// A conservative "start low" would be 7; the wanted shape is 12.
+		assertEquals(12, step(200, 30.0, 7, 4).view());
+	}
+
+	@Test
+	void stepsDownOneDistanceWhenOverloaded() {
+		step(200, 1.0, 12, 4); // open at 12
+		var next = step(400, 50.0, 12, 4);
+		assertTrue(next.dropped());
+		assertEquals(11, next.view());
+	}
+
+	@Test
+	void stepsDownTwoWhenBadlyOverloaded() {
+		step(200, 1.0, 12, 4);
+		assertEquals(10, step(400, 100.0, 12, 4).view());
+	}
+
+	@Test
+	void simulationDistanceNeverClimbsPastItsConfiguredValue() {
+		// view 12 with simulation-distance 4 must not grow sim: simulating a
+		// 12-chunk radius is what turns a busy world into a lag spike.
+		int sim = 4;
 		int tick = 0;
 		for (int i = 0; i < 200; i++) {
 			tick += 200;
-			var step = manager.step(tick, 1.0, 7, view, 4, 0);
-			view = step.view();
-			assertTrue(step.view() <= 7, "climbed to " + step.view());
+			var step = step(tick, 1.0, 12, sim);
+			sim = step.sim();
+			assertTrue(step.sim() <= 4, "sim climbed to " + step.sim());
 		}
-		assertEquals(7, view);
+		assertEquals(4, sim);
 	}
 
 	@Test
-	void aConfiguredMaxViewIsAHardCeiling() {
-		manager.reset();
-		var step = manager.step(200, 1.0, 12, 12, 4, 6);
-		assertEquals(6, step.view());
-	}
-
-	@Test
-	void overloadLowersSimulationDistanceBeforeViewDistance() {
-		int sim = manager.step(200, 100.0, 7, 7, 4, 0).sim();
-		assertEquals(3, sim);
-		var next = manager.step(400, 100.0, 7, 7, 3, 0);
-		assertEquals(6, next.view());
-		assertEquals(3, next.sim());
-	}
-
-	@Test
-	void aRunawayTickDropsTheCeilingAndDoesNotClimbBack() {
-		// 300 ms/tick is far past the panic threshold.
-		var panic = manager.step(200, 300.0, 12, 12, 4, 0);
+	void aRunawayTickJumpsToTheMinimum() {
+		step(200, 1.0, 12, 4);
+		var panic = step(400, 300.0, 12, 4);
 		assertTrue(panic.panicked());
 		assertEquals(DynamicDistanceManager.MIN_VIEW, panic.view());
 		assertEquals(DynamicDistanceManager.MIN_SIM, panic.sim());
-		assertEquals(DynamicDistanceManager.MIN_VIEW, manager.ceiling());
-
-		// Even after a long calm stretch the ceiling stays at the minimum.
-		int view = panic.view();
-		int sim = panic.sim();
-		int tick = 200;
-		for (int i = 0; i < 100; i++) {
-			tick += 200;
-			var step = manager.step(tick, 1.0, 12, view, sim, 0);
-			view = step.view();
-			sim = step.sim();
-			assertTrue(view <= DynamicDistanceManager.MIN_VIEW, "climbed to " + view);
-		}
 	}
 
 	@Test
 	void aDropStartsACoolDownBeforeClimbingAgain() {
-		manager.step(200, 100.0, 7, 7, 3, 0); // drop, cool-down starts at 200
+		step(200, 1.0, 12, 4);          // open at 12
+		assertEquals(11, step(400, 50.0, 12, 4).view()); // drop, cool-down at 400
+
 		// One check interval later it must still hold the lower value.
-		var held = manager.step(400, 1.0, 7, 6, 3, 0);
-		assertEquals(6, held.view());
+		var held = step(600, 1.0, 11, 4);
+		assertEquals(11, held.view());
 		assertFalse(held.dropped());
 
-		// After the cool-down it climbs, one step per check.
-		int tick = 400;
-		int view = 6;
-		while (view < 7 && tick < 10_000) {
+		// After the cool-down it climbs back one step per check, up to 12.
+		int tick = 600;
+		int view = 11;
+		while (view < 12 && tick < 10_000) {
 			tick += 200;
-			view = manager.step(tick, 1.0, 7, view, 3, 0).view();
+			view = step(tick, 1.0, view, 4).view();
 		}
-		assertEquals(7, view);
+		assertEquals(12, view);
 	}
 
 	@Test
 	void speedInTheMiddleKeepsTheDistanceSteady() {
+		step(200, 1.0, 12, 4);
 		// Not overloaded, not comfortably fast: raise nothing, lower nothing.
-		var step = manager.step(200, 30.0, 7, 7, 4, 0);
-		assertEquals(7, step.view());
+		var step = step(400, 30.0, 12, 4);
+		assertEquals(12, step.view());
 		assertEquals(4, step.sim());
 		assertFalse(step.dropped());
-	}
-
-	@Test
-	void simulationDistanceCannotPassTheViewCeiling() {
-		// view 4 is the floor, so sim has nowhere to grow past 4.
-		int sim = 4;
-		int tick = 0;
-		for (int i = 0; i < 10; i++) {
-			tick += 200;
-			var step = manager.step(tick, 1.0, 4, 4, sim, 0);
-			sim = step.sim();
-			assertTrue(sim <= 4, "sim climbed to " + sim);
-			assertEquals(4, step.view());
-		}
 	}
 }
