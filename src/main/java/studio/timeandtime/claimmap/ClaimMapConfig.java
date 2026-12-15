@@ -188,6 +188,13 @@ public final class ClaimMapConfig {
 	/** Seconds of rotation-without-motion before an idle log (0 = off). */
 	public int antiCheatFreecamIdleLogSeconds = 60;
 	/**
+	 * The weight of the "body inside a collision block" check: a state vanilla
+	 * physics never leaves a player in for more than a tick.
+	 */
+	public int antiCheatFreecamInsideVl = 8;
+	/** The weight of the "claims the ground with nothing under it" check. */
+	public int antiCheatFreecamFalseGroundVl = 6;
+	/**
 	 * Sign translation probe: after join the server offers a sign whose text is
 	 * a translation key; a client running a freecam/ESP mod answers with the
 	 * resolved text, which vanilla clients never do.
@@ -203,7 +210,13 @@ public final class ClaimMapConfig {
 	public String antiCheatSignProbeKeys = "key.freecam.toggle,key.freecam.config.open,"
 			+ "key.freecam.controlPlayer.toggle,key.freecam.tripodReset,"
 			+ "key.zergatul.freecam.toggle,key.category.fcam.freecam,"
-			+ "key.meteor-client.open-gui,key.meteor-client.open-commands";
+			+ "key.meteor-client.open-gui,key.meteor-client.open-commands,"
+			+ "key.freecam.activate,key.freecam.disable,key.freecam.switch,"
+			+ "key.freecam.reset,key.freecam.zoom,key.freecam.speed,"
+			+ "key.freecam.noclip,key.freecam.perspective,key.freecam.freeze,"
+			+ "key.esp.toggle,key.esp.players,key.esp.chests,"
+			+ "key.wurst.freecam,key.wurst.noclip,key.wurst.xray,"
+			+ "key.impact.freecam,key.bleachhack.freecam,key.freecamd";
 	/** Combat tagging: leaving a fight (disconnect or any dimension change) kills the player. */
 	public boolean combatTagEnabled = true;
 	public int combatTagSeconds = 30;
@@ -564,6 +577,8 @@ public final class ClaimMapConfig {
 		antiCheatFreecamEnabled = getBool("antiCheatFreecamEnabled", antiCheatFreecamEnabled);
 		antiCheatFreecamHoverSeconds = getInt("antiCheatFreecamHoverSeconds", antiCheatFreecamHoverSeconds, 3, 300);
 		antiCheatFreecamIdleLogSeconds = getInt("antiCheatFreecamIdleLogSeconds", antiCheatFreecamIdleLogSeconds, 0, 3600);
+		antiCheatFreecamInsideVl = getInt("antiCheatFreecamInsideVl", antiCheatFreecamInsideVl, 0, 20);
+		antiCheatFreecamFalseGroundVl = getInt("antiCheatFreecamFalseGroundVl", antiCheatFreecamFalseGroundVl, 0, 20);
 		antiCheatSignProbeEnabled = getBool("antiCheatSignProbeEnabled", antiCheatSignProbeEnabled);
 		antiCheatSignProbeSeconds = getInt("antiCheatSignProbeSeconds", antiCheatSignProbeSeconds, 0, 3600);
 		antiCheatSignProbeKeys = props.getProperty("antiCheatSignProbeKeys", antiCheatSignProbeKeys).trim();
@@ -715,6 +730,7 @@ public final class ClaimMapConfig {
 				"antiCheatEnabled", "antiCheatMode", "antiCheatKickVl",
 				"antiCheatFreecamEnabled", "antiCheatFreecamHoverSeconds",
 				"antiCheatFreecamIdleLogSeconds",
+				"antiCheatFreecamInsideVl", "antiCheatFreecamFalseGroundVl",
 				"antiCheatSignProbeEnabled", "antiCheatSignProbeSeconds",
 				"antiCheatSignProbeKeys",
 				"combatTagEnabled", "combatTagSeconds",
@@ -825,6 +841,8 @@ public final class ClaimMapConfig {
 					case "antiCheatFreecamEnabled" -> Boolean.toString(antiCheatFreecamEnabled);
 					case "antiCheatFreecamHoverSeconds" -> Integer.toString(antiCheatFreecamHoverSeconds);
 					case "antiCheatFreecamIdleLogSeconds" -> Integer.toString(antiCheatFreecamIdleLogSeconds);
+					case "antiCheatFreecamInsideVl" -> Integer.toString(antiCheatFreecamInsideVl);
+					case "antiCheatFreecamFalseGroundVl" -> Integer.toString(antiCheatFreecamFalseGroundVl);
 					case "antiCheatSignProbeEnabled" -> Boolean.toString(antiCheatSignProbeEnabled);
 					case "antiCheatSignProbeSeconds" -> Integer.toString(antiCheatSignProbeSeconds);
 					case "antiCheatSignProbeKeys" -> antiCheatSignProbeKeys;
@@ -989,6 +1007,8 @@ public final class ClaimMapConfig {
 		props.setProperty("antiCheatFreecamEnabled", Boolean.toString(antiCheatFreecamEnabled));
 		props.setProperty("antiCheatFreecamHoverSeconds", Integer.toString(antiCheatFreecamHoverSeconds));
 		props.setProperty("antiCheatFreecamIdleLogSeconds", Integer.toString(antiCheatFreecamIdleLogSeconds));
+		props.setProperty("antiCheatFreecamInsideVl", Integer.toString(antiCheatFreecamInsideVl));
+		props.setProperty("antiCheatFreecamFalseGroundVl", Integer.toString(antiCheatFreecamFalseGroundVl));
 		props.setProperty("antiCheatSignProbeEnabled", Boolean.toString(antiCheatSignProbeEnabled));
 		props.setProperty("antiCheatSignProbeSeconds", Integer.toString(antiCheatSignProbeSeconds));
 		props.setProperty("antiCheatSignProbeKeys", antiCheatSignProbeKeys);

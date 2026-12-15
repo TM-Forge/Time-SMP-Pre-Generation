@@ -6,6 +6,7 @@ import net.minecraft.network.protocol.game.ServerboundPlayerActionPacket;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.util.Mth;
 import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.level.ClipContext;
@@ -150,6 +151,15 @@ public final class AntiCheatManager {
 		if (expired > 0) {
 			ClaimMap.LOGGER.info("[anticheat] {} did not answer {} sign probe(s) (blocked or still loading)",
 					p.getScoreboardName(), expired);
+			// A client that never answers while its connection is healthy is
+			// dropping the packet on purpose: that is the fingerprint of a client
+			// patched against the probe, not of a slow one. Slow links time out too,
+			// so only a healthy ping counts.
+			d.signSilentCycles += expired;
+			if (d.signSilentCycles >= 3 && pingOf(p) < 300) {
+				d.signSilentCycles = 0;
+				flag(p, "SignProbeSilent", 3, "no reply to " + expired + " probe(s)", false);
+			}
 		}
 		// The cycle is over when the last sign was answered or timed out;
 		// until then only bookkeeping happens here.
@@ -898,22 +908,82 @@ public final class AntiCheatManager {
 			d.frozenDimension = dim;
 			d.frozenX = x; d.frozenY = y; d.frozenZ = z;
 			d.frozenSinceMs = 0;
+			d.hoverSinceMs = 0;
+			d.ticksInsideBlock = 0;
+			d.ticksFalseGround = 0;
 			return;
+		}
+		// The hover bubble: leaving it restarts the clock, drifting inside it
+		// does not. A freecam nudges the body a centimetre per tick to defeat a
+		// "did not move at all" test; that stays inside the bubble.
+		if (d.hoverSinceMs == 0) {
+			d.hoverX = x; d.hoverY = y; d.hoverZ = z;
+			d.hoverSinceMs = now;
+		}
+		double hx = x - d.hoverX, hy = y - d.hoverY, hz = z - d.hoverZ;
+		double drift = hx * hx + hy * hy + hz * hz;
+		if (drift > FreecamPolicy.HOVER_RADIUS * FreecamPolicy.HOVER_RADIUS) {
+			d.hoverX = x; d.hoverY = y; d.hoverZ = z;
+			d.hoverSinceMs = now;
+			drift = 0.0;
 		}
 		double dx = x - d.frozenX, dy = y - d.frozenY, dz = z - d.frozenZ;
 		if (dx * dx + dy * dy + dz * dz > FROZEN_MOVE_SQR) {
 			d.frozenX = x; d.frozenY = y; d.frozenZ = z;
 			d.frozenSinceMs = 0;
-			return;
 		}
-		if (d.frozenSinceMs == 0) {
-			d.frozenSinceMs = now;
-			return;
-		}
+		if (d.frozenSinceMs == 0) d.frozenSinceMs = now;
 		long frozenSeconds = (now - d.frozenSinceMs) / 1000L;
 		int hoverSeconds = config.antiCheatFreecamHoverSeconds;
 		int idleLogSeconds = config.antiCheatFreecamIdleLogSeconds;
 		long rotationAge = d.lastRotMs == 0 ? Long.MAX_VALUE : now - d.lastRotMs;
+		if (!p.level().hasChunkAt(p.blockPosition())) return;
+
+		boolean supported = anySupport(x, y, z, pos -> {
+			var level = p.level();
+			var state = level.getBlockState(pos);
+			return !state.isAir() && !state.getCollisionShape(level, pos).isEmpty();
+		});
+		// Legitimate reasons a body may hang motionless: riding, swimming,
+		// sleeping or gliding all keep the camera attached anyway.
+		boolean blocked = p.isPassenger() || p.isInWater() || p.isInLava()
+				|| p.isSleeping() || p.isFallFlying() || p.isDeadOrDying()
+				|| p.isInPowderSnow || p.onClimbable() || p.getAbilities().mayfly;
+
+		// ---- 1. The body is inside a full collision block -------------------
+		// Vanilla pushes a body out on the tick it enters one, so a body that
+		// stays is not where its camera is (or is being pushed in by a hack).
+		if (!blocked && !d.inGrace(now) && insideCollisionBlock(p)) {
+			d.ticksInsideBlock++;
+			if (FreecamPolicy.isInsideBlock(d.ticksInsideBlock)
+					&& now - d.freecamLastFlagMs >= FREECAM_FLAG_COOLDOWN_MS) {
+				d.freecamLastFlagMs = now;
+				flag(p, "FreecamInside", config.antiCheatFreecamInsideVl,
+						String.format("inside for %d ticks", d.ticksInsideBlock), false);
+			}
+		} else {
+			d.ticksInsideBlock = 0;
+		}
+
+		// ---- 2. The client claims the ground but there is none --------------
+		// NoFall and a hovering freecam both report `onGround` on nothing.
+		if (!blocked && !d.inGrace(now)) {
+			if (p.onGround() && !supported) {
+				d.ticksFalseGround++;
+				if (FreecamPolicy.isFalseGround(d.ticksFalseGround, supported)
+						&& now - d.freecamLastFlagMs >= FREECAM_FLAG_COOLDOWN_MS) {
+					d.freecamLastFlagMs = now;
+					flag(p, "FreecamFalseGround", config.antiCheatFreecamFalseGroundVl,
+							"onGround with no support for " + d.ticksFalseGround + " ticks", false);
+				}
+			} else {
+				d.ticksFalseGround = 0;
+			}
+		} else {
+			d.ticksFalseGround = 0;
+		}
+
+		// ---- 3. Hovering inside the bubble with the camera still alive ------
 		// Cheap path: nothing can fire before the shorter of the two windows.
 		if (!isFreecamIdleLook(frozenSeconds, rotationAge, idleLogSeconds)
 				&& frozenSeconds < hoverSeconds) {
@@ -929,22 +999,41 @@ public final class AntiCheatManager {
 		}
 
 		if (now - d.freecamLastFlagMs < FREECAM_FLAG_COOLDOWN_MS) return;
-		if (!p.level().hasChunkAt(p.blockPosition())) return;
-		boolean supported = anySupport(x, y, z, pos -> {
-			var level = p.level();
-			var state = level.getBlockState(pos);
-			return !state.isAir() && !state.getCollisionShape(level, pos).isEmpty();
-		});
-		// Legitimate reasons a body may hang motionless: riding, swimming,
-		// sleeping or gliding all keep the camera attached anyway.
-		boolean blocked = p.isPassenger() || p.isInWater() || p.isInLava()
-				|| p.isSleeping() || p.isFallFlying() || p.isDeadOrDying();
-		if (!isFreecamHover(supported, blocked, d.inGrace(now),
-				frozenSeconds, rotationAge, hoverSeconds)) {
+		long hoverSecondsHeld = d.hoverSinceMs == 0 ? 0 : (now - d.hoverSinceMs) / 1000L;
+		if (!FreecamPolicy.isHovering(supported, blocked, d.inGrace(now),
+				drift, hoverSecondsHeld, rotationAge, hoverSeconds)) {
 			return;
 		}
 		d.freecamLastFlagMs = now;
-		flag(p, "FreecamHover", 7, String.format("frozen=%ds rot=%dms", frozenSeconds, rotationAge), false);
+		flag(p, "FreecamHover", 7,
+				String.format("frozen=%ds drift=%.2f rot=%dms", hoverSecondsHeld, Math.sqrt(drift), rotationAge), false);
+	}
+
+	/**
+	 * True when the body's own box overlaps a block that has collision. A body
+	 * resting on a floor is above it, not inside it, so this only sees states
+	 * that vanilla physics does not leave a player in.
+	 */
+	private static boolean insideCollisionBlock(ServerPlayer p) {
+		var level = p.level();
+		AABB box = p.getBoundingBox().deflate(0.08);
+		int x0 = Mth.floor(box.minX), x1 = Mth.floor(box.maxX - 1.0E-4);
+		int y0 = Mth.floor(box.minY), y1 = Mth.floor(box.maxY - 1.0E-4);
+		int z0 = Mth.floor(box.minZ), z1 = Mth.floor(box.maxZ - 1.0E-4);
+		BlockPos.MutableBlockPos pos = new BlockPos.MutableBlockPos();
+		for (int xx = x0; xx <= x1; xx++) {
+			for (int yy = y0; yy <= y1; yy++) {
+				for (int zz = z0; zz <= z1; zz++) {
+					pos.set(xx, yy, zz);
+					var state = level.getBlockState(pos);
+					if (state.isAir()) continue;
+					var shape = state.getCollisionShape(level, pos);
+					if (shape.isEmpty()) continue;
+					if (shape.bounds().move(xx, yy, zz).intersects(box)) return true;
+				}
+			}
+		}
+		return false;
 	}
 
 	// ---- VL & Enforcement ---------------------------------------------------

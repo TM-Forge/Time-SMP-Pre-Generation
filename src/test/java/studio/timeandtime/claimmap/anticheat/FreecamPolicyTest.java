@@ -1,0 +1,87 @@
+package studio.timeandtime.claimmap.anticheat;
+
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import org.junit.jupiter.api.Test;
+
+/**
+ * Guards the freecam rules: a hovering body whose client is still alive is a
+ * detached camera, while the same picture with a stalled connection, a support
+ * under the feet or inside a lag grace is not.
+ */
+class FreecamPolicyTest {
+
+	@Test
+	void aStillSupportedBodyNeverFlags() {
+		// Standing on a floor while looking around is every player, all the time.
+		assertFalse(FreecamPolicy.isHovering(true, false, false, 0.0, 600, 100, 10));
+	}
+
+	@Test
+	void hoveringWithoutSupportAndWithALiveClientFlags() {
+		assertTrue(FreecamPolicy.isHovering(false, false, false, 0.0, 12, 120, 10));
+	}
+
+	@Test
+	void aStalledConnectionNeverFlags() {
+		// A dead or frozen link stops answering with rotation packets, which is
+		// also why it stops moving: not a camera.
+		assertFalse(FreecamPolicy.isHovering(false, false, false, 0.0, 300, 60_000, 10));
+	}
+
+	@Test
+	void ridingOrSwimmingIsNeverAHover() {
+		assertFalse(FreecamPolicy.isHovering(false, true, false, 0.0, 600, 50, 10));
+	}
+
+	@Test
+	void aLagGraceSuppressesTheVerdict() {
+		assertFalse(FreecamPolicy.isHovering(false, false, true, 0.0, 600, 50, 10));
+	}
+
+	@Test
+	void smallDriftStaysInsideTheHoverBubble() {
+		// A freecam nudging the body to defeat a "did not move" test still
+		// drifts less than the radius, squared here (0.6^2 = 0.36).
+		assertTrue(FreecamPolicy.isHovering(false, false, false, 0.25, 12, 120, 10));
+	}
+
+	@Test
+	void leavingTheBubbleIsNotAHover() {
+		assertFalse(FreecamPolicy.isHovering(false, false, false, 0.37, 12, 120, 10));
+		// A body that walked away and stopped is not a camera sitting still.
+		assertFalse(FreecamPolicy.isHovering(false, false, false, 9.0, 600, 100, 10));
+	}
+
+	@Test
+	void hoveringNeedsTheWholeWindow() {
+		assertFalse(FreecamPolicy.isHovering(false, false, false, 0.0, 9, 120, 10));
+		assertTrue(FreecamPolicy.isHovering(false, false, false, 0.0, 10, 120, 10));
+	}
+
+	@Test
+	void aBodyStuckInsideABlockIsImpossible() {
+		// Vanilla pushes a body out on the tick it enters, so one tick may be a
+		// teleport, but four consecutive cannot be.
+		assertFalse(FreecamPolicy.isInsideBlock(FreecamPolicy.INSIDE_BLOCK_TICKS - 1));
+		assertTrue(FreecamPolicy.isInsideBlock(FreecamPolicy.INSIDE_BLOCK_TICKS));
+	}
+
+	@Test
+	void claimingTheGroundWithNoSupportIsImpossible() {
+		// NoFall and a hovering freecam both send `onGround` while airborne.
+		assertFalse(FreecamPolicy.isFalseGround(FreecamPolicy.FALSE_GROUND_TICKS - 1, false));
+		assertTrue(FreecamPolicy.isFalseGround(FreecamPolicy.FALSE_GROUND_TICKS, false));
+		// With support under the feet the claim is honest, whatever the count.
+		assertFalse(FreecamPolicy.isFalseGround(100, true));
+	}
+
+	@Test
+	void reachBeyondTheLimitIsDetached() {
+		assertTrue(FreecamPolicy.isDetachedReach(7.5, 5.6, false));
+		assertFalse(FreecamPolicy.isDetachedReach(5.0, 5.6, false));
+		// A lag grace means the position is stale, so the distance proves nothing.
+		assertFalse(FreecamPolicy.isDetachedReach(7.5, 5.6, true));
+	}
+}

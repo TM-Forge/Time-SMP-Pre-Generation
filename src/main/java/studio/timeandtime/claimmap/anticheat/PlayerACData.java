@@ -84,6 +84,15 @@ public final class PlayerACData {
 	public double frozenX;
 	public double frozenY;
 	public double frozenZ;
+	/** The spot a hover is measured from, and when it was last left (drift radius). */
+	public double hoverX;
+	public double hoverY;
+	public double hoverZ;
+	public long hoverSinceMs;
+	/** Consecutive ticks whose body sat inside a collision block. */
+	public int ticksInsideBlock;
+	/** Consecutive ticks claiming `onGround` with no support under the feet. */
+	public int ticksFalseGround;
 	public long freecamLastFlagMs;
 	public long freecamLastIdleLogMs;
 
@@ -96,6 +105,8 @@ public final class PlayerACData {
 			new java.util.concurrent.ConcurrentLinkedQueue<>();
 	/** Keys of a sign hit: set by the network thread, consumed on the server thread. */
 	public volatile java.util.List<String> signHitKeys;
+	/** Probe cycles whose signs the client never answered (blocked on purpose). */
+	public int signSilentCycles;
 
 	public void grantGrace(long nowMs, long durationMs) {
 		long until = nowMs + durationMs;
