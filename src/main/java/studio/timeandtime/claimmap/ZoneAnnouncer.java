@@ -45,12 +45,18 @@ public final class ZoneAnnouncer {
 		return Standing.OTHER;
 	}
 
-	/** The action bar line for entering {@code standing}, or null for no line. */
-	public static String line(Standing standing, String ownerName) {
+	/**
+	 * The action bar line for entering {@code standing}, or null for no line.
+	 *
+	 * <p>Never names the owner: a player crossing a border should know the land
+	 * is taken and whether they may use it, not who owns it. Owner names are
+	 * only shown to the owner and members in the claim GUI.</p>
+	 */
+	public static String line(Standing standing) {
 		return switch (standing) {
 			case OWNER -> "§a[เขต] เข้าเขตของคุณ";
 			case MEMBER -> "§b[เขต] เข้าเขตที่คุณเป็นสมาชิก";
-			case OTHER -> "§c[เขต] เข้าเขตของ " + (ownerName == null || ownerName.isBlank() ? "ผู้เล่นอื่น" : ownerName);
+			case OTHER -> "§c[เขต] เข้าเขตของผู้เล่นอื่น";
 			case UNCLAIMED -> null;
 		};
 	}
@@ -74,7 +80,7 @@ public final class ZoneAnnouncer {
 				ActionBar.send(p, "§7[เขต] ออกจากเขต");
 			} else {
 				Standing standing = standing(cell, key);
-				String text = line(standing, cell.ownerName);
+				String text = line(standing);
 				if (text != null) ActionBar.send(p, text);
 			}
 			lastCell.put(key, now);

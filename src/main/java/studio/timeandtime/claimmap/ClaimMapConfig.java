@@ -222,6 +222,16 @@ public final class ClaimMapConfig {
 	 */
 	public int antiCheatFreecamUnloadedVl = 8;
 	/**
+	 * Camera-distance rule: an interaction (break, place/use, attack) made from
+	 * further than the reach limit plus a full block. The body is what the
+	 * server measures from, so this distance only appears when the camera was
+	 * flown away from it — the freecam case no other check can see, because the
+	 * body itself stays in a perfectly legal state.
+	 */
+	public boolean antiCheatFreecamReachEnabled = true;
+	/** The weight of one FreecamReach flag. */
+	public int antiCheatFreecamReachVl = 6;
+	/**
 	 * Sign translation probe: after join the server offers a sign whose text is
 	 * a translation key; a client running a freecam/ESP mod answers with the
 	 * resolved text, which vanilla clients never do.
@@ -609,6 +619,8 @@ public final class ClaimMapConfig {
 		antiCheatFreecamInsideVl = getInt("antiCheatFreecamInsideVl", antiCheatFreecamInsideVl, 0, 20);
 		antiCheatFreecamFalseGroundVl = getInt("antiCheatFreecamFalseGroundVl", antiCheatFreecamFalseGroundVl, 0, 20);
 		antiCheatFreecamUnloadedVl = getInt("antiCheatFreecamUnloadedVl", antiCheatFreecamUnloadedVl, 0, 20);
+		antiCheatFreecamReachEnabled = getBool("antiCheatFreecamReachEnabled", antiCheatFreecamReachEnabled);
+		antiCheatFreecamReachVl = getInt("antiCheatFreecamReachVl", antiCheatFreecamReachVl, 0, 20);
 		antiCheatSignProbeEnabled = getBool("antiCheatSignProbeEnabled", antiCheatSignProbeEnabled);
 		antiCheatSignProbeSeconds = getInt("antiCheatSignProbeSeconds", antiCheatSignProbeSeconds, 0, 3600);
 		antiCheatSignProbeKeys = props.getProperty("antiCheatSignProbeKeys", antiCheatSignProbeKeys).trim();
@@ -762,6 +774,7 @@ public final class ClaimMapConfig {
 				"antiCheatFreecamIdleLogSeconds",
 				"antiCheatFreecamInsideVl", "antiCheatFreecamFalseGroundVl",
 				"antiCheatFreecamUnloadedVl",
+				"antiCheatFreecamReachEnabled", "antiCheatFreecamReachVl",
 				"antiCheatSignProbeEnabled", "antiCheatSignProbeSeconds",
 				"antiCheatSignProbeKeys",
 				"combatTagEnabled", "combatTagSeconds",
@@ -877,6 +890,8 @@ public final class ClaimMapConfig {
 					case "antiCheatFreecamInsideVl" -> Integer.toString(antiCheatFreecamInsideVl);
 					case "antiCheatFreecamFalseGroundVl" -> Integer.toString(antiCheatFreecamFalseGroundVl);
 					case "antiCheatFreecamUnloadedVl" -> Integer.toString(antiCheatFreecamUnloadedVl);
+					case "antiCheatFreecamReachEnabled" -> Boolean.toString(antiCheatFreecamReachEnabled);
+					case "antiCheatFreecamReachVl" -> Integer.toString(antiCheatFreecamReachVl);
 					case "antiCheatSignProbeEnabled" -> Boolean.toString(antiCheatSignProbeEnabled);
 					case "antiCheatSignProbeSeconds" -> Integer.toString(antiCheatSignProbeSeconds);
 					case "antiCheatSignProbeKeys" -> antiCheatSignProbeKeys;
@@ -1046,6 +1061,8 @@ public final class ClaimMapConfig {
 		props.setProperty("antiCheatFreecamInsideVl", Integer.toString(antiCheatFreecamInsideVl));
 		props.setProperty("antiCheatFreecamFalseGroundVl", Integer.toString(antiCheatFreecamFalseGroundVl));
 		props.setProperty("antiCheatFreecamUnloadedVl", Integer.toString(antiCheatFreecamUnloadedVl));
+		props.setProperty("antiCheatFreecamReachEnabled", Boolean.toString(antiCheatFreecamReachEnabled));
+		props.setProperty("antiCheatFreecamReachVl", Integer.toString(antiCheatFreecamReachVl));
 		props.setProperty("antiCheatSignProbeEnabled", Boolean.toString(antiCheatSignProbeEnabled));
 		props.setProperty("antiCheatSignProbeSeconds", Integer.toString(antiCheatSignProbeSeconds));
 		props.setProperty("antiCheatSignProbeKeys", antiCheatSignProbeKeys);

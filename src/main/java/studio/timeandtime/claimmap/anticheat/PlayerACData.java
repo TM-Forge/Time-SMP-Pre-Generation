@@ -99,6 +99,11 @@ public final class PlayerACData {
 	public int ticksUnloaded;
 	public long freecamLastFlagMs;
 	public long freecamLastIdleLogMs;
+	// Camera-distance rule (FreecamReach): an interaction made from past the
+	// body's reach plus a block. Shared by break/place/attack and deduped so one
+	// stale burst cannot stack VL into a kick.
+	public long freecamReachWindowStartMs;
+	public boolean freecamReachFlaggedThisWindow;
 
 	// Sign translation probe (volatile/queue: written from the network thread
 	// when replies arrive, consumed on the server thread in tick)

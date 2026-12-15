@@ -34,6 +34,8 @@ public final class AntiCheatCommands {
 							"§6[Anti-Freecam] §fchecks=§e" + (config.antiCheatFreecamEnabled ? "on" : "off")
 									+ " §fhover=§e" + config.antiCheatFreecamHoverSeconds + "s"
 									+ " §fidleLog=§e" + config.antiCheatFreecamIdleLogSeconds + "s"
+									+ " §freach=§e" + (config.antiCheatFreecamReachEnabled
+											? "on(+" + FreecamPolicy.CAMERA_MARGIN_BLOCKS + "b)" : "off")
 									+ " §7| §6[Sign-Probe] §fenabled=§e" + config.antiCheatSignProbeEnabled
 									+ " §fevery=§e" + config.antiCheatSignProbeSeconds + "s"), false);
 					return 1;

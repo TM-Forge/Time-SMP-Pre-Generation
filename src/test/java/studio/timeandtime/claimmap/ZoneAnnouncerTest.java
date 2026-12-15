@@ -30,7 +30,7 @@ class ZoneAnnouncerTest {
 	void ownCellIsGreen() {
 		var c = claim(ME);
 		assertEquals(ZoneAnnouncer.Standing.OWNER, ZoneAnnouncer.standing(c, ME));
-		assertEquals("§a[เขต] เข้าเขตของคุณ", ZoneAnnouncer.line(ZoneAnnouncer.Standing.OWNER, "Me"));
+		assertEquals("§a[เขต] เข้าเขตของคุณ", ZoneAnnouncer.line(ZoneAnnouncer.Standing.OWNER));
 	}
 
 	@Test
@@ -38,24 +38,21 @@ class ZoneAnnouncerTest {
 		var c = claim(FRIEND, ME);
 		assertEquals(ZoneAnnouncer.Standing.MEMBER, ZoneAnnouncer.standing(c, ME));
 		assertEquals("§b[เขต] เข้าเขตที่คุณเป็นสมาชิก",
-				ZoneAnnouncer.line(ZoneAnnouncer.Standing.MEMBER, "Owner"));
+				ZoneAnnouncer.line(ZoneAnnouncer.Standing.MEMBER));
 	}
 
 	@Test
-	void someoneElsesCellIsRedAndNamesTheOwner() {
+	void someoneElsesCellIsRedAndHidesTheOwner() {
 		var c = claim(FRIEND);
 		assertEquals(ZoneAnnouncer.Standing.OTHER, ZoneAnnouncer.standing(c, ME));
-		assertEquals("§c[เขต] เข้าเขตของ Owner",
-				ZoneAnnouncer.line(ZoneAnnouncer.Standing.OTHER, "Owner"));
-		// A claim whose owner name was never filled in still reads as a claim.
-		assertEquals("§c[เขต] เข้าเขตของ ผู้เล่นอื่น",
-				ZoneAnnouncer.line(ZoneAnnouncer.Standing.OTHER, ""));
+		assertEquals("§c[เขต] เข้าเขตของผู้เล่นอื่น",
+				ZoneAnnouncer.line(ZoneAnnouncer.Standing.OTHER));
 	}
 
 	@Test
 	void unclaimedLandHasNoColourLine() {
 		assertEquals(ZoneAnnouncer.Standing.UNCLAIMED, ZoneAnnouncer.standing(null, ME));
-		assertNull(ZoneAnnouncer.line(ZoneAnnouncer.Standing.UNCLAIMED, null));
+		assertNull(ZoneAnnouncer.line(ZoneAnnouncer.Standing.UNCLAIMED));
 
 		// A cell object with no owner is not a claim either.
 		RegionManager.CellData empty = new RegionManager.CellData();

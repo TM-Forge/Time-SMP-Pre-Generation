@@ -21,21 +21,46 @@ class SpeedPolicyTest {
 		// same 1.56 against 1.21 and flagged it.
 		double rate = SpeedPolicy.rate(1.56, 280L);
 		assertTrue(rate > 5.0 && rate < 6.0, "batched delta is still normal speed");
-		assertFalse(rate > SpeedPolicy.maxBlocksPerSecond(53, -1, false));
+		assertFalse(SpeedPolicy.overLimit(rate, SpeedPolicy.maxBlocksPerSecond(53, -1, false)));
 	}
 
 	@Test
 	void aFullisecondOfSprintingIsAllowed() {
 		double max = SpeedPolicy.maxBlocksPerSecond(0, -1, false);
-		assertFalse(SpeedPolicy.rate(5.6, 1_000L) > max, "vanilla sprint");
-		assertFalse(SpeedPolicy.rate(7.0, 1_000L) > max, "sprint-jumping");
+		assertFalse(SpeedPolicy.overLimit(SpeedPolicy.rate(5.6, 1_000L), max), "vanilla sprint");
+		assertFalse(SpeedPolicy.overLimit(SpeedPolicy.rate(7.0, 1_000L), max), "sprint-jumping");
+	}
+
+	/**
+	 * The kick that started this: 7.6 b/s above a 7.3 cap. A phone that stalled
+	 * and then dumped its packets lands inside these few tens of percent, so it
+	 * must not count as cheating.
+	 */
+	@Test
+	void aStalledPhoneBurstIsNotACheat() {
+		double max = SpeedPolicy.maxBlocksPerSecond(66, -1, false);
+		assertFalse(SpeedPolicy.overLimit(7.6, max), "the 7.6 / 7.3 kick");
+		assertFalse(SpeedPolicy.overLimit(8.8, SpeedPolicy.maxBlocksPerSecond(471, -1, false)),
+				"the 8.8 / 7.8 kick at 471 ms");
+	}
+
+	/**
+	 * A burst big enough to cross the tolerance is still only one window; the
+	 * flag needs {@link SpeedPolicy#OVER_WINDOWS_TO_FLAG} of them in a row, so a
+	 * single dump after a stall is cancelled from the count, not kicked for.
+	 */
+	@Test
+	void oneLoudWindowIsNotEnoughToKick() {
+		double max = SpeedPolicy.maxBlocksPerSecond(147, -1, false);
+		assertTrue(SpeedPolicy.overLimit(12.5, max), "12.5 b/s over 2s does cross");
+		assertTrue(SpeedPolicy.OVER_WINDOWS_TO_FLAG >= 3, "…but it takes three windows");
 	}
 
 	@Test
 	void sustainedCheatSpeedIsCaught() {
 		double max = SpeedPolicy.maxBlocksPerSecond(53, -1, false);
-		assertTrue(SpeedPolicy.rate(31.0, 1_000L) > max, "31 b/s is obviously not survival");
-		assertTrue(SpeedPolicy.rate(12.0, 1_000L) > max, "a 2x speed hack is caught");
+		assertTrue(SpeedPolicy.overLimit(SpeedPolicy.rate(31.0, 1_000L), max), "31 b/s is obviously not survival");
+		assertTrue(SpeedPolicy.overLimit(SpeedPolicy.rate(12.0, 1_000L), max), "a 2x speed hack is caught");
 	}
 
 	@Test
@@ -53,6 +78,12 @@ class SpeedPolicyTest {
 		assertTrue(SpeedPolicy.maxBlocksPerSecond(0, -1, true) > base, "ice/soul sand");
 		// A 2x speed hack must still be flagged at the widest legitimate cap.
 		double widest = SpeedPolicy.maxBlocksPerSecond(1_000, 2, true);
-		assertTrue(SpeedPolicy.rate(31.0, 1_000L) > widest);
+		assertTrue(SpeedPolicy.overLimit(SpeedPolicy.rate(31.0, 1_000L), widest));
+	}
+
+	/** One bad window is a burst; three in a row is a cheat. */
+	@Test
+	void onlySustainedExcessFlags() {
+		assertEquals(3, SpeedPolicy.OVER_WINDOWS_TO_FLAG);
 	}
 }

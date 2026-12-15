@@ -103,4 +103,17 @@ class FreecamPolicyTest {
 		// A lag grace means the position is stale, so the distance proves nothing.
 		assertFalse(FreecamPolicy.isDetachedReach(7.5, 5.6, true));
 	}
+
+	/**
+	 * The freecam verdict needs a whole block of margin, so an honest player
+	 * standing on the block they mined (4-5 blocks with lag) is never a camera.
+	 */
+	@Test
+	void cameraDistanceNeedsAWholeBlockOfMargin() {
+		assertTrue(FreecamPolicy.isCameraDetached(7.5, 5.6, false), "the camera flew away");
+		assertFalse(FreecamPolicy.isCameraDetached(6.2, 5.6, false), "stale aim is not a freecam");
+		assertFalse(FreecamPolicy.isCameraDetached(5.6 + FreecamPolicy.CAMERA_MARGIN_BLOCKS, 5.6, false),
+				"exactly one block past the limit is not past it");
+		assertFalse(FreecamPolicy.isCameraDetached(7.5, 5.6, true), "grace is never a verdict");
+	}
 }

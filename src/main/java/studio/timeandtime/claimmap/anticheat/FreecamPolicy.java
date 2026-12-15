@@ -113,4 +113,19 @@ public final class FreecamPolicy {
 	public static boolean isDetachedReach(double dist, double limit, boolean inGrace) {
 		return !inGrace && dist > limit;
 	}
+
+	/**
+	 * The stronger form used for the freecam verdict: the target sits a whole
+	 * block past even the generous, ping-aware reach. A vanilla client standing
+	 * on the block it mined is at 4-5 blocks with lag; a camera parked elsewhere
+	 * is one or more blocks further, which no ordinary desync produces inside
+	 * the desync ceiling. This is what separates "my aim was stale" (ignored)
+	 * from "the camera is not where the body is" (flagged).
+	 */
+	public static boolean isCameraDetached(double dist, double limit, boolean inGrace) {
+		return !inGrace && dist > limit + CAMERA_MARGIN_BLOCKS;
+	}
+
+	/** How far past the reach limit counts as "the camera is elsewhere". */
+	public static final double CAMERA_MARGIN_BLOCKS = 1.0;
 }

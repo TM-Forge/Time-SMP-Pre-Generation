@@ -12,19 +12,35 @@ package studio.timeandtime.claimmap.anticheat;
  * against elapsed time instead of against packet count.
  */
 public final class SpeedPolicy {
-	/** The window over which the rate is measured, in milliseconds. */
-	public static final long WINDOW_MS = 1_000L;
+	/**
+	 * The window over which the rate is measured, in milliseconds.
+	 *
+	 * <p>Two seconds, not one: a phone link stalls and then dumps a second of
+	 * movement packets at once. Against a one-second window that burst arrives
+	 * inside half the window's wall clock and reads as double speed. A two
+	 * second window still catches a real cheater (they exceed the cap every
+	 * second) but absorbs the burst.
+	 */
+	public static final long WINDOW_MS = 2_000L;
 	/** A window shorter than this has too little data to judge. */
 	public static final long MIN_WINDOW_MS = 250L;
 	/** Vanilla sprinting is 5.6 b/s; the cap below is generous on purpose. */
 	public static final double SPRINT_BLOCKS_PER_SECOND = 5.6;
+	/**
+	 * Headroom on the cap for batching: within a window the server may receive
+	 * more movement packets than wall-clock ticks if the client stalled first.
+	 * A real cheat is a multiple of vanilla speed, a burst is tens of percent.
+	 */
+	public static final double BATCH_TOLERANCE = 1.15;
+	/** Consecutive over-limit windows before a flag, so one burst never counts. */
+	public static final int OVER_WINDOWS_TO_FLAG = 3;
 
 	/** Blocks per second a survival player may reach at this ping. */
 	public static double maxBlocksPerSecond(int pingMs, int speedAmplifier, boolean slickFloor) {
 		// Sprint 5.6 b/s, jumping while sprinting peaks higher, plus a ping
 		// allowance that covers batching without ever letting a cheater through:
-		// 6 b/s above vanilla would already be a visible teleport.
-		double max = SPRINT_BLOCKS_PER_SECOND + 1.6 + speedAllowance(pingMs);
+		// any cheat worth having is twice vanilla speed.
+		double max = SPRINT_BLOCKS_PER_SECOND + 2.4 + speedAllowance(pingMs);
 		if (speedAmplifier >= 0) {
 			max += 1.4 * (speedAmplifier + 1);
 		}
@@ -32,6 +48,15 @@ public final class SpeedPolicy {
 			max += 2.6;
 		}
 		return max;
+	}
+
+	/**
+	 * Whether a measured rate is really over the cap. A short batching burst
+	 * that lands slightly above the limit is ignored; only a sustained excess
+	 * (a cheat, or a link so broken the body teleports) crosses.
+	 */
+	public static boolean overLimit(double rate, double maxRate) {
+		return rate > maxRate * BATCH_TOLERANCE;
 	}
 
 	/** Same shape as the per-check ping allowance: 1.2 b/s per second of ping, capped. */

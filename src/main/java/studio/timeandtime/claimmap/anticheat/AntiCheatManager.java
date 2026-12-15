@@ -274,11 +274,50 @@ public final class AntiCheatManager {
 	}
 
 	/**
+	 * True when the interaction came from further than the body can reach plus
+	 * a full block: the camera was flown away from the body. This is the only
+	 * evidence a view-only freecam leaves, because the body it drags around
+	 * stays in a legal state (grounded, loaded, outside blocks).
+	 *
+	 * <p>One flag per 2s window, shared by all three interaction paths, for the
+	 * same reason every other reach check dedups: a burst of stale packets must
+	 * never stack VL into a kick.</p>
+	 */
+	private boolean cameraDetached(ServerPlayer player, PlayerACData d, double dist, double limit, long now) {
+		if (!config.antiCheatFreecamReachEnabled || config.antiCheatFreecamReachVl <= 0) return false;
+		if (!FreecamPolicy.isCameraDetached(dist, limit, d.inGrace(now))) return false;
+		if (now - d.freecamReachWindowStartMs >= 2_000L) {
+			d.freecamReachWindowStartMs = now;
+			d.freecamReachFlaggedThisWindow = false;
+		}
+		if (d.freecamReachFlaggedThisWindow) return false;
+		d.freecamReachFlaggedThisWindow = true;
+		return flag(player, "FreecamReach", config.antiCheatFreecamReachVl,
+				String.format("dist=%.2f > %.2f", dist, limit + FreecamPolicy.CAMERA_MARGIN_BLOCKS), true);
+	}
+
+	/**
+	 * Pure reach test for block breaking (unit-tested): the ping-aware limit is
+	 * {@code 5.6 + reachBreakAllowance(ping)}.
+	 */
+	public static double breakReachLimit(int pingMs) {
+		return 5.6 + reachBreakAllowance(pingMs);
+	}
+
+	/**
 	 * Pure reach test for block breaking (unit-tested): the ping-aware limit is
 	 * {@code 5.6 + reachBreakAllowance(ping)}.
 	 */
 	public static boolean beyondBreakReach(double dist, int pingMs) {
-		return dist > 5.6 + reachBreakAllowance(pingMs);
+		return dist > breakReachLimit(pingMs);
+	}
+
+	/**
+	 * Pure reach test for attacking (unit-tested): the ping-aware limit is
+	 * {@code 3.85 + reachAllowance(ping)}.
+	 */
+	public static double attackReachLimit(int pingMs) {
+		return 3.85 + reachAllowance(pingMs);
 	}
 
 	/**
@@ -286,7 +325,7 @@ public final class AntiCheatManager {
 	 * {@code 3.85 + reachAllowance(ping)}.
 	 */
 	public static boolean beyondAttackReach(double dist, int pingMs) {
-		return dist > 3.85 + reachAllowance(pingMs);
+		return dist > attackReachLimit(pingMs);
 	}
 
 	// ---- Movement & Packet Checks -------------------------------------------
@@ -443,11 +482,12 @@ public final class AntiCheatManager {
 			long windowMs = now - d.speedWindowStartMs;
 			if (windowMs >= SpeedPolicy.WINDOW_MS) {
 				double rate = SpeedPolicy.rate(d.speedWindowDistance, windowMs);
-				if (rate > maxRate) {
+				if (SpeedPolicy.overLimit(rate, maxRate)) {
 					d.speedOverWindows++;
-					// Two consecutive full seconds: a single second can still hold
-					// a knockback ride a level behind, two cannot.
-					if (d.speedOverWindows >= 2) {
+					// Three consecutive over-limit windows. One second of a phone
+					// stall, one knockback slide or one ice patch cannot reach three;
+					// a speed hack is over every second by definition.
+					if (d.speedOverWindows >= SpeedPolicy.OVER_WINDOWS_TO_FLAG) {
 						d.speedOverWindows = 0;
 						cancel = flag(player, "Speed", 4,
 								String.format("%.1f b/s > %.1f", rate, maxRate), true) || cancel;
@@ -633,6 +673,9 @@ public final class AntiCheatManager {
 				if (flag(player, "Reach", 7, String.format("dist=%.2f", dist), true)) return true;
 			}
 		}
+		// Camera-distance rule: an attack from past the body's reach means the
+		// camera was flown forward and the click came from there.
+		if (cameraDetached(player, d, dist, attackReachLimit(ping), now)) return true;
 
 		// 2. WallHit check (raycast eye -> bottom/center/top of target; only flag if ALL 3 rays hit full solid opaque cubes)
 		if (geometryTrusted) {
@@ -726,6 +769,10 @@ public final class AntiCheatManager {
 					player.getScoreboardName(), String.format("%.2f", dist), ping);
 			return false;
 		}
+		// The camera-distance rule runs first: an interaction from past the body's
+		// reach is the freecam signature, and it must not be reported twice as the
+		// plain ReachBreak below (both would fire on the same packet).
+		if (cameraDetached(player, d, dist, breakReachLimit(ping), now)) return true;
 		if (checksAllowed && beyondBreakReach(dist, ping)) {
 			// One flag per 2s window: a burst of stale packets must not push
 			// VL from 4 to 22 (and past the kick threshold) in one second.
@@ -777,6 +824,7 @@ public final class AntiCheatManager {
 		if (d.inGrace(now)) return false;
 		double dist = player.getEyePosition().distanceTo(Vec3.atCenterOf(pos));
 		if (isDesync(dist)) return false;
+		if (cameraDetached(player, d, dist, breakReachLimit(ping), now)) return true;
 		if (!beyondBreakReach(dist, ping)) return false;
 		// One flag per 2s window (mirrors ReachBreak): a burst of stale packets
 		// must never push VL past the kick threshold in a single second.

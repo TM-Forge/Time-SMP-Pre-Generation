@@ -167,7 +167,20 @@ public final class CombatTagManager {
 		WorldSpawnProtection protection = ClaimMap.instance() == null ? null : ClaimMap.instance().spawnProtection();
 		if (protection != null) protection.clearProtection(player);
 		notifyCombatLog(player.getScoreboardName(), reason);
-		player.hurtServer(player.level(), player.damageSources().genericKill(), Float.MAX_VALUE);
+		// A dimension change (the Nether/End portal case) marks the player
+		// invulnerable until the client reports it loaded the new dimension:
+		// `ServerPlayer#isInvulnerableTo` returns true while
+		// `connection.hasClientLoaded()` is false, so the normal damage path
+		// silently does nothing there and the logger walks out of the portal
+		// alive. `die()` is the state transition itself, not a damage event, so
+		// it cannot be vetoed — use it as the guaranteed penalty.
+		player.setHealth(0.0f);
+		player.die(player.damageSources().genericKill());
+		// Belt and braces: if something already re-raised the health (a totem
+		// going off, a plugin's respawn hook), finish the job explicitly.
+		if (player.isAlive() && !player.isRemoved()) {
+			player.setHealth(0.0f);
+		}
 	}
 
 	/**
