@@ -45,6 +45,13 @@ public final class LobbyDecorationGuard {
 	 * away with its item, and costs one pass over the lobby's entities. */
 	private static final int SWEEP_INTERVAL_TICKS = 20;
 
+	/**
+	 * Retry cadence for the boot restore. The first sweeps can predate the
+	 * lobby's entities (chunk entity data is loaded asynchronously), so the
+	 * restore is repeated at this interval until every manifest frame is seen.
+	 */
+	private static final int PENDING_RETRY_TICKS = 5;
+
 	/** A frame's decoration: the stack it must hold and how it was turned. */
 	private record FrameDeco(ItemStack stack, int rotation) {
 	}
@@ -57,6 +64,9 @@ public final class LobbyDecorationGuard {
 	private final java.util.Set<Long> ensuredChunks = new java.util.HashSet<>();
 	private boolean loggedFirstSweep;
 	private int counter;
+	/** True until a sweep has seen every frame the manifest knows about. */
+	private boolean pendingRestore = true;
+	private int pendingCounter;
 
 	public LobbyDecorationGuard() {
 		this(LobbyFrameManifest.load());
@@ -67,7 +77,13 @@ public final class LobbyDecorationGuard {
 	}
 
 	public void tick(MinecraftServer server) {
-		if (++counter < SWEEP_INTERVAL_TICKS) return;
+		// The boot sweep runs before the lobby's chunks have their entities, so
+		// it usually sees nothing. Nothing can be seen while the server is empty
+		// either — it pauses and does not tick — so keep retrying on the first
+		// tick that actually runs, which is when a player joins and the frames
+		// become real entities. Cheap: entity iteration over one dimension.
+		if (pendingRestore && ++pendingCounter < PENDING_RETRY_TICKS) return;
+		if (!pendingRestore && ++counter < SWEEP_INTERVAL_TICKS) return;
 		resetAndSweep(server);
 	}
 
@@ -86,6 +102,7 @@ public final class LobbyDecorationGuard {
 
 	private void resetAndSweep(MinecraftServer server) {
 		counter = 0;
+		pendingCounter = 0;
 		if (server == null) return;
 		ServerLevel lobby = lobbyOf(server);
 		if (lobby == null) {
@@ -107,6 +124,11 @@ public final class LobbyDecorationGuard {
 			ClaimMap.LOGGER.info("[lobby] Decoration sweep sees {} frame(s) for {} manifest entr(ies)",
 					frames.size(), manifest.size());
 		}
+		if (pendingRestore && coversManifest(frames)) {
+			pendingRestore = false;
+			ClaimMap.LOGGER.info("[lobby] Decoration restore complete: all {} frame(s) of the map are loaded",
+					manifest.size());
+		}
 		restoreFrames(lobby, frames);
 		clearArrowDrops(lobby);
 		takeBackStolen(lobby, frames);
@@ -126,8 +148,8 @@ public final class LobbyDecorationGuard {
 	 * keeps its frames next to spawn, but the server can load the world without
 	 * those chunks being ticked, and then {@link #liveFrames} sees nothing and a
 	 * bare frame is never refilled. The manifest says exactly which chunks matter,
-	 * so request only those instead of the whole lobby — and only once, so an idle
-	 * chunk that unloads later is not pulled back in every second.
+	 * so request only those instead of the whole lobby — and only mark a chunk as
+	 * done once the request actually left it loaded.
 	 */
 	private void keepManifestChunksLoaded(ServerLevel lobby) {
 		for (LobbyFrameManifest.Entry e : manifest) {
@@ -138,12 +160,34 @@ public final class LobbyDecorationGuard {
 				lobby.getChunkSource().getChunk(pos.getX() >> 4, pos.getZ() >> 4,
 						ChunkStatus.FULL, true);
 			}
-			ensuredChunks.add(key);
+			// Only remember a chunk that is genuinely loaded now; otherwise the
+			// next sweep has to try again instead of quietly skipping it.
+			if (lobby.isLoaded(pos)) ensuredChunks.add(key);
 		}
 	}
 
 	private static long chunkKey(int cx, int cz) {
 		return ((long) cx << 32) ^ (cz & 0xFFFFFFFFL);
+	}
+
+	/**
+	 * True when every manifest frame is present as a live entity. Until then the
+	 * map's entities are still arriving and a "no frames" sweep means "not
+	 * loaded yet", not "no decoration".
+	 */
+	private boolean coversManifest(List<ItemFrame> frames) {
+		if (manifest.isEmpty()) return true;
+		for (LobbyFrameManifest.Entry e : manifest) {
+			boolean found = false;
+			for (ItemFrame frame : frames) {
+				if (e.matches(frame.getX(), frame.getY(), frame.getZ())) {
+					found = true;
+					break;
+				}
+			}
+			if (!found) return false;
+		}
+		return true;
 	}
 
 	private static List<ItemFrame> liveFrames(ServerLevel lobby) {
