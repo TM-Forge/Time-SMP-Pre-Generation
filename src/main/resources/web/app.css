@@ -316,6 +316,19 @@
   }
 
   /* admin write panel */
+  .admin-shell { display: flex; flex-direction: column; gap: 4px; }
+  .admin-shell .block { margin: 20px 0; }
+  .admin-form {
+    display: grid; grid-template-columns: repeat(auto-fit, minmax(min(190px, 100%), 1fr));
+    gap: 10px; align-items: end; margin-bottom: 12px;
+  }
+  .admin-field { display: flex; flex-direction: column; gap: 5px; min-width: 0; }
+  .admin-field > span {
+    font-size: 10px; text-transform: uppercase; letter-spacing: .5px;
+    color: var(--muted-2); font-weight: 600;
+  }
+  .admin-field .inp, .admin-field select { width: 100%; box-sizing: border-box; }
+  .admin-form .admin-actions { align-self: end; }
   .admin-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(150px, 100%), 1fr)); gap: 10px; margin: 12px 0; }
   .admin-grid label { display: flex; flex-direction: column; gap: 4px; font-size: 10px; text-transform: uppercase; letter-spacing: .5px; color: var(--muted-2); }
   .admin-grid input { background: var(--panel-2); border: 1px solid var(--line); color: var(--text); border-radius: 10px; padding: 7px 10px; font: inherit; font-size: 12px; }

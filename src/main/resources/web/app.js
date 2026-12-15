@@ -1828,10 +1828,9 @@
   }
 
   function adminMoney(op) {
-    var nameEl = $("admin-money-name"), amountEl = $("admin-money-amount"), reasonEl = $("admin-money-reason");
+    var nameEl = $("admin-money-name"), amountEl = $("admin-money-amount");
     var name = nameEl ? nameEl.value.trim() : "";
     var amount = amountEl ? amountEl.value.trim() : "";
-    var reason = reasonEl ? reasonEl.value.trim() : "";
     if (!name) { setMsg("admin-money-msg", "กรอกชื่อผู้เล่นก่อน", "err"); return; }
     if (!amount) { setMsg("admin-money-msg", "กรอกจำนวนเงินก่อน", "err"); return; }
     var verb = op === "give" ? "เพิ่มเงินให้" : "ลดเงินจาก";
@@ -1839,7 +1838,9 @@
     var give = $("admin-money-give"), take = $("admin-money-take");
     if (give) give.disabled = true;
     if (take) take.disabled = true;
-    adminPost("/api/admin/money/" + op, { name: name, amount: amount, reason: reason }).then(function (d) {
+    // The audit log's reason is filled in by the server from the operation itself
+    // ("admin web give" / "admin web take"), so the page asks for no reason field.
+    adminPost("/api/admin/money/" + op, { name: name, amount: amount }).then(function (d) {
       if (d.status === 200 && d.body && d.body.ok) {
         setMsg("admin-money-msg", (d.body.message || "สำเร็จ"), "ok");
         if (amountEl) amountEl.value = "";

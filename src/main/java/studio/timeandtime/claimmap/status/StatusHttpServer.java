@@ -694,7 +694,7 @@ public final class StatusHttpServer {
 					case DISABLED -> "ระบบเงินถูกปิดชั่วคราว";
 					case INSUFFICIENT -> "ยอดเงินไม่พอ (ห้ามติดลบ)";
 					case IO_ERROR -> "ระบบบันทึกเงินผิดพลาด";
-					default -> "ข้อมูลไม่ถูกต้อง (จำนวนเงิน และเหตุผล 3-200 ตัวอักษร)";
+					default -> "ข้อมูลไม่ถูกต้อง (ตรวจจำนวนเงินอีกครั้ง)";
 				};
 				send(exchange, status, JSON, "{\"ok\":" + ok + ",\"balance\":" + o.balance()
 						+ ",\"message\":\"" + jsonEscape(message) + "\"}");

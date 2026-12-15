@@ -1235,6 +1235,12 @@ public final class WorldManager {
 
 	public void recordPlayerCurrentWorldPosition(ServerPlayer player) {
 		if (server == null || player == null) return;
+		// A dead or already-removed player has no "current position" worth keeping:
+		// the combat-logout kill runs before this (ClaimMap's DISCONNECT handler
+		// precedes WorldSpawnProtection's), so without this check the death spot
+		// would be saved as the player's home position and their next return to the
+		// main world would drop them at the place they died.
+		if (player.isRemoved() || player.isDeadOrDying()) return;
 		ServerLevel currentLevel = player.level();
 		if (currentLevel == server.overworld()) {
 			recordMainWorldPosition(player);
@@ -1252,11 +1258,14 @@ public final class WorldManager {
 
 	public void clearPlayerWorldPositionOnDeath(ServerPlayer player) {
 		if (server == null || player == null) return;
+		// Death drops the main-world home position whatever dimension the player died
+		// in: a spawn is meant to be a place the player chose to be standing, never a
+		// corpse's. Without this, dying away from the main world (a duel arena, a farm
+		// world) left the old coordinates and `/main` teleported back into the spot
+		// where the player last died.
+		clearMainWorldPosition(player.getUUID());
 		ServerLevel deathLevel = player.level();
-		if (deathLevel == server.overworld()) {
-			clearMainWorldPosition(player.getUUID());
-			return;
-		}
+		if (deathLevel == server.overworld()) return;
 		for (WorldDefinition def : worlds.values()) {
 			if (def.level == deathLevel) {
 				def.clearSavedPosition(player.getUUID());
