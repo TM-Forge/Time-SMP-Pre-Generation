@@ -64,7 +64,7 @@ public final class ZoneAnnouncer {
 	public void tick(MinecraftServer srv) {
 		if (!config.zoneAnnouncements) return;
 		if (srv.getTickCount() % TICK_INTERVAL != 0) return;
-		for (ServerPlayer p : srv.getPlayerList().getPlayers()) {
+		for (ServerPlayer p : java.util.List.copyOf(srv.getPlayerList().getPlayers())) {
 			if (!p.isAlive()) continue;
 			if (!RegionManager.isClaimableWorld(p.level())) continue;
 			String id = regions.cellIdAt(p.level(), p.getBlockX(), p.getBlockZ());

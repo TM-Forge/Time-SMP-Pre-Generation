@@ -192,7 +192,7 @@ public final class StatusCollector {
 		this.lastHistoryMs = 0;
 		this.tpsWindowStartMs = startedAtMs;
 		this.tpsWindowTicks = 0;
-		for (ServerPlayer player : server.getPlayerList().getPlayers()) {
+		for (ServerPlayer player : java.util.List.copyOf(server.getPlayerList().getPlayers())) {
 			activity.ensure(player);
 		}
 	}
@@ -328,7 +328,7 @@ public final class StatusCollector {
 				.thenComparing(StatusSnapshot.WorldUsage::label));
 
 		List<StatusSnapshot.PlayerInfo> players = new ArrayList<>();
-		for (ServerPlayer player : srv.getPlayerList().getPlayers()) {
+		for (ServerPlayer player : java.util.List.copyOf(srv.getPlayerList().getPlayers())) {
 			ServerLevel level = player.level();
 			BlockPos pos = player.blockPosition();
 			StatusSnapshot.AreaInfo area = null;

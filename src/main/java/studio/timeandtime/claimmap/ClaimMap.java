@@ -502,7 +502,7 @@ public class ClaimMap implements ModInitializer {
 			// Every 5 seconds, only carried stacks are re-read; container rows stay
 			// until the next full item scan.
 			if (srv.getTickCount() % 100 == 0) {
-				for (net.minecraft.server.level.ServerPlayer p : srv.getPlayerList().getPlayers()) {
+				for (net.minecraft.server.level.ServerPlayer p : java.util.List.copyOf(srv.getPlayerList().getPlayers())) {
 					try {
 						playerItems.mergeCarried(p.getUUID(), p.getGameProfile().name(),
 								ItemSources.listCarried(p));

@@ -100,7 +100,7 @@ public final class PlaytimeStore {
 		if (server.getTickCount() % 20 != 0) return;
 		long now = System.currentTimeMillis();
 		boolean any = false;
-		for (ServerPlayer p : server.getPlayerList().getPlayers()) {
+		for (ServerPlayer p : java.util.List.copyOf(server.getPlayerList().getPlayers())) {
 			String id = p.getUUID().toString();
 			Entry en = entries.computeIfAbsent(id, k -> new Entry(k, p.getScoreboardName(), 0L, now));
 			en.name = p.getScoreboardName();

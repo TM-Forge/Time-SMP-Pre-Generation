@@ -1,5 +1,6 @@
 package studio.timeandtime.claimmap.antixray;
 
+import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.state.BlockState;
@@ -109,11 +110,18 @@ public final class AntiXrayEngine {
 				for (int lx = 0; lx < 16; lx++) {
 					BlockState state = section.getBlockState(lx, ly, lz);
 					if (!pal.isHidden(state, hideChests)) continue;
+					// A block the player already mined out keeps its real state:
+					// re-hiding it made a dug vein turn back into stone.
+					long packed = BlockPos.asLong((cx << 4) + lx, wy, (cz << 4) + lz);
+					if (serverLevel != null && AntiXrayUpdater.isRevealed(serverLevel, packed)) continue;
 
-					// Strict hides everything; otherwise only the six-way
-					// sealed ore, so an exposed vein on a cave wall stays.
-					boolean hide = strict || allSixNeighborsOpaque(pal, section, below, above,
+					boolean sealed = allSixNeighborsOpaque(pal, section, below, above,
 							north, south, west, east, sectionIndex, lx, ly, lz, edgeOpaque);
+					// Strict hides every ore; containers are only hidden when they
+					// are sealed inside rock, so a chest the player is looking at
+					// never turns into stone in front of them.
+					boolean hide = AntiXrayRevealPolicy.shouldHide(strict,
+							!pal.isContainer(state), pal.isContainer(state), sealed, hideChests, false);
 					if (hide) {
 						if (copy == null) copy = section.copy();
 						// Write directly into the copied PalettedContainer to bypass

@@ -195,6 +195,13 @@ public final class ClaimMapConfig {
 	 * is that ore sitting in a cave wall is invisible until it is mined.
 	 */
 	public boolean antiXrayStrict = true;
+	/**
+	 * Put a logging-in player back in the dimension they logged out in (the
+	 * Nether, the End or a managed world) at their last position, instead of
+	 * always landing in the lobby. A dimension that no longer exists falls back
+	 * to the lobby.
+	 */
+	public boolean returnToLastDimension = true;
 	/** Server-side Anti-Cheat (monitor | enforce | off). */
 	public boolean antiCheatEnabled = true;
 	public String antiCheatMode = "enforce";
@@ -610,6 +617,7 @@ public final class ClaimMapConfig {
 		antiXrayHideChests = getBool("antiXrayHideChests", antiXrayHideChests);
 		antiXrayEdgeOpaque = getBool("antiXrayEdgeOpaque", antiXrayEdgeOpaque);
 		antiXrayStrict = getBool("antiXrayStrict", antiXrayStrict);
+		returnToLastDimension = getBool("returnToLastDimension", returnToLastDimension);
 		antiCheatEnabled = getBool("antiCheatEnabled", antiCheatEnabled);
 		antiCheatMode = props.getProperty("antiCheatMode", antiCheatMode).trim();
 		antiCheatKickVl = getInt("antiCheatKickVl", antiCheatKickVl, 5, 200);
@@ -768,7 +776,7 @@ public final class ClaimMapConfig {
 				"notifySoundsEnabled", "teleportCountdownSound", "combatCountdownSound",
 				"handPriceActionbarEnabled", "handPriceActionbarSeconds", "handPriceActionbarShowSeconds",
 				"antiXrayEnabled", "antiXrayMode", "antiXrayMaxY", "antiXrayUpdateRadius",
-				"antiXrayHideChests", "antiXrayEdgeOpaque", "antiXrayStrict",
+				"antiXrayHideChests", "antiXrayEdgeOpaque", "antiXrayStrict", "returnToLastDimension",
 				"antiCheatEnabled", "antiCheatMode", "antiCheatKickVl",
 				"antiCheatFreecamEnabled", "antiCheatFreecamHoverSeconds",
 				"antiCheatFreecamIdleLogSeconds",
@@ -881,6 +889,7 @@ public final class ClaimMapConfig {
 					case "antiXrayHideChests" -> Boolean.toString(antiXrayHideChests);
 					case "antiXrayEdgeOpaque" -> Boolean.toString(antiXrayEdgeOpaque);
 					case "antiXrayStrict" -> Boolean.toString(antiXrayStrict);
+					case "returnToLastDimension" -> Boolean.toString(returnToLastDimension);
 					case "antiCheatEnabled" -> Boolean.toString(antiCheatEnabled);
 					case "antiCheatMode" -> antiCheatMode;
 					case "antiCheatKickVl" -> Integer.toString(antiCheatKickVl);
@@ -1052,6 +1061,7 @@ public final class ClaimMapConfig {
 		props.setProperty("antiXrayHideChests", Boolean.toString(antiXrayHideChests));
 		props.setProperty("antiXrayEdgeOpaque", Boolean.toString(antiXrayEdgeOpaque));
 		props.setProperty("antiXrayStrict", Boolean.toString(antiXrayStrict));
+		props.setProperty("returnToLastDimension", Boolean.toString(returnToLastDimension));
 		props.setProperty("antiCheatEnabled", Boolean.toString(antiCheatEnabled));
 		props.setProperty("antiCheatMode", antiCheatMode);
 		props.setProperty("antiCheatKickVl", Integer.toString(antiCheatKickVl));

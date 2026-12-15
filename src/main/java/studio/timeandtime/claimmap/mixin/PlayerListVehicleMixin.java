@@ -30,7 +30,20 @@ public abstract class PlayerListVehicleMixin {
 
 	@Inject(method = "remove", at = @At("HEAD"))
 	private void timesmp$parkVehicleBeforeSave(ServerPlayer player, CallbackInfo ci) {
-		if (player == null || !player.isPassenger()) return;
+		if (player == null) return;
+		// Record the dimension first: even a passenger has a real position, and
+		// the login restore needs it before vanilla clears anything.
+		ClaimMap mod = ClaimMap.instance();
+		var wm = mod == null ? null : mod.worldManager();
+		if (wm != null) {
+			try {
+				wm.recordPlayerCurrentWorldPosition(player);
+			} catch (RuntimeException e) {
+				ClaimMap.LOGGER.warn("[timesmp] could not record where {} logged out: {}",
+						player.getScoreboardName(), e.getMessage());
+			}
+		}
+		if (!player.isPassenger()) return;
 		Entity root = player.getRootVehicle();
 		try {
 			player.stopRiding();

@@ -73,7 +73,7 @@ public final class CombatTagManager {
 			return;
 		}
 		long now = System.currentTimeMillis();
-		for (ServerPlayer player : server.getPlayerList().getPlayers()) {
+		for (ServerPlayer player : java.util.List.copyOf(server.getPlayerList().getPlayers())) {
 			UUID id = player.getUUID();
 			Long until = combatUntil.get(id);
 			if (until == null) continue;
@@ -167,17 +167,52 @@ public final class CombatTagManager {
 		WorldSpawnProtection protection = ClaimMap.instance() == null ? null : ClaimMap.instance().spawnProtection();
 		if (protection != null) protection.clearProtection(player);
 		notifyCombatLog(player.getScoreboardName(), reason);
-		// A dimension change (the Nether/End portal case) marks the player
-		// invulnerable until the client reports it loaded the new dimension:
-		// `ServerPlayer#isInvulnerableTo` returns true while
-		// `connection.hasClientLoaded()` is false, so the normal damage path
-		// silently does nothing there and the logger walks out of the portal
-		// alive. `die()` is the state transition itself, not a damage event, so
-		// it cannot be vetoed — use it as the guaranteed penalty.
+		applyLethalHit(player, reason);
+	}
+
+	/**
+	 * Applies the logout penalty itself.
+	 *
+	 * <p>A normal damage hit is used first, so a Totem of Undying in either hand
+	 * works exactly as it does everywhere else. It used to be
+	 * {@code setHealth(0) + die()}, which is the death transition itself and
+	 * skips {@code LivingEntity#hurtServer} — and with it
+	 * {@code checkTotemDeathProtection} — so the totem was consumed for nothing
+	 * and the player died anyway.
+	 *
+	 * <p>The direct {@code die()} is still needed for a player who is mid
+	 * dimension change (the Nether/End portal case): {@code ServerPlayer
+	 * #isInvulnerableTo} vetoes every hit until the client loaded the new
+	 * dimension, so damage would silently do nothing and the logger would walk
+	 * out of the portal alive. In that state a totem must not resurrect them
+	 * either — they are escaping, not fighting.
+	 */
+	private void applyLethalHit(ServerPlayer player, String reason) {
+		boolean vetoed = player.isChangingDimension()
+				|| (player.connection != null && !player.connection.hasClientLoaded());
+		CombatKillPolicy.Step step = CombatKillPolicy.step(!player.isRemoved() && player.isAlive(), vetoed);
+		if (step == CombatKillPolicy.Step.SKIP) return;
+
+		if (step == CombatKillPolicy.Step.HURT) {
+			// GENERIC (not GENERIC_KILL): it respects armour like any other hit
+			// but still passes through spawn protection, and it can be absorbed
+			// by a totem. The damage is far above any survivable amount, so only
+			// a totem can save the player.
+			net.minecraft.server.level.ServerLevel level = (net.minecraft.server.level.ServerLevel) player.level();
+			boolean hit = player.hurtServer(level, player.damageSources().generic(),
+					CombatKillPolicy.lethalDamage());
+			if (hit && CombatKillPolicy.totemSavedThem(player.isAlive())) {
+				// The totem did its job; the logout penalty is spent.
+				ClaimMap.LOGGER.info("[Combat] {} ใช้ totemกันตายจากการออกเกม ({})", player.getScoreboardName(), reason);
+				return;
+			}
+			if (!player.isAlive() || player.isRemoved()) return;
+		}
+
 		player.setHealth(0.0f);
 		player.die(player.damageSources().genericKill());
-		// Belt and braces: if something already re-raised the health (a totem
-		// going off, a plugin's respawn hook), finish the job explicitly.
+		// Belt and braces: if something already re-raised the health (a plugin's
+		// respawn hook), finish the job explicitly.
 		if (player.isAlive() && !player.isRemoved()) {
 			player.setHealth(0.0f);
 		}

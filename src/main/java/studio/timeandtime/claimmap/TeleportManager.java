@@ -292,8 +292,15 @@ public class TeleportManager {
 	private void doTeleport(ServerPlayer sender, ServerPlayer target) {
 		ServerLevel destLevel = (ServerLevel) target.level();
 		Vec3 pos = target.position();
+		// PLACE_PORTAL_TICKET, not DO_NOTHING: /tpa to a player who is standing
+		// next to (or inside) a Nether portal used to drop the traveller right
+		// into the portal block with no cooldown, so vanilla sent them through
+		// it on the very next tick — cross-world /tpa threw the player into the
+		// Nether instead of beside their friend, and the bounce back from a
+		// closed dimension is what eventually crashed the server. The ticket
+		// arms the same 300-tick cooldown a real portal trip would.
 		TeleportTransition transition = new TeleportTransition(destLevel, pos, Vec3.ZERO,
-				target.getYRot(), target.getXRot(), Set.of(), TeleportTransition.DO_NOTHING);
+				target.getYRot(), target.getXRot(), Set.of(), TeleportTransition.PLACE_PORTAL_TICKET);
 		sender.teleport(transition);
 	}
 }

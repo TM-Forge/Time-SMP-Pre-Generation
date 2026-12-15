@@ -62,7 +62,7 @@ public final class TpaGui {
 
 		List<ServerPlayer> otherPlayers = new ArrayList<>();
 		if (srv != null) {
-			for (ServerPlayer sp : srv.getPlayerList().getPlayers()) {
+			for (ServerPlayer sp : java.util.List.copyOf(srv.getPlayerList().getPlayers())) {
 				if (!sp.getUUID().equals(player.getUUID())) {
 					otherPlayers.add(sp);
 				}

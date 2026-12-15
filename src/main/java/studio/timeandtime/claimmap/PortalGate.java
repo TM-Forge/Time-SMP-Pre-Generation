@@ -28,6 +28,11 @@ import studio.timeandtime.claimmap.world.WorldDefinition;
 import studio.timeandtime.claimmap.world.WorldManager;
 import studio.timeandtime.claimmap.duel.DuelManager;
 
+import java.util.Map;
+import java.util.Set;
+import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
+
 /**
  * Enforces Nether/The End access per world.
  * <p>The main overworld uses the vanilla shared {@code minecraft:the_nether}
@@ -59,6 +64,22 @@ public final class PortalGate {
 	/** The gate currently registered on this server; consulted by the mixin. */
 	private static volatile PortalGate active;
 
+	/**
+	 * Players whose blocked transition is being undone right now.
+	 *
+	 * <p>The bounce back used to run inline inside
+	 * {@code AFTER_PLAYER_CHANGE_LEVEL}, i.e. while the original dimension
+	 * change was still unwinding. Its own {@code teleportTo} fired the event
+	 * again, which bounced again, which stacked {@code teleportSpectators} frames
+	 * until the server thread died with a {@code StackOverflowError} (crash
+	 * 2026-12-15 21:34:14). Bouncing is therefore deferred by one server task and
+	 * guarded per player, so the undo can only ever start from a settled tick.
+	 */
+	private static final Map<UUID, Long> BOUNCING = new ConcurrentHashMap<>();
+
+	/** How long one bounce is allowed to take before the guard is dropped. */
+	private static final long BOUNCE_TTL_MS = PortalBouncePolicy.BOUNCE_TTL_MS;
+
 	public PortalGate(WorldManager worldManager) {
 		this.worldManager = worldManager;
 	}
@@ -81,21 +102,75 @@ public final class PortalGate {
 				PortalReturn.recordArrival(player, player.blockPosition());
 			}
 			var destDim = destination.dimension();
+			// A blocked dimension is never entered, so nothing needs undoing from
+			// inside this callback. The scheduled bounce runs after the current
+			// move has fully finished.
 			if (PortalRouting.isNetherDimension(destDim) && netherBlocked(origin)) {
 				player.sendSystemMessage(Component.literal("§c[!] มิติเนเธอร์ (The Nether) ยังไม่เปิดให้บริการในโลกนี้"));
-				returnPlayer(player, origin, destination);
+				scheduleReturn(player, origin, destination);
 			} else if (PortalRouting.isEndDimension(destDim) && endBlocked(origin)) {
 				player.sendSystemMessage(Component.literal("§c[!] มิติแดนเดอะเอนด์ (The End) ยังไม่เปิดให้บริการในโลกนี้"));
-				returnPlayer(player, origin, destination);
+				scheduleReturn(player, origin, destination);
 			}
 		});
 	}
 
-	/** Sends a player back to where they came from after a blocked transition. */
+	/**
+	 * Queues the return for the next server task instead of teleporting from
+	 * inside the level-change callback.
+	 *
+	 * <p>Teleporting inline re-entered {@code ServerPlayer#teleport} while the
+	 * outer call was still rolling back {@code teleportSpectators}, which
+	 * recursed until the stack overflowed. Deferring by one task and refusing to
+	 * queue more than one bounce per player makes that impossible.</p>
+	 */
+	private static void scheduleReturn(ServerPlayer player, ServerLevel origin, ServerLevel destination) {
+		long now = System.currentTimeMillis();
+		Long previous = BOUNCING.get(player.getUUID());
+		if (!PortalBouncePolicy.mayStartBounce(now, previous, BOUNCE_TTL_MS)) {
+			// Already being undone; a second teleport now would only re-enter the
+			// path we are escaping.
+			return;
+		}
+		BOUNCING.put(player.getUUID(), now);
+		var server = destination.getServer();
+		if (server == null) {
+			BOUNCING.remove(player.getUUID());
+			return;
+		}
+		server.execute(() -> {
+			try {
+				returnPlayer(player, origin, destination);
+			} finally {
+				BOUNCING.remove(player.getUUID());
+			}
+		});
+	}
+
+	/**
+	 * Sends a player back to where they came from after a blocked transition.
+	 *
+	 * <p>Runs on the server thread, one full tick after the blocked move, so the
+	 * original dimension change has settled. The camera is cleared first so a
+	 * spectator camera that still points at the player cannot pull the bounce
+	 * back through {@code Entity#teleportSpectators}.</p>
+	 */
 	private static void returnPlayer(ServerPlayer player, ServerLevel origin, ServerLevel destination) {
-		ServerLevel back = (origin != null && origin != destination) ? origin : destination.getServer().overworld();
+		if (player.isRemoved() || !player.isAlive()) return;
+		// Leaving a camera attached would make teleportSpectators move it too,
+		// and with it any observer that is watching through it.
+		if (player.getCamera() != player) {
+			player.setCamera(null);
+		}
+		boolean useOrigin = PortalBouncePolicy.useOrigin(origin != null, origin != destination);
+		ServerLevel back = useOrigin ? origin : destination.getServer().overworld();
+		if (back == null) return;
+		if (!PortalBouncePolicy.needsMoving(player.level() == back)) return;
+		// PLACE_PORTAL_TICKET arms the portal cooldown, so standing in (or next
+		// to) a portal block right after the bounce does not immediately start
+		// another transition — the loop that produced the stack overflow.
 		player.teleportTo(back, player.getX(), Math.max(back.getMinY() + 10, player.getY()), player.getZ(),
-				java.util.Set.of(), player.getYRot(), player.getXRot(), true);
+				Set.of(), player.getYRot(), player.getXRot(), true);
 	}
 
 	/**

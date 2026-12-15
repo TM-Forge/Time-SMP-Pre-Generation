@@ -74,6 +74,18 @@ public final class WorldSpawnProtection {
 	private record PendingLobbyTeleport(long dueTick, boolean firstTime) {
 	}
 
+	/**
+	 * A login that should land back in the dimension the player logged out in
+	 * instead of the lobby. Kept separate from
+	 * {@link #pendingLobbyTeleports}: the lobby teleport has already run by the
+	 * time this fires, so the two can never fight over the same player.
+	 */
+	private record PendingRestore(long dueTick, String dimension, double x, double y, double z,
+			float yaw, float pitch) {
+	}
+
+	private final Map<UUID, PendingRestore> pendingRestores = new java.util.concurrent.ConcurrentHashMap<>();
+
 	public WorldSpawnProtection(Path dataDir) {
 		this.file = dataDir.resolve("spawned-players.json");
 		load();
@@ -122,6 +134,10 @@ public final class WorldSpawnProtection {
 						// the player is added creates a duplicate player entity and
 						// leaves VMP's player-section map out of sync.
 						scheduleLobbyTeleport(server, player.getUUID(), firstTime, LOBBY_TELEPORT_DELAY_TICKS);
+						// Then put them back where they actually logged out (the
+						// Nether, the End, a managed world) unless that dimension is
+						// gone. Scheduled after the lobby teleport on purpose.
+						scheduleReturnToLastDimension(server, wm, player);
 						return;
 					}
 				}
@@ -267,7 +283,7 @@ public final class WorldSpawnProtection {
 		// 4. Damage Cancellation while protected or in lobby:
 		ServerLivingEntityEvents.ALLOW_DAMAGE.register((entity, source, amount) -> {
 			if (entity instanceof ServerPlayer player) {
-				if (isProtected(player.getUUID())) {
+				if (isProtected(player.getUUID()) && stillProtectedHere(player, source)) {
 					return false;
 				}
 				if (studio.timeandtime.claimmap.world.WorldManager.isLobby(player.level())) {
@@ -319,7 +335,7 @@ public final class WorldSpawnProtection {
 		}
 		if (server != null) {
 			long serverTick = ClaimMap.getServer().getTickCount();
-			for (ServerPlayer player : ClaimMap.getServer().getPlayerList().getPlayers()) {
+			for (ServerPlayer player : java.util.List.copyOf(ClaimMap.getServer().getPlayerList().getPlayers())) {
 				if (studio.timeandtime.claimmap.world.WorldManager.isLobby(player.level())) {
 					// Hunger is no longer refilled in the lobby: the food bar drops in
 					// every world. Lobby damage is still cancelled, so starving cannot
@@ -345,6 +361,7 @@ public final class WorldSpawnProtection {
 		}
 		if (server != null) {
 			processPendingLobbyTeleports(server);
+			processPendingRestores(server);
 			long tick = server.getTickCount();
 			for (var it = lobbyTeleportRetryUntil.entrySet().iterator(); it.hasNext(); ) {
 				var entry = it.next();
@@ -417,10 +434,29 @@ public final class WorldSpawnProtection {
 		studio.timeandtime.claimmap.world.WorldSelectGui.open(player, wm, config, "", 0);
 	}
 
+	/**
+	 * Queues the "back to where you logged out" move for a joining player.
+	 *
+	 * <p>Janitor work only: the decision is in {@link LastDimensionPolicy}, and
+	 * the actual level lookup happens when the task runs, so a world that is
+	 * still loading at login time can finish first.
+	 */
+	private void scheduleReturnToLastDimension(net.minecraft.server.MinecraftServer server,
+			studio.timeandtime.claimmap.world.WorldManager wm, ServerPlayer player) {
+		if (server == null || wm == null || player == null) return;
+		var mod = ClaimMap.instance();
+		if (mod == null || mod.config() == null || !mod.config().returnToLastDimension) return;
+		var last = wm.lastDimension(player.getUUID());
+		if (last == null) return;
+		if (!studio.timeandtime.claimmap.world.LastDimensionPolicy.shouldRestore(true, true, true)) return;
+		pendingRestores.put(player.getUUID(), new PendingRestore(
+				server.getTickCount() + studio.timeandtime.claimmap.world.LastDimensionPolicy.restoreDelayTicks(),
+				last.dimension(), last.x(), last.y(), last.z(), last.yaw(), last.pitch()));
+	}
+
 	/** Queues a lobby teleport after the player has been fully added to the server. */
 	private void scheduleLobbyTeleport(net.minecraft.server.MinecraftServer server, UUID uuid,
-			boolean firstTime, long delayTicks) {
-		if (server == null || uuid == null) return;
+			boolean firstTime, long delayTicks) {		if (server == null || uuid == null) return;
 		pendingLobbyTeleports.put(uuid,
 				new PendingLobbyTeleport(server.getTickCount() + Math.max(1L, delayTicks), firstTime));
 	}
@@ -463,9 +499,49 @@ public final class WorldSpawnProtection {
 		}
 	}
 
+	/**
+	 * Restores a joining player to the dimension they logged out in.
+	 *
+	 * <p>Runs ~1s after login, i.e. after the lobby teleport has settled, so the
+	 * player briefly lands in the lobby and is then moved to where they left.
+	 * The saved dimension is resolved through the world manager: a deleted or
+	 * unloaded world simply leaves them in the lobby (and says so) rather than
+	 * teleporting into nothing.
+	 */
+	private void processPendingRestores(net.minecraft.server.MinecraftServer server) {
+		if (pendingRestores.isEmpty()) return;
+		long tick = server.getTickCount();
+		var mod = ClaimMap.instance();
+		var wm = mod == null ? null : mod.worldManager();
+		var config = mod == null ? null : mod.config();
+		for (var it = pendingRestores.entrySet().iterator(); it.hasNext(); ) {
+			var entry = it.next();
+			PendingRestore pending = entry.getValue();
+			if (tick < pending.dueTick()) continue;
+			it.remove();
+			if (wm == null || config == null || !config.returnToLastDimension) continue;
+			ServerPlayer player = server.getPlayerList().getPlayer(entry.getKey());
+			if (player == null || player.isRemoved() || !player.isAlive()) continue;
+			// A player who already moved to a real world (a fast /main, a portal)
+			// made their own choice; do not yank them somewhere else.
+			if (!studio.timeandtime.claimmap.world.WorldManager.isLobby(player.level())) continue;
+			ServerLevel target = wm.levelForDimension(pending.dimension());
+			if (target == null) {
+				player.sendSystemMessage(Component.literal(
+						"§e[โลก] โลกที่คุณออกเกมไว้ไม่พร้อมใช้งาน — คุณอยู่ใน Lobby ก่อน"));
+				continue;
+			}
+			if (target == player.level()) continue;
+			wm.teleportToPosition(target, player, pending.x(), pending.y(), pending.z(),
+					pending.yaw(), pending.pitch(), false);
+			grantProtection(player);
+			player.sendSystemMessage(Component.literal(
+					"§a[โลก] กลับมาจุดที่คุณออกเกมใน §f" + target.dimension().identifier().getPath()));
+		}
+	}
+
 	/** The lobby's configured spawn point, without scanning chunks or adding tickets. */
-	private static BlockPos lobbySpawnPos(ServerLevel lobby) {
-		if (lobby == null) return BlockPos.ZERO;
+	private static BlockPos lobbySpawnPos(ServerLevel lobby) {	if (lobby == null) return BlockPos.ZERO;
 		return studio.timeandtime.claimmap.world.WorldManager.LOBBY_SPAWN;
 	}
 
@@ -534,6 +610,29 @@ public final class WorldSpawnProtection {
 	public boolean isProtected(UUID uuid) {
 		Long until = protectedUntil.get(uuid);
 		return until != null && System.currentTimeMillis() < until;
+	}
+
+	/**
+	 * Whether the join protection covers this particular hit.
+	 *
+	 * <p>The protection is absolute in the wild, but inside a claim the player
+	 * has no access to it must not shield them from that claim's monsters: an
+	 * intruder walking through somebody's base was untouchable for 30 seconds,
+	 * which is why the spiders guarding a claim never landed a hit. The owner
+	 * and their members keep their protection everywhere.
+	 */
+	private static boolean stillProtectedHere(ServerPlayer player, net.minecraft.world.damagesource.DamageSource source) {
+		var mod = ClaimMap.instance();
+		var regions = mod == null ? null : mod.regions();
+		net.minecraft.world.level.Level level = player.level();
+		if (regions == null || level == null || !RegionManager.isClaimableWorld(level)) return true;
+		RegionManager.CellData cell = regions.get(regions.cellIdAt(level, player.getBlockX(), player.getBlockZ()));
+		boolean hasAccess = cell != null && cell.hasAccess(player.getUUID().toString());
+		boolean hostile = source.getEntity() instanceof net.minecraft.world.entity.monster.Monster
+				|| source.getDirectEntity() instanceof net.minecraft.world.entity.monster.Monster;
+		boolean fromPlayer = source.getEntity() instanceof ServerPlayer;
+		return studio.timeandtime.claimmap.claimintrusion.ClaimIntrusionPolicy.protectionStillApplies(
+				true, cell != null, hasAccess, hostile, fromPlayer);
 	}
 
 	public void clearProtection(ServerPlayer player) {

@@ -269,6 +269,7 @@ public final class WorldManager {
 		}
 		this.positionsFile = directory.resolve(".main_world_positions.json");
 		loadMainWorldPositions();
+		loadLastDimensions();
 		realWorld.start();
 		scanLocked();
 		if (worlds.isEmpty()) {
@@ -381,7 +382,7 @@ public final class WorldManager {
 	private void captureOnlineWorldPositions() {
 		MinecraftServer s = server;
 		if (s == null || s.getPlayerList() == null) return;
-		for (ServerPlayer player : s.getPlayerList().getPlayers()) {
+		for (ServerPlayer player : java.util.List.copyOf(s.getPlayerList().getPlayers())) {
 			recordPlayerCurrentWorldPosition(player);
 		}
 	}
@@ -1107,7 +1108,7 @@ public final class WorldManager {
 		if (s == null || stopping) return;
 		RealWorldSync.Weather real = realWorld.weather();
 		boolean realKnown = config.lobbyWeather && realWorld.weatherKnown();
-		for (ServerPlayer player : s.getPlayerList().getPlayers()) {
+		for (ServerPlayer player : java.util.List.copyOf(s.getPlayerList().getPlayers())) {
 			ServerLevel level = (ServerLevel) player.level();
 			boolean raining;
 			boolean thundering;
@@ -1252,6 +1253,9 @@ public final class WorldManager {
 		// main world would drop them at the place they died.
 		if (player.isRemoved() || player.isDeadOrDying()) return;
 		ServerLevel currentLevel = player.level();
+		// Always remember the dimension as well, so a login can put the player
+		// back where they logged out ("ออกเกมใน นรก แล้วเข้าใหม่ก็เข้าไปในนรกจุดล่าสุด").
+		recordLastDimension(player);
 		if (currentLevel == server.overworld()) {
 			recordMainWorldPosition(player);
 			return;
@@ -1266,6 +1270,131 @@ public final class WorldManager {
 		}
 	}
 
+	// ---- last dimension -------------------------------------------------------
+
+	/**
+	 * Where the player was the last time they were in a real (non-lobby) level.
+	 * Used to put them back there on login; see {@link LastDimensionPolicy}.
+	 */
+	public static record LastDimension(String dimension, double x, double y, double z, float yaw, float pitch) {
+	}
+
+	private final Map<UUID, LastDimension> lastDimensions = new ConcurrentHashMap<>();
+
+	private Path lastDimensionsFile() {
+		return positionsFile == null ? null
+				: positionsFile.resolveSibling(".last_dimensions.json");
+	}
+
+	/** Remembers the player's current dimension and position (never the lobby). */
+	public void recordLastDimension(ServerPlayer player) {
+		if (player == null) return;
+		Level level = player.level();
+		if (level == null || isLobby(level)) return;
+		String dim = level.dimension().identifier().toString();
+		lastDimensions.put(player.getUUID(), new LastDimension(dim,
+				player.getX(), player.getY(), player.getZ(), player.getYRot(), player.getXRot()));
+		saveLastDimensions();
+	}
+
+	public LastDimension lastDimension(UUID uuid) {
+		return uuid == null ? null : lastDimensions.get(uuid);
+	}
+
+	/** Forgets the saved dimension (used after death and on an explicit /lobby). */
+	public void clearLastDimension(UUID uuid) {
+		if (uuid != null && lastDimensions.remove(uuid) != null) {
+			saveLastDimensions();
+		}
+	}
+
+	private void loadLastDimensions() {
+		Path file = lastDimensionsFile();
+		if (file == null || !Files.exists(file)) return;
+		try {
+			JsonObject root = JsonParser.parseString(Files.readString(file, StandardCharsets.UTF_8)).getAsJsonObject();
+			for (Map.Entry<String, JsonElement> e : root.entrySet()) {
+				if (!e.getValue().isJsonObject()) continue;
+				JsonObject o = e.getValue().getAsJsonObject();
+				if (!o.has("dim")) continue;
+				lastDimensions.put(UUID.fromString(e.getKey()), new LastDimension(
+						o.get("dim").getAsString(),
+						o.get("x").getAsDouble(),
+						o.get("y").getAsDouble(),
+						o.get("z").getAsDouble(),
+						o.has("yaw") ? o.get("yaw").getAsFloat() : 0f,
+						o.has("pitch") ? o.get("pitch").getAsFloat() : 0f));
+			}
+		} catch (Exception e) {
+			LOGGER.warn("[worlds] Could not read last dimensions: {}", e.getMessage());
+		}
+	}
+
+	private void saveLastDimensions() {
+		Path file = lastDimensionsFile();
+		if (file == null) return;
+		try {
+			JsonObject root = new JsonObject();
+			for (Map.Entry<UUID, LastDimension> e : lastDimensions.entrySet()) {
+				JsonObject o = new JsonObject();
+				o.addProperty("dim", e.getValue().dimension());
+				o.addProperty("x", e.getValue().x());
+				o.addProperty("y", e.getValue().y());
+				o.addProperty("z", e.getValue().z());
+				o.addProperty("yaw", e.getValue().yaw());
+				o.addProperty("pitch", e.getValue().pitch());
+				root.add(e.getKey().toString(), o);
+			}
+			Path tmp = file.resolveSibling(file.getFileName() + ".tmp");
+			Files.writeString(tmp, root.toString(), StandardCharsets.UTF_8);
+			try {
+				Files.move(tmp, file, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
+			} catch (AtomicMoveNotSupportedException e) {
+				Files.move(tmp, file, StandardCopyOption.REPLACE_EXISTING);
+			}
+		} catch (Exception e) {
+			LOGGER.warn("[worlds] Could not save last dimensions: {}", e.getMessage());
+		}
+	}
+
+	/**
+	 * Resolves a saved dimension id back to a live level, loading a managed
+	 * world's own dimension if needed. Returns {@code null} when the dimension is
+	 * unknown (a world that was deleted or never enabled here), so the caller can
+	 * leave the player in the lobby instead of teleporting into nothing.
+	 */
+	public ServerLevel levelForDimension(String dimension) {
+		MinecraftServer s = server;
+		if (s == null || dimension == null || dimension.isBlank()) return null;
+		ResourceKey<Level> key = ResourceKey.create(Registries.DIMENSION,
+				Identifier.parse(dimension));
+		// The lobby is never a restore target: the player is already there.
+		if (isLobby(s.getLevel(key))) return null;
+		ServerLevel direct = s.getLevel(key);
+		if (direct != null) return direct;
+		// A managed world's own Nether/End may simply be unloaded right now.
+		synchronized (worlds) {
+			for (WorldDefinition def : worlds.values()) {
+				if (key.equals(def.netherKey())) {
+					return ensureNether(def) ? s.getLevel(key) : null;
+				}
+				if (key.equals(def.endKey())) {
+					return ensureEnd(def) ? s.getLevel(key) : null;
+				}
+				if (key.equals(def.dimensionKey())) {
+					try {
+						if (!def.loaded()) loadLocked(def);
+					} catch (Exception e) {
+						LOGGER.warn("[worlds] Could not load {} for a login restore: {}", def.name(), e.getMessage());
+						return null;
+					}
+					return def.level;
+				}
+			}
+		}
+		return null;
+	}
+
 	public void clearPlayerWorldPositionOnDeath(ServerPlayer player) {
 		if (server == null || player == null) return;
 		// Death drops the main-world home position whatever dimension the player died
@@ -1274,6 +1403,9 @@ public final class WorldManager {
 		// world) left the old coordinates and `/main` teleported back into the spot
 		// where the player last died.
 		clearMainWorldPosition(player.getUUID());
+		// The login restore must not put a respawned player back on their corpse
+		// either: after dying their next login goes to the lobby like everyone else.
+		clearLastDimension(player.getUUID());
 		ServerLevel deathLevel = player.level();
 		if (deathLevel == server.overworld()) return;
 		for (WorldDefinition def : worlds.values()) {
@@ -1774,7 +1906,7 @@ public final class WorldManager {
 	private void sendCommands() {
 		MinecraftServer s = server;
 		if (s == null || s.getPlayerList() == null) return;
-		for (ServerPlayer player : s.getPlayerList().getPlayers()) {
+		for (ServerPlayer player : java.util.List.copyOf(s.getPlayerList().getPlayers())) {
 			s.getCommands().sendCommands(player);
 		}
 	}

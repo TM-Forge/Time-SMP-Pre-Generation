@@ -67,7 +67,7 @@ public final class ClaimRideGuard {
 
 	private void riddenCheck(MinecraftServer srv) {
 		long now = System.currentTimeMillis();
-		for (ServerPlayer p : srv.getPlayerList().getPlayers()) {
+		for (ServerPlayer p : java.util.List.copyOf(srv.getPlayerList().getPlayers())) {
 			if (!p.isAlive() || p.isSpectator()) continue;
 			if (p.permissions().hasPermission(Permissions.COMMANDS_ADMIN)) continue;
 			Entity v = p.getVehicle();

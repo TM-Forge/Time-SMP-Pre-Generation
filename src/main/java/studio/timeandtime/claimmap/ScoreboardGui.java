@@ -408,7 +408,7 @@ public final class ScoreboardGui {
 				}
 			}
 		}
-		for (ServerPlayer online : server.getPlayerList().getPlayers()) {
+		for (ServerPlayer online : java.util.List.copyOf(server.getPlayerList().getPlayers())) {
 			ids.add(online.getUUID());
 			names.put(online.getUUID(), online.getScoreboardName());
 		}

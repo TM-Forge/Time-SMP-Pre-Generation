@@ -96,7 +96,11 @@ public final class AntiCheatManager {
 	/** Periodic decay (1 VL every 15s of clean play) and offline cleanup. */
 	public void tick(MinecraftServer server) {
 		long now = System.currentTimeMillis();
-		for (ServerPlayer p : server.getPlayerList().getPlayers()) {
+		// Snapshot: a kick from inside freecamTick/signProbeTick calls
+		// connection.disconnect(), which removes the player from this very list
+		// and used to abort the tick with a ConcurrentModificationException
+		// (crash 2026-12-15 19:02:03, right after ray_ was kicked for VL=24).
+		for (ServerPlayer p : java.util.List.copyOf(server.getPlayerList().getPlayers())) {
 			PlayerACData d = players.get(p.getUUID());
 			if (d != null && d.vl > 0
 					&& now - d.lastViolationMs >= 15_000L && now - d.lastDecayMs >= 15_000L) {
@@ -1093,6 +1097,15 @@ public final class AntiCheatManager {
 	 * True when the body's own box overlaps a block that has collision. A body
 	 * resting on a floor is above it, not inside it, so this only sees states
 	 * that vanilla physics does not leave a player in.
+	 *
+	 * <p>Every individual collision box of the block is tested, not the block's
+	 * overall bounding box. A staircase, a fence, a wall, a chest or a slab has
+	 * a bounding box that covers the whole block even though most of that space
+	 * is empty, so the old test flagged a player standing on the lower half of
+	 * any stairs, hugging a fence, or walking over a chest — the
+	 * "FreecamInside ... inside for 4 ticks ping=5ms" false positives that
+	 * kicked innocent players. Only a body actually intersecting the solid part
+	 * of a shape is impossible.
 	 */
 	private static boolean insideCollisionBlock(ServerPlayer p) {
 		var level = p.level();
@@ -1109,7 +1122,9 @@ public final class AntiCheatManager {
 					if (state.isAir()) continue;
 					var shape = state.getCollisionShape(level, pos);
 					if (shape.isEmpty()) continue;
-					if (shape.bounds().move(xx, yy, zz).intersects(box)) return true;
+					for (AABB part : shape.toAabbs()) {
+						if (part.move(xx, yy, zz).intersects(box)) return true;
+					}
 				}
 			}
 		}

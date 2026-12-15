@@ -17,7 +17,7 @@ public final class ClumpOptimizer {
 
 	public void tick(MinecraftServer server) {
 		if (server.getTickCount() % 20 != 0) return;
-		for (ServerPlayer player : server.getPlayerList().getPlayers()) {
+		for (ServerPlayer player : java.util.List.copyOf(server.getPlayerList().getPlayers())) {
 			ServerLevel level = player.level();
 			AABB area = player.getBoundingBox().inflate(24.0);
 			List<ExperienceOrb> orbs = level.getEntitiesOfClass(ExperienceOrb.class, area,

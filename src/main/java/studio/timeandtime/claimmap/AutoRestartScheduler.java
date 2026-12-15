@@ -130,7 +130,7 @@ public final class AutoRestartScheduler {
 			// A bell note draws attention to the restart countdown; the last
 			// few seconds are emphasised with a pitch that rises as it nears.
 			float pitch = seconds <= 5 ? 1.6f : 1.0f;
-			for (net.minecraft.server.level.ServerPlayer player : s.getPlayerList().getPlayers()) {
+			for (net.minecraft.server.level.ServerPlayer player : java.util.List.copyOf(s.getPlayerList().getPlayers())) {
 				NotifySounds.alert(player, pitch);
 			}
 		});

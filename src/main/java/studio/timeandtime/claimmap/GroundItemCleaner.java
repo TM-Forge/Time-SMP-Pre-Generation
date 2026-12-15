@@ -59,7 +59,7 @@ public final class GroundItemCleaner {
 		for (int warning : warnings()) {
 			if (warning > 0 && secondsLeft <= warning && warned.add(warning)) {
 				String message = String.format(cfg.itemClearMessage, warning);
-				for (ServerPlayer player : server.getPlayerList().getPlayers()) {
+				for (ServerPlayer player : java.util.List.copyOf(server.getPlayerList().getPlayers())) {
 					ActionBar.send(player, message);
 					NotifySounds.click(player);
 				}
@@ -96,7 +96,7 @@ public final class GroundItemCleaner {
 		if (count > 0) {
 			ClaimMap.LOGGER.info("[timesmp] Cleared {} dropped items across {} worlds", count, worlds);
 			Component message = Component.literal("§c[ล้างไอเท็ม] ล้างไอเท็มบนพื้นแล้ว " + count + " ชิ้น");
-			for (ServerPlayer player : server.getPlayerList().getPlayers()) {
+			for (ServerPlayer player : java.util.List.copyOf(server.getPlayerList().getPlayers())) {
 				player.sendSystemMessage(message);
 				NotifySounds.alert(player);
 			}

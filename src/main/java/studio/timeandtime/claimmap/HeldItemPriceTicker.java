@@ -49,7 +49,7 @@ public final class HeldItemPriceTicker {
 		long now = System.currentTimeMillis();
 
 		Map<UUID, ShowState> next = new HashMap<>();
-		for (ServerPlayer p : server.getPlayerList().getPlayers()) {
+		for (ServerPlayer p : java.util.List.copyOf(server.getPlayerList().getPlayers())) {
 			ShowState s = states.get(p.getUUID());
 			if (s != null) next.put(p.getUUID(), s);
 		}
@@ -64,7 +64,7 @@ public final class HeldItemPriceTicker {
 
 		long showMs = Math.max(1, config.handPriceActionbarShowSeconds) * 1000L;
 		long refreshMs = Math.max(1, config.handPriceActionbarSeconds) * 1000L;
-		for (ServerPlayer player : server.getPlayerList().getPlayers()) {
+		for (ServerPlayer player : java.util.List.copyOf(server.getPlayerList().getPlayers())) {
 			try {
 				render(player, now, showMs, refreshMs);
 			} catch (RuntimeException e) {
@@ -111,7 +111,7 @@ public final class HeldItemPriceTicker {
 
 	private void clearAll(MinecraftServer server) {
 		if (states.isEmpty()) return;
-		for (ServerPlayer player : server.getPlayerList().getPlayers()) {
+		for (ServerPlayer player : java.util.List.copyOf(server.getPlayerList().getPlayers())) {
 			ShowState s = states.get(player.getUUID());
 			if (s != null && s.clear() != null) ActionBar.sendPrice(player, "");
 		}

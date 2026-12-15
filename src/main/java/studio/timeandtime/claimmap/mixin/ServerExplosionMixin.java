@@ -169,6 +169,11 @@ public abstract class ServerExplosionMixin {
 	@Inject(method = "interactWithBlocks", at = @At("RETURN"))
 	private void timesmp$revealAfterExplosion(List<BlockPos> positions, CallbackInfo ci) {
 		if (this.level == null || positions == null || positions.isEmpty()) return;
+		// Record the revealed positions only: the chunk resend for the blast
+		// carries the real states to whoever is tracking the chunk, so nobody
+		// gets a targeted block update that skips the obfuscation. Broadcasting
+		// block updates here used to reveal the ore *around* the crater to every
+		// player in range.
 		for (BlockPos pos : positions) {
 			studio.timeandtime.claimmap.antixray.AntiXrayUpdater.revealAround(this.level, pos, 1);
 		}

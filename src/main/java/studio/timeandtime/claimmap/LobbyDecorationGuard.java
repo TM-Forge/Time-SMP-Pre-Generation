@@ -267,7 +267,7 @@ public final class LobbyDecorationGuard {
 		if (remembered.isEmpty()) return;
 		List<ItemStack> decorations = new ArrayList<>(remembered.size());
 		for (FrameDeco deco : remembered.values()) decorations.add(deco.stack());
-		for (ServerPlayer player : lobby.getServer().getPlayerList().getPlayers()) {
+		for (ServerPlayer player : java.util.List.copyOf(lobby.getServer().getPlayerList().getPlayers())) {
 			if (player.level() != lobby || player.isCreative()) continue;
 			var inventory = player.getInventory();
 			boolean cleared = false;

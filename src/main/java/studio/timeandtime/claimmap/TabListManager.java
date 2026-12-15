@@ -44,7 +44,7 @@ public final class TabListManager {
 		if (server == null) return;
 		int now = server.getTickCount();
 		if (now % 20 != 0) return;
-		List<ServerPlayer> players = server.getPlayerList().getPlayers();
+		List<ServerPlayer> players = List.copyOf(server.getPlayerList().getPlayers());
 		if (players.isEmpty()) {
 			lastSent.clear();
 			return;
@@ -95,7 +95,7 @@ public final class TabListManager {
 
 	/** Sends a per-player Tab list header/footer with world times, clear timer, and player balance. */
 	private static void broadcastWorldTimes(MinecraftServer server) {
-		var players = server.getPlayerList().getPlayers();
+		var players = List.copyOf(server.getPlayerList().getPlayers());
 		if (players.isEmpty()) {
 			lastTabPerPlayer.clear();
 			return;

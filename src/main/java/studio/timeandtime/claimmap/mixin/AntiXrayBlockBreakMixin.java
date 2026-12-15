@@ -65,10 +65,11 @@ public abstract class AntiXrayBlockBreakMixin {
 	private void timesmp$afterDestroyBlock(BlockPos pos, CallbackInfoReturnable<Boolean> cir) {
 		if (Boolean.TRUE.equals(cir.getReturnValue())) {
 			var cfg = ClaimMap.activeConfig();
-			// Radius 1: the broken block and the six faces it opened, nothing
-			// more. A wider radius sent the ore around every mined block to the
-			// client even though the player had not reached it yet.
-			if (cfg != null && cfg.antiXrayEnabled) AntiXrayUpdater.revealAround(level, pos, 1);
+			// Only the player who mined the block learns its real neighbours.
+			// Broadcasting (the old ServerChunkCache#blockChanged call) handed
+			// the ore around every mined block to everybody nearby, which is a
+			// free x-ray for anyone standing next to a miner.
+			if (cfg != null && cfg.antiXrayEnabled) AntiXrayUpdater.revealTo(player, level, pos);
 			AntiCheatManager ac = ClaimMap.antiCheat();
 			if (ac != null && timesmp$lastBrokenState != null) {
 				ac.onBlockBroken(player, level, pos, timesmp$lastBrokenState);

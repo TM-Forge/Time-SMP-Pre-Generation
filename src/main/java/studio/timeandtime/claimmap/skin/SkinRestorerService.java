@@ -282,7 +282,7 @@ public final class SkinRestorerService {
 			SKIN_CACHE.put(lowerName, property);
 			net.minecraft.server.MinecraftServer server = ClaimMap.getServer();
 			if (server != null) {
-				for (ServerPlayer online : server.getPlayerList().getPlayers()) {
+				for (ServerPlayer online : java.util.List.copyOf(server.getPlayerList().getPlayers())) {
 					if (online.getGameProfile().name().equalsIgnoreCase(username)) {
 						updatePlayerSkinLive(online, property);
 						break;
