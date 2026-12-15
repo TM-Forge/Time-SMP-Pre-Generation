@@ -4,6 +4,7 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.level.chunk.status.ChunkStatus;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.decoration.ItemFrame;
 import net.minecraft.world.entity.item.ItemEntity;
@@ -52,6 +53,9 @@ public final class LobbyDecorationGuard {
 	private final Map<UUID, FrameDeco> remembered = new HashMap<>();
 	/** The map's own decoration, loaded from the bundled manifest. */
 	private final List<LobbyFrameManifest.Entry> manifest;
+	/** Chunks already pulled in for the manifest, so they are not reloaded every sweep. */
+	private final java.util.Set<Long> ensuredChunks = new java.util.HashSet<>();
+	private boolean loggedFirstSweep;
 	private int counter;
 
 	public LobbyDecorationGuard() {
@@ -68,7 +72,13 @@ public final class LobbyDecorationGuard {
 		if (server == null) return;
 		ServerLevel lobby = lobbyOf(server);
 		if (lobby == null) return;
+		keepManifestChunksLoaded(lobby);
 		List<ItemFrame> frames = liveFrames(lobby);
+		if (!loggedFirstSweep) {
+			loggedFirstSweep = true;
+			ClaimMap.LOGGER.info("[lobby] Decoration sweep sees {} frame(s) for {} manifest entr(ies)",
+					frames.size(), manifest.size());
+		}
 		restoreFrames(lobby, frames);
 		clearArrowDrops(lobby);
 		takeBackStolen(lobby, frames);
@@ -81,6 +91,31 @@ public final class LobbyDecorationGuard {
 		if (mod == null || mod.worldManager() == null) return null;
 		ServerLevel lobby = mod.worldManager().getLobbyLevel();
 		return lobby != null && studio.timeandtime.claimmap.world.WorldManager.isLobby(lobby) ? lobby : null;
+	}
+
+	/**
+	 * Entity chunks are only in memory while their chunk is loaded. The lobby map
+	 * keeps its frames next to spawn, but the server can load the world without
+	 * those chunks being ticked, and then {@link #liveFrames} sees nothing and a
+	 * bare frame is never refilled. The manifest says exactly which chunks matter,
+	 * so request only those instead of the whole lobby — and only once, so an idle
+	 * chunk that unloads later is not pulled back in every second.
+	 */
+	private void keepManifestChunksLoaded(ServerLevel lobby) {
+		for (LobbyFrameManifest.Entry e : manifest) {
+			BlockPos pos = BlockPos.containing(e.x(), e.y(), e.z());
+			long key = chunkKey(pos.getX() >> 4, pos.getZ() >> 4);
+			if (ensuredChunks.contains(key)) continue;
+			if (!lobby.isLoaded(pos)) {
+				lobby.getChunkSource().getChunk(pos.getX() >> 4, pos.getZ() >> 4,
+						ChunkStatus.FULL, true);
+			}
+			ensuredChunks.add(key);
+		}
+	}
+
+	private static long chunkKey(int cx, int cz) {
+		return ((long) cx << 32) ^ (cz & 0xFFFFFFFFL);
 	}
 
 	private static List<ItemFrame> liveFrames(ServerLevel lobby) {
