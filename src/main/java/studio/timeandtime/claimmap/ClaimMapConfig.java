@@ -196,6 +196,21 @@ public final class ClaimMapConfig {
 	 */
 	public boolean antiXrayStrict = true;
 	/**
+	 * Send small sealed air pockets under the surface as stone, so a camera
+	 * flying through rock (freecam / wall-hack) sees solid ground instead of a
+	 * map of every crack and gap. A pocket is only filled when opaque rock seals
+	 * it on all six sides, so no cave, corridor or dug tunnel is ever closed and
+	 * nobody can stand inside a filled block.
+	 */
+	public boolean antiXrayFillTunnels = true;
+	/**
+	 * How far rock must seal a pocket on every side (1-4). One is the safe
+	 * default: only a fully enclosed single air block is filled, which a player
+	 * can neither stand in nor walk into. Larger values hide bigger pockets but
+	 * risk an invisible wall where a player later mines into the cavity.
+	 */
+	public int antiXrayFillTunnelsDepth = 1;
+	/**
 	 * Put a logging-in player back in the dimension they logged out in (the
 	 * Nether, the End or a managed world) at their last position, instead of
 	 * always landing in the lobby. A dimension that no longer exists falls back
@@ -617,6 +632,8 @@ public final class ClaimMapConfig {
 		antiXrayHideChests = getBool("antiXrayHideChests", antiXrayHideChests);
 		antiXrayEdgeOpaque = getBool("antiXrayEdgeOpaque", antiXrayEdgeOpaque);
 		antiXrayStrict = getBool("antiXrayStrict", antiXrayStrict);
+		antiXrayFillTunnels = getBool("antiXrayFillTunnels", antiXrayFillTunnels);
+		antiXrayFillTunnelsDepth = getInt("antiXrayFillTunnelsDepth", antiXrayFillTunnelsDepth, 1, 4);
 		returnToLastDimension = getBool("returnToLastDimension", returnToLastDimension);
 		antiCheatEnabled = getBool("antiCheatEnabled", antiCheatEnabled);
 		antiCheatMode = props.getProperty("antiCheatMode", antiCheatMode).trim();
@@ -776,7 +793,9 @@ public final class ClaimMapConfig {
 				"notifySoundsEnabled", "teleportCountdownSound", "combatCountdownSound",
 				"handPriceActionbarEnabled", "handPriceActionbarSeconds", "handPriceActionbarShowSeconds",
 				"antiXrayEnabled", "antiXrayMode", "antiXrayMaxY", "antiXrayUpdateRadius",
-				"antiXrayHideChests", "antiXrayEdgeOpaque", "antiXrayStrict", "returnToLastDimension",
+				"antiXrayHideChests", "antiXrayEdgeOpaque", "antiXrayStrict",
+				"antiXrayFillTunnels", "antiXrayFillTunnelsDepth",
+				"returnToLastDimension",
 				"antiCheatEnabled", "antiCheatMode", "antiCheatKickVl",
 				"antiCheatFreecamEnabled", "antiCheatFreecamHoverSeconds",
 				"antiCheatFreecamIdleLogSeconds",
@@ -889,6 +908,8 @@ public final class ClaimMapConfig {
 					case "antiXrayHideChests" -> Boolean.toString(antiXrayHideChests);
 					case "antiXrayEdgeOpaque" -> Boolean.toString(antiXrayEdgeOpaque);
 					case "antiXrayStrict" -> Boolean.toString(antiXrayStrict);
+					case "antiXrayFillTunnels" -> Boolean.toString(antiXrayFillTunnels);
+					case "antiXrayFillTunnelsDepth" -> Integer.toString(antiXrayFillTunnelsDepth);
 					case "returnToLastDimension" -> Boolean.toString(returnToLastDimension);
 					case "antiCheatEnabled" -> Boolean.toString(antiCheatEnabled);
 					case "antiCheatMode" -> antiCheatMode;
@@ -1061,6 +1082,8 @@ public final class ClaimMapConfig {
 		props.setProperty("antiXrayHideChests", Boolean.toString(antiXrayHideChests));
 		props.setProperty("antiXrayEdgeOpaque", Boolean.toString(antiXrayEdgeOpaque));
 		props.setProperty("antiXrayStrict", Boolean.toString(antiXrayStrict));
+		props.setProperty("antiXrayFillTunnels", Boolean.toString(antiXrayFillTunnels));
+		props.setProperty("antiXrayFillTunnelsDepth", Integer.toString(antiXrayFillTunnelsDepth));
 		props.setProperty("returnToLastDimension", Boolean.toString(returnToLastDimension));
 		props.setProperty("antiCheatEnabled", Boolean.toString(antiCheatEnabled));
 		props.setProperty("antiCheatMode", antiCheatMode);

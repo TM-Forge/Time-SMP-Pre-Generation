@@ -68,6 +68,7 @@ public final class AntiXrayEngine {
 			return section;
 		}
 		Level level = chunk.getLevel();
+		ServerLevel serverLevel = level instanceof ServerLevel sl ? sl : null;
 		boolean isNether = level.dimension() == Level.NETHER;
 		int minSectionY = chunk.getMinSectionY();
 		int sectionBottomY = (minSectionY + sectionIndex) << 4;
@@ -82,14 +83,15 @@ public final class AntiXrayEngine {
 		// through rock survives, and a broken block brings its own ore back
 		// through `AntiXrayUpdater`.
 		boolean strict = config.antiXrayStrict;
+		// Sealed air pockets are only filled when the frame is a real level.
+		boolean fillTunnels = config.antiXrayFillTunnels && serverLevel != null;
 
-		// Skip any section that contains nothing we could hide.
-		if (!section.maybeHas(s -> pal.isHidden(s, hideChests))) {
+		// Skip any section that contains nothing we could hide or fill.
+		if (!section.maybeHas(s -> pal.isHidden(s, hideChests)) && !fillTunnels) {
 			return section;
 		}
 
 		LevelChunkSection[] allSections = chunk.getSections();
-		ServerLevel serverLevel = level instanceof ServerLevel sl ? sl : null;
 		int cx = chunk.getPos().x();
 		int cz = chunk.getPos().z();
 		LevelChunk north = chunkNear(serverLevel, cx, cz - 1);
@@ -132,7 +134,26 @@ public final class AntiXrayEngine {
 				}
 			}
 		}
+		if (copy == null && !fillTunnels) return section;
+		// Fill small sealed air pockets with stone, so a camera flying through
+		// rock sees solid ground instead of a map of every crack. A chunk with
+		// a player inside is left alone: their body is really there.
+		if (fillTunnels && anyPlayerInChunk(serverLevel, cx, cz)) {
+			return copy != null ? copy : section;
+		}
+		if (fillTunnels) {
+			copy = AntiXrayTunnelFiller.fill(serverLevel, chunk, section, sectionIndex, copy,
+					sectionBottomY, pal, config.antiXrayFillTunnelsDepth, config.antiXrayMaxY);
+		}
 		return copy != null ? copy : section;
+	}
+
+	/** Any player whose body is inside this chunk column. */
+	private static boolean anyPlayerInChunk(ServerLevel level, int cx, int cz) {
+		for (net.minecraft.server.level.ServerPlayer player : level.players()) {
+			if ((player.getBlockX() >> 4) == cx && (player.getBlockZ() >> 4) == cz) return true;
+		}
+		return false;
 	}
 
 	/** An already-loaded neighbour chunk, or {@code null} when absent. */
