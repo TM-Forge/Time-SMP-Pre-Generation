@@ -42,9 +42,11 @@
         <div class="sales-kpi"><span>สุทธิช่วงนี้</span><b id="ld-net">-</b><small id="ld-tx">0 รายการ</small></div>
       </div>
 
-      <div style="margin-top:12px">
-        <h3 id="ld-chart-title">กราฟยอดเงินคงเหลือของผู้เล่นแต่ละคน</h3>
-        <canvas id="c-balance" height="260" style="width:100%"></canvas>
+      <div class="charts" style="margin-top:12px">
+        <div class="chart wide">
+          <h3 id="ld-chart-title">กราฟยอดเงินคงเหลือของผู้เล่นแต่ละคน</h3>
+          <canvas id="c-balance" class="chart-canvas"></canvas>
+        </div>
       </div>
 
       <div style="margin-top:14px">
@@ -219,11 +221,13 @@
         <div class="sales-kpi"><span>สุทธิช่วงที่เลือก</span><b id="inc-net">-</b><small>รายรับ − รายจ่าย</small></div>
         <div class="sales-kpi"><span>systemNet สะสม</span><b id="inc-systemnet">-</b><small>คงเหลือของระบบทั้งหมด</small></div>
       </div>
-      <div class="sales-grid" style="grid-template-columns:1fr">
-        <div>
+      <div class="charts" style="margin-top:12px">
+        <div class="chart wide">
           <h3>รายรับ / รายจ่าย ตามช่วงเวลา</h3>
-          <canvas id="c-income" height="240" style="width:100%"></canvas>
+          <canvas id="c-income" class="chart-canvas"></canvas>
         </div>
+      </div>
+      <div class="sales-grid" style="margin-top:12px">
         <div>
           <h3>แยกตามหมวด</h3>
           <div class="tbl-wrap" style="max-height:360px">

@@ -14,44 +14,6 @@
 
   <div class="admin-shell">
 
-  <section class="block anchor" id="money">
-    <div class="block-head"><h2>จัดการเงินผู้เล่น</h2><span class="muted">เพิ่ม/ลดเงินจากเว็บ — เข้าบัญชีจริงและบันทึกในสมุดบัญชีทันที</span></div>
-    <div class="panel">
-      <div class="admin-form">
-        <label class="admin-field">
-          <span>ชื่อผู้เล่น</span>
-          <input class="inp" id="admin-money-name" type="text" placeholder="ชื่อผู้เล่น" autocomplete="off">
-        </label>
-        <label class="admin-field">
-          <span>จำนวน (eria)</span>
-          <input class="inp" id="admin-money-amount" type="text" inputmode="decimal" placeholder="เช่น 1000" autocomplete="off">
-        </label>
-        <div class="admin-actions">
-          <button type="button" class="btn accent" id="admin-money-give">เพิ่มเงิน</button>
-          <button type="button" class="btn danger" id="admin-money-take">ลดเงิน</button>
-        </div>
-      </div>
-      <div class="sales-top">
-        <div class="muted" id="admin-money-meta">กำลังโหลด...</div>
-        <div class="sales-filters">
-          <button type="button" class="btn" id="admin-money-reload">โหลดใหม่</button>
-        </div>
-      </div>
-      <div class="admin-msg" id="admin-money-msg"></div>
-      <div class="tbl-wrap" style="max-height:420px">
-        <table class="tbl" id="admin-money-table">
-          <thead><tr><th>ชื่อ</th><th>ยอดเงิน</th><th>สถานะ</th><th></th></tr></thead>
-          <tbody id="admin-money-body"><tr><td colspan="4" class="muted-cell">กำลังโหลด...</td></tr></tbody>
-        </table>
-      </div>
-      <div class="note">
-        <strong>เพิ่มเงิน</strong> = แจกจากระบบ ลงเป็น <code>รายจ่าย</code> ·
-        <strong>ลดเงิน</strong> = หักคืนเข้าระบบ (ห้ามติดลบ) — ทำได้เฉพาะบัญชีที่มีอยู่จริง
-        และทุกครั้งถูกบันทึกใน audit log พร้อม IP
-      </div>
-    </div>
-  </section>
-
   <section class="block anchor" id="whitelist">
     <div class="block-head"><h2>Whitelist (TWhite)</h2><span class="muted">เพิ่ม/ลบชื่อด้วยตัวพิมพ์ที่ต้องการ — เหมือนคำสั่ง <code>/twhite</code> ในเกม</span></div>
     <div class="panel">

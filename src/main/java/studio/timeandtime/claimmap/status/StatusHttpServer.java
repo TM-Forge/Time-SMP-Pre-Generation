@@ -659,45 +659,11 @@ public final class StatusHttpServer {
 										: "ส่งไม่ได้: ทั้งเซิร์ฟเวอร์เกมและ Discord ไม่พร้อม")) + "\"}");
 			}
 			case "/api/admin/money/give", "/api/admin/money/take" -> {
-				boolean give = path.endsWith("/give");
-				String op = give ? "give" : "take";
-				String playerName = stringField(body, "name");
-				String amountText = stringField(body, "amount");
-				String reason = stringField(body, "reason");
-				if (reason.isBlank()) reason = "admin web " + op;
-				ClaimMap instance = ClaimMap.instance();
-				AdminService svc = instance == null ? null : instance.adminService();
-				if (svc == null) {
-					auditWrite(action, path, ip, false, "server unavailable");
-					send(exchange, 503, JSON, "{\"ok\":false,\"message\":\"เซิร์ฟเวอร์ยังไม่พร้อม\"}");
-					break;
-				}
-				// A blank or non-numeric amount becomes -1 so the shared service
-				// rejects (and audits) it exactly like the in-game /eco command.
-				// The service also writes the money.give / money.take audit line,
-				// so this route deliberately does not audit again here.
-				Long parsed = Money.parseOrNull(amountText);
-				long amount = parsed == null ? -1L : parsed;
-				AdminService.MoneyOutcome o = svc.money(actor, ip, playerName, op, amount, reason);
-				boolean ok = o.result() == AdminService.Result.OK;
-				int status = switch (o.result()) {
-					case OK -> 200;
-					case NO_ACCOUNT -> 404;
-					case DISABLED -> 503;
-					case INSUFFICIENT -> 409;
-					default -> 400;
-				};
-				String message = switch (o.result()) {
-					case OK -> (give ? "เพิ่มเงินสำเร็จ: " : "หักเงินสำเร็จ: ") + playerName
-							+ " คงเหลือ " + Money.format(o.balance(), config.currencyName);
-					case NO_ACCOUNT -> "ไม่พบบัญชีผู้เล่นนี้";
-					case DISABLED -> "ระบบเงินถูกปิดชั่วคราว";
-					case INSUFFICIENT -> "ยอดเงินไม่พอ (ห้ามติดลบ)";
-					case IO_ERROR -> "ระบบบันทึกเงินผิดพลาด";
-					default -> "ข้อมูลไม่ถูกต้อง (ตรวจจำนวนเงินอีกครั้ง)";
-				};
-				send(exchange, status, JSON, "{\"ok\":" + ok + ",\"balance\":" + o.balance()
-						+ ",\"message\":\"" + jsonEscape(message) + "\"}");
+				// Money moves only through the in-game /eco command (OP permission),
+				// which writes its own audit line; the web has no write path to it.
+				auditWrite(action, path, ip, false, "money writes are in-game only");
+				send(exchange, 405, JSON,
+						"{\"ok\":false,\"message\":\"เพิ่ม/ลดเงินทำได้ในเกมด้วยคำสั่ง /eco เท่านั้น\"}");
 			}
 			default -> {
 				auditWrite(action, path, ip, false, "unknown write route");
