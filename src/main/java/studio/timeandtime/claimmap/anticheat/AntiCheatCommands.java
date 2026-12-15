@@ -78,6 +78,42 @@ public final class AntiCheatCommands {
 									ctx.getSource().sendSuccess(() -> Component.literal("§a[Anti-Xray] เปลี่ยนโหมดเป็น §e" + m), true);
 									return 1;
 								})))
+				.then(Commands.literal("probe").executes(ctx -> {
+					ServerPlayer p = ctx.getSource().getPlayerOrException();
+					var engine = studio.timeandtime.claimmap.ClaimMap.antiXray();
+					if (engine == null || !config.antiXrayEnabled) {
+						ctx.getSource().sendFailure(Component.literal("§cAnti-Xray ปิดอยู่"));
+						return 0;
+					}
+					var level = p.level();
+					int cx = p.getBlockX() >> 4;
+					int cz = p.getBlockZ() >> 4;
+					int total = 0;
+					int chunks = 0;
+					StringBuilder per = new StringBuilder();
+					for (int dx = -1; dx <= 1; dx++) {
+						for (int dz = -1; dz <= 1; dz++) {
+							var chunk = engine.loadedChunk(level, cx + dx, cz + dz);
+							if (chunk == null) continue;
+							chunks++;
+							int here = 0;
+							var sections = chunk.getSections();
+							for (int i = 0; i < sections.length; i++) {
+								here += engine.countFillable(level, chunk, sections[i], i);
+							}
+							total += here;
+							per.append(" §7(").append(dx).append(',').append(dz).append(")§e").append(here);
+						}
+					}
+					int finalTotal = total;
+					int finalChunks = chunks;
+					ctx.getSource().sendSuccess(() -> Component.literal(
+							"§6[Anti-Xray] §fจะอุด §e" + finalTotal + " §fบล็อกจาก §e" + finalChunks
+									+ " §fchunk:" + per
+									+ " §7| fill=§e" + config.antiXrayFillTunnels
+									+ " §7budget=§e" + config.antiXrayFillTunnelsBudget), false);
+					return 1;
+				}))
 				.then(Commands.literal("vl")
 						.then(Commands.argument("player", EntityArgument.player())
 								.executes(ctx -> {

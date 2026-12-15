@@ -202,6 +202,25 @@ public final class AntiXrayEngine {
 		return sealed ? pal.baseStone(level.dimension() == Level.NETHER, pos.getY()) : real;
 	}
 
+	/**
+	 * How many blocks this section would be masked in, counted for
+	 * {@code /ac xray probe}. Read-only: nothing is copied and nothing is sent.
+	 */
+	public int countFillable(ServerLevel level, LevelChunk chunk, LevelChunkSection section,
+			int sectionIndex) {
+		AntiXrayPalette pal = this.palette;
+		if (pal == null || level == null || chunk == null || section == null) return 0;
+		if (!dimActive(level)) return 0;
+		int sectionBottomY = (chunk.getMinSectionY() + sectionIndex) << 4;
+		return AntiXrayTunnelFiller.count(level, chunk, section, sectionBottomY, pal,
+				config.antiXrayMaxY, playerPositions(level), config.antiXrayFillTunnelsBudget);
+	}
+
+	/** Live sections of a level for the probe; never forces a chunk to load. */
+	public LevelChunk loadedChunk(ServerLevel level, int cx, int cz) {
+		return chunkNear(level, cx, cz);
+	}
+
 	/** An already-loaded neighbour chunk, or {@code null} when absent. */
 	private static LevelChunk chunkNear(ServerLevel level, int cx, int cz) {
 		return level != null ? level.getChunkSource().getChunkNow(cx, cz) : null;

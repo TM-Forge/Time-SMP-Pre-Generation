@@ -63,6 +63,56 @@ final class AntiXrayTunnelFiller {
 	static LevelChunkSection fill(ServerLevel level, LevelChunk chunk, LevelChunkSection section,
 			int sectionIndex, LevelChunkSection copy, int sectionBottomY, AntiXrayPalette pal,
 			int maxWorldY, List<BlockPos> players, int budget) {
+		Plan plan = plan(level, chunk, section, sectionBottomY, pal, maxWorldY, players, budget);
+		if (plan == null) return null;
+
+		BitSet mask = plan.analyse();
+		if (mask == null || mask.isEmpty()) return null;
+
+		boolean isNether = level.dimension() == net.minecraft.world.level.Level.NETHER;
+		for (int i = mask.nextSetBit(0); i >= 0; i = mask.nextSetBit(i + 1)) {
+			int lx = i & 15;
+			int ly = (i >> 4) & 15;
+			int lz = (i >> 8) & 15;
+			BlockState stone = pal.baseStone(isNether, sectionBottomY + ly);
+			if (copy == null) copy = section.copy();
+			// Write into the copied PalettedContainer directly: a copy carries no
+			// mixin state, so setBlockState must not be used here.
+			copy.getStates().set(lx, ly, lz, stone);
+		}
+		return copy;
+	}
+
+	/**
+	 * How many cells in this section would be drawn over, without touching
+	 * anything. Used by {@code /ac xray probe}.
+	 */
+	static int count(ServerLevel level, LevelChunk chunk, LevelChunkSection section,
+			int sectionBottomY, AntiXrayPalette pal, int maxWorldY, List<BlockPos> players,
+			int budget) {
+		Plan plan = plan(level, chunk, section, sectionBottomY, pal, maxWorldY, players, budget);
+		if (plan == null) return 0;
+		BitSet mask = plan.analyse();
+		return mask == null ? 0 : mask.cardinality();
+	}
+
+	/** The three masks one section needs, before any decision is made. */
+	private record Plan(boolean[][][] passable, boolean[][][] fillable, boolean[][][] protect,
+			int budget) {
+
+		/** The cells to draw over, or {@code null} when nothing is worth it. */
+		BitSet analyse() {
+			AntiXrayTunnelFillPolicy.Result result =
+					AntiXrayTunnelFillPolicy.analyse(passable, fillable, budget, protect);
+			if (result.aborted() || result.isEmpty()) return null;
+			return result.fill();
+		}
+	}
+
+	/** Builds the masks for one section; {@code null} when there is no work. */
+	private static Plan plan(ServerLevel level, LevelChunk chunk, LevelChunkSection section,
+			int sectionBottomY, AntiXrayPalette pal, int maxWorldY, List<BlockPos> players,
+			int budget) {
 		if (section == null || section.hasOnlyAir()) return null;
 		int baseX = chunk.getPos().getMinBlockX();
 		int baseZ = chunk.getPos().getMinBlockZ();
@@ -119,24 +169,7 @@ final class AntiXrayTunnelFiller {
 				protectBubble(protect, p, baseX, sectionBottomY, baseZ);
 			}
 		}
-
-		AntiXrayTunnelFillPolicy.Result result =
-				AntiXrayTunnelFillPolicy.analyse(passable, fillable, budget, protect);
-		if (result.aborted() || result.isEmpty()) return null;
-
-		BitSet mask = result.fill();
-		boolean isNether = level.dimension() == net.minecraft.world.level.Level.NETHER;
-		for (int i = mask.nextSetBit(0); i >= 0; i = mask.nextSetBit(i + 1)) {
-			int lx = i & 15;
-			int ly = (i >> 4) & 15;
-			int lz = (i >> 8) & 15;
-			BlockState stone = pal.baseStone(isNether, sectionBottomY + ly);
-			if (copy == null) copy = section.copy();
-			// Write into the copied PalettedContainer directly: a copy carries no
-			// mixin state, so setBlockState must not be used here.
-			copy.getStates().set(lx, ly, lz, stone);
-		}
-		return copy;
+		return new Plan(passable, fillable, protect, budget);
 	}
 
 	/** Marks the cells around one player's body as untouchable. */
