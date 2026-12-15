@@ -455,6 +455,9 @@ public class ClaimMap implements ModInitializer {
 						sb.addPlayerToTeam(handler.player.getScoreboardName(), team);
 						if (staticAntiCheat != null) staticAntiCheat.grantGrace(handler.player.getUUID(), 4_000L);
 						if (staticEvents != null) staticEvents.logPlayer(handler.player, "JOIN", "ip=" + handler.player.getIpAddress());
+						// Ticks stop while the server is empty, so a frame emptied during
+						// that time is refilled here, before the joining player sees it.
+						if (lobbyDecorationGuard != null) lobbyDecorationGuard.sweepNow(srv);
 					}
 				});
 		net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents.DISCONNECT.register(
@@ -572,6 +575,9 @@ public class ClaimMap implements ModInitializer {
 				LOGGER.debug("[timesmp] Could not disable LOCATOR_BAR: {}", t.getMessage());
 			}
 			worldManager.start(server);
+			// Refill the lobby's framed decorations at boot: with nobody online the
+			// server pauses ticking, so the guard cannot wait for a tick to run.
+			if (lobbyDecorationGuard != null) lobbyDecorationGuard.sweepNow(server);
 			// Load shutdown-only classes now: if the jar is replaced while the server runs (hot
 			// update), loading them lazily at shutdown fails with "Failed to load class file".
 			try {

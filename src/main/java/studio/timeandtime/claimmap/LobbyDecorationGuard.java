@@ -68,6 +68,23 @@ public final class LobbyDecorationGuard {
 
 	public void tick(MinecraftServer server) {
 		if (++counter < SWEEP_INTERVAL_TICKS) return;
+		resetAndSweep(server);
+	}
+
+	/**
+	 * Runs a sweep right now, ignoring the tick interval.
+	 *
+	 * <p>Ticks are not a reliable clock here: while nobody is online the server
+	 * reports {@code Server empty for N seconds, pausing} and stops ticking
+	 * entirely, so a frame emptied before an empty period would only be refilled
+	 * when somebody happened to join — and the damage is already done by then.
+	 * The server start and each join therefore trigger one sweep directly.
+	 */
+	public void sweepNow(MinecraftServer server) {
+		resetAndSweep(server);
+	}
+
+	private void resetAndSweep(MinecraftServer server) {
 		counter = 0;
 		if (server == null) return;
 		ServerLevel lobby = lobbyOf(server);
