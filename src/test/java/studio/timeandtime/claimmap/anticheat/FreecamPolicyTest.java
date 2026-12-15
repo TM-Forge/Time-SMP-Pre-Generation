@@ -31,6 +31,15 @@ class FreecamPolicyTest {
 	}
 
 	@Test
+	void flyingWithAKeyboardNeverSendsLookPacketsAndStillFlags() {
+		// WASD / controller freecam keeps the body parked and never rotates the
+		// view, so liveness must come from any movement packet, not rotation.
+		assertTrue(FreecamPolicy.isHovering(false, false, false, 0.0, 30, 120, 10));
+		assertTrue(FreecamPolicy.clientAlive(120));
+		assertFalse(FreecamPolicy.clientAlive(FreecamPolicy.ROTATION_ALIVE_MS + 1));
+	}
+
+	@Test
 	void ridingOrSwimmingIsNeverAHover() {
 		assertFalse(FreecamPolicy.isHovering(false, true, false, 0.0, 600, 50, 10));
 	}
@@ -75,6 +84,16 @@ class FreecamPolicyTest {
 		assertTrue(FreecamPolicy.isFalseGround(FreecamPolicy.FALSE_GROUND_TICKS, false));
 		// With support under the feet the claim is honest, whatever the count.
 		assertFalse(FreecamPolicy.isFalseGround(100, true));
+	}
+
+	@Test
+	void aBodyParkedInAnUnloadedChunkIsImpossible() {
+		// Flying a freecam past the load distance leaves the body there; the
+		// server never simulates that chunk, so no vanilla client can stay.
+		assertFalse(FreecamPolicy.isUnloadedPos(false, FreecamPolicy.UNLOADED_TICKS - 1));
+		assertTrue(FreecamPolicy.isUnloadedPos(false, FreecamPolicy.UNLOADED_TICKS));
+		// A loaded chunk clears the streak, whatever the counter says.
+		assertFalse(FreecamPolicy.isUnloadedPos(true, 1_000));
 	}
 
 	@Test

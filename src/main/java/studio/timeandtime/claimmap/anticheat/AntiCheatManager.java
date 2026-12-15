@@ -301,6 +301,10 @@ public final class AntiCheatManager {
 		// checks need it to tell a detached camera (keeps rotating while the
 		// body hangs) from a dead or stalled connection (stops rotating too).
 		if (hasRot) d.lastRotMs = now;
+		// Any movement packet — position or look — proves the client is still
+		// talking to us. A freecam flown with WASD or a controller never sends
+		// a look packet, so liveness can no longer depend on rotation alone.
+		d.lastMoveMs = now;
 		int ping = pingOf(player);
 		boolean lagSpike = ping >= HIGH_PING_MS;
 		if (lagSpike) d.grantGrace(now, 2_000L);
@@ -873,7 +877,6 @@ public final class AntiCheatManager {
 		return idleLogSeconds > 0 && frozenSeconds >= idleLogSeconds
 				&& rotationAgeMs <= ROTATION_ALIVE_MS;
 	}
-
 	/**
 	 * Pure support lookup (unit-tested): does any solid block sit in the
 	 * single block layer directly under the feet? The layer is
@@ -936,21 +939,50 @@ public final class AntiCheatManager {
 		long frozenSeconds = (now - d.frozenSinceMs) / 1000L;
 		int hoverSeconds = config.antiCheatFreecamHoverSeconds;
 		int idleLogSeconds = config.antiCheatFreecamIdleLogSeconds;
-		long rotationAge = d.lastRotMs == 0 ? Long.MAX_VALUE : now - d.lastRotMs;
-		if (!p.level().hasChunkAt(p.blockPosition())) return;
+		long rotationAge = d.lastMoveMs == 0 ? Long.MAX_VALUE : now - d.lastMoveMs;
+		// Legitimate reasons a body may hang motionless: riding, swimming,
+		// sleeping or gliding all keep the camera attached anyway.
+		boolean blocked = p.isPassenger() || p.isInWater() || p.isInLava()
+				|| p.isSleeping() || p.isFallFlying() || p.isDeadOrDying()
+				|| p.isInPowderSnow || p.onClimbable() || p.getAbilities().mayfly
+				// A body that is not standing (sitting on a seat/cushion, or
+				// crawling) is 1.4 blocks tall at most and often rides an
+				// entity the server models with a different offset; its shape
+				// against the surrounding blocks is not the standing shape the
+				// collision test below was written for.
+				|| !p.getPose().equals(net.minecraft.world.entity.Pose.STANDING);
+		// The body must be somewhere the server actually simulates. The server
+		// skips chunk simulation outside the loaded region, so a vanilla client
+		// can never park there: the real player falls, and the position snaps
+		// back when the chunk's neighbours load. A freecam that flies past the
+		// load distance leaves the body exactly here — the case that used to
+		// make this whole check return early and detect nothing.
+		boolean chunkLoaded = p.level().hasChunkAt(p.blockPosition());
+		if (!chunkLoaded) {
+			d.ticksUnloaded++;
+			// A single tick outside is a chunk border / teleport edge; only a
+			// body that stays outside the world the server knows is impossible.
+			if (FreecamPolicy.isUnloadedPos(false, d.ticksUnloaded)
+					&& !blocked
+					&& FreecamPolicy.clientAlive(rotationAge)
+					&& now - d.freecamLastFlagMs >= FREECAM_FLAG_COOLDOWN_MS) {
+				d.freecamLastFlagMs = now;
+				flag(p, "FreecamUnloaded", config.antiCheatFreecamUnloadedVl,
+						String.format("body in unloaded chunk for %d ticks", d.ticksUnloaded), false);
+			}
+			// Nothing below can be measured without the chunk: support and
+			// collision lookups would both return "empty" and invent a flag.
+			return;
+		}
+		d.ticksUnloaded = 0;
 
 		boolean supported = anySupport(x, y, z, pos -> {
 			var level = p.level();
 			var state = level.getBlockState(pos);
 			return !state.isAir() && !state.getCollisionShape(level, pos).isEmpty();
 		});
-		// Legitimate reasons a body may hang motionless: riding, swimming,
-		// sleeping or gliding all keep the camera attached anyway.
-		boolean blocked = p.isPassenger() || p.isInWater() || p.isInLava()
-				|| p.isSleeping() || p.isFallFlying() || p.isDeadOrDying()
-				|| p.isInPowderSnow || p.onClimbable() || p.getAbilities().mayfly;
 
-		// ---- 1. The body is inside a full collision block -------------------
+			// ---- 1. The body is inside a full collision block -------------------
 		// Vanilla pushes a body out on the tick it enters one, so a body that
 		// stays is not where its camera is (or is being pushed in by a hack).
 		if (!blocked && !d.inGrace(now) && insideCollisionBlock(p)) {
@@ -994,7 +1026,7 @@ public final class AntiCheatManager {
 		if (isFreecamIdleLook(frozenSeconds, rotationAge, idleLogSeconds)
 				&& now - d.freecamLastIdleLogMs >= idleLogSeconds * 1000L) {
 			d.freecamLastIdleLogMs = now;
-			ClaimMap.LOGGER.info("[anticheat] {} idle-look {}s (rotation without movement, VL untouched)",
+			ClaimMap.LOGGER.info("[anticheat] {} idle-look {}s (packets without movement, VL untouched)",
 					p.getScoreboardName(), frozenSeconds);
 		}
 

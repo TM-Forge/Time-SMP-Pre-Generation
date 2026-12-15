@@ -195,6 +195,11 @@ public final class ClaimMapConfig {
 	/** The weight of the "claims the ground with nothing under it" check. */
 	public int antiCheatFreecamFalseGroundVl = 6;
 	/**
+	 * The weight of the "body parked in a chunk the server never sent" check:
+	 * the case a freecam flying past the load distance produces.
+	 */
+	public int antiCheatFreecamUnloadedVl = 8;
+	/**
 	 * Sign translation probe: after join the server offers a sign whose text is
 	 * a translation key; a client running a freecam/ESP mod answers with the
 	 * resolved text, which vanilla clients never do.
@@ -579,6 +584,7 @@ public final class ClaimMapConfig {
 		antiCheatFreecamIdleLogSeconds = getInt("antiCheatFreecamIdleLogSeconds", antiCheatFreecamIdleLogSeconds, 0, 3600);
 		antiCheatFreecamInsideVl = getInt("antiCheatFreecamInsideVl", antiCheatFreecamInsideVl, 0, 20);
 		antiCheatFreecamFalseGroundVl = getInt("antiCheatFreecamFalseGroundVl", antiCheatFreecamFalseGroundVl, 0, 20);
+		antiCheatFreecamUnloadedVl = getInt("antiCheatFreecamUnloadedVl", antiCheatFreecamUnloadedVl, 0, 20);
 		antiCheatSignProbeEnabled = getBool("antiCheatSignProbeEnabled", antiCheatSignProbeEnabled);
 		antiCheatSignProbeSeconds = getInt("antiCheatSignProbeSeconds", antiCheatSignProbeSeconds, 0, 3600);
 		antiCheatSignProbeKeys = props.getProperty("antiCheatSignProbeKeys", antiCheatSignProbeKeys).trim();
@@ -731,6 +737,7 @@ public final class ClaimMapConfig {
 				"antiCheatFreecamEnabled", "antiCheatFreecamHoverSeconds",
 				"antiCheatFreecamIdleLogSeconds",
 				"antiCheatFreecamInsideVl", "antiCheatFreecamFalseGroundVl",
+				"antiCheatFreecamUnloadedVl",
 				"antiCheatSignProbeEnabled", "antiCheatSignProbeSeconds",
 				"antiCheatSignProbeKeys",
 				"combatTagEnabled", "combatTagSeconds",
@@ -843,6 +850,7 @@ public final class ClaimMapConfig {
 					case "antiCheatFreecamIdleLogSeconds" -> Integer.toString(antiCheatFreecamIdleLogSeconds);
 					case "antiCheatFreecamInsideVl" -> Integer.toString(antiCheatFreecamInsideVl);
 					case "antiCheatFreecamFalseGroundVl" -> Integer.toString(antiCheatFreecamFalseGroundVl);
+					case "antiCheatFreecamUnloadedVl" -> Integer.toString(antiCheatFreecamUnloadedVl);
 					case "antiCheatSignProbeEnabled" -> Boolean.toString(antiCheatSignProbeEnabled);
 					case "antiCheatSignProbeSeconds" -> Integer.toString(antiCheatSignProbeSeconds);
 					case "antiCheatSignProbeKeys" -> antiCheatSignProbeKeys;
@@ -1009,6 +1017,7 @@ public final class ClaimMapConfig {
 		props.setProperty("antiCheatFreecamIdleLogSeconds", Integer.toString(antiCheatFreecamIdleLogSeconds));
 		props.setProperty("antiCheatFreecamInsideVl", Integer.toString(antiCheatFreecamInsideVl));
 		props.setProperty("antiCheatFreecamFalseGroundVl", Integer.toString(antiCheatFreecamFalseGroundVl));
+		props.setProperty("antiCheatFreecamUnloadedVl", Integer.toString(antiCheatFreecamUnloadedVl));
 		props.setProperty("antiCheatSignProbeEnabled", Boolean.toString(antiCheatSignProbeEnabled));
 		props.setProperty("antiCheatSignProbeSeconds", Integer.toString(antiCheatSignProbeSeconds));
 		props.setProperty("antiCheatSignProbeKeys", antiCheatSignProbeKeys);

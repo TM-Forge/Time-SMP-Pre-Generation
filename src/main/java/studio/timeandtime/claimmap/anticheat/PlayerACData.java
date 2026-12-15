@@ -78,6 +78,8 @@ public final class PlayerACData {
 	// Freecam detection
 	/** Last rotation-bearing movement packet (0 = none since join). */
 	public long lastRotMs;
+	/** Last movement packet of any kind (0 = none since join): proves the client is alive even when it never rotates. */
+	public long lastMoveMs;
 	/** When the server-side body position last changed (0 = not frozen). */
 	public long frozenSinceMs;
 	public String frozenDimension;
@@ -93,6 +95,8 @@ public final class PlayerACData {
 	public int ticksInsideBlock;
 	/** Consecutive ticks claiming `onGround` with no support under the feet. */
 	public int ticksFalseGround;
+	/** Consecutive ticks the body sat in a chunk the server never sent. */
+	public int ticksUnloaded;
 	public long freecamLastFlagMs;
 	public long freecamLastIdleLogMs;
 
