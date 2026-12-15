@@ -416,9 +416,7 @@ public final class StatusCollector {
 	}
 
 	private static int worldRank(String label) {
-		if ("lobby".equals(label)) return 0;
-		if ("main".equals(label)) return 1;
-		return 2;
+		return studio.timeandtime.claimmap.world.DimensionLabel.order(label);
 	}
 
 	private static String key(ServerLevel level) {

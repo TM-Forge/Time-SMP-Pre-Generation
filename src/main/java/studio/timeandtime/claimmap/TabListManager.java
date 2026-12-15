@@ -110,15 +110,36 @@ public final class TabListManager {
 		if (overworld != null) {
 			baseFooter.append("\n§aMain: §f").append(formatMcTime(overworld.getDefaultClockTime()));
 		}
+		// The Nether, the End and every managed world get their own line, so a
+		// player can always see which dimension each clock belongs to. A
+		// dimension without a day/night clock (the Nether, the End) shows the
+		// player count instead of a meaningless time.
+		java.util.List<ServerLevel> others = new java.util.ArrayList<>();
 		for (ServerLevel lvl : server.getAllLevels()) {
 			if (lvl == overworld) continue;
-			if (lvl.players().isEmpty()) continue;
+			if (studio.timeandtime.claimmap.world.WorldManager.isLobby(lvl)) continue;
+			others.add(lvl);
+		}
+		others.sort(java.util.Comparator.comparingInt(
+				studio.timeandtime.claimmap.world.WorldLabels::order));
+		for (ServerLevel lvl : others) {
+			int inside = lvl.players().size();
 			String label = studio.timeandtime.claimmap.world.WorldLabels.label(lvl);
-			if ("lobby".equals(label) || "nether".equals(label) || "end".equals(label)
-					|| label.contains("nether") || label.contains("end")) {
-				continue;
+			String color = studio.timeandtime.claimmap.world.WorldLabels.color(lvl);
+			// Only worlds somebody is in, plus the shared Nether/End while they
+			// are enabled: a long list of empty managed worlds would push the
+			// important lines out of the footer.
+			boolean shared = studio.timeandtime.claimmap.world.DimensionLabel.NETHER.equals(label)
+					|| studio.timeandtime.claimmap.world.DimensionLabel.END.equals(label);
+			if (inside == 0 && !shared) continue;
+			baseFooter.append('\n').append(color).append(label).append(": §f");
+			boolean hasClock = lvl.dimensionType().defaultClock().isPresent();
+			if (hasClock) {
+				baseFooter.append(formatMcTime(lvl.getDefaultClockTime()));
+				if (inside > 0) baseFooter.append(" §7(").append(inside).append(')');
+			} else {
+				baseFooter.append(inside).append(" คน");
 			}
-			baseFooter.append("\n§b").append(label).append(": §f").append(formatMcTime(lvl.getDefaultClockTime()));
 		}
 
 		long clearSec = GroundItemCleaner.secondsLeft();
@@ -171,11 +192,7 @@ public final class TabListManager {
 	public static Component displayNameFor(ServerPlayer player) {
 		if (player == null || player.level() == null) return null;
 		String world = worldName(player);
-		String color = switch (world) {
-			case "lobby" -> "§e";
-			case "main" -> "§a";
-			default -> "§b";
-		};
+		String color = studio.timeandtime.claimmap.world.WorldLabels.color(player.level());
 		return Component.literal(color + "[" + world + "] §f" + player.getScoreboardName());
 	}
 
@@ -186,9 +203,7 @@ public final class TabListManager {
 	}
 
 	private static int order(String world) {
-		if ("lobby".equals(world)) return 0;
-		if ("main".equals(world)) return 1;
-		return 2 + Math.floorMod(world.hashCode(), 100_000);
+		return studio.timeandtime.claimmap.world.DimensionLabel.order(world);
 	}
 
 	private static String worldName(ServerPlayer player) {
