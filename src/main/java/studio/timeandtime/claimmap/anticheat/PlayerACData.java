@@ -21,6 +21,9 @@ public final class PlayerACData {
 	public double safeZ;
 	public boolean hasSafePos;
 	public int airTicks;
+	/** Feet Y when the current air streak began (meaningful only with {@link #hasAirStartY}). */
+	public double airStartY;
+	public boolean hasAirStartY;
 	public long graceUntilMs;
 
 	// Timer check (rolling 2s window)

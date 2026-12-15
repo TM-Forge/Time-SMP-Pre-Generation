@@ -376,10 +376,15 @@ public final class AntiCheatManager {
 				|| player.isPassenger()
 				|| player.isInWater()
 				|| player.isInLava()
+				|| player.isInPowderSnow
 				|| player.onClimbable()
 				|| player.getAbilities().mayfly
 				|| player.hasEffect(MobEffects.LEVITATION)
-				|| player.hasEffect(MobEffects.SLOW_FALLING);
+				|| player.hasEffect(MobEffects.SLOW_FALLING)
+				// Riptide (trident) launches the player in rain and glides them with
+				// a small positive delta; the 1.5s damage grace above expires long
+				// before the glide ends, so treat the spin itself as exempt.
+				|| player.isAutoSpinAttack();
 
 		boolean cancel = false;
 		if (!skipPhysics) {
@@ -442,11 +447,19 @@ public final class AntiCheatManager {
 
 			// 5. Fly / Hover check (requires sustained non-falling hover in mid-air)
 			if (!onGround && !isNearGround(player)) {
+				if (!d.hasAirStartY) {
+					d.airStartY = y;
+					d.hasAirStartY = true;
+				}
 				d.airTicks++;
-				if (d.airTicks > 22 + flyAirAllowance(ping) && dy >= -0.01) {
+				boolean support = hasNonBlockSupport(player);
+				if (!support && d.airTicks > 22 + flyAirAllowance(ping) && dy >= -0.01) {
 					d.hoverStreak++;
-					if (d.hoverStreak >= 5) {
-						cancel = flag(player, "Fly", 7, String.format("air=%d dy=%.2f", d.airTicks, dy), true) || cancel;
+					if (d.hoverStreak >= 5 && AirSupportPolicy.isFlying(true, false,
+							d.hasAirStartY, d.airStartY, y, d.airTicks)) {
+						cancel = flag(player, "Fly", 7,
+								String.format("air=%d dy=%.2f rise=%.2f",
+										d.airTicks, dy, y - d.airStartY), true) || cancel;
 						d.hoverStreak = 0;
 					}
 				} else {
@@ -455,6 +468,7 @@ public final class AntiCheatManager {
 			} else {
 				d.airTicks = 0;
 				d.hoverStreak = 0;
+				d.hasAirStartY = false;
 				if (onGround && isNearGround(player)) {
 					d.safeX = x; d.safeY = y; d.safeZ = z;
 					d.safeDimension = currentDim;
@@ -495,6 +509,40 @@ public final class AntiCheatManager {
 		return false;
 	}
 
+	/**
+	 * True when something other than a block collision holds the player up:
+	 * water/lava/bubble column under the feet, powder snow, or an entity (boat,
+	 * magma cube, ...) they stand on. {@link #isNearGround} only asks for block
+	 * collisions, which miss all of these and used to make a swimmer look like a
+	 * flyer.
+	 */
+	private static boolean hasNonBlockSupport(ServerPlayer player) {
+		if (player.isInWater() || player.isInLava() || player.isInPowderSnow
+				|| player.isUnderWater()) {
+			return true;
+		}
+		double feetY = player.getY();
+		var level = player.level();
+		// Sample the four feet corners: a player treading a single water column
+		// may straddle dry ground on the other three.
+		double[][] offsets = {{-1.0, -1.0}, {1.0, -1.0}, {-1.0, 1.0}, {1.0, 1.0}};
+		double[] surfaces = new double[offsets.length];
+		for (int i = 0; i < offsets.length; i++) {
+			var pos = BlockPos.containing(
+					player.getX() + AirSupportPolicy.FEET_RADIUS * offsets[i][0],
+					feetY + 0.01,
+					player.getZ() + AirSupportPolicy.FEET_RADIUS * offsets[i][1]);
+			var fluid = level.getFluidState(pos);
+			surfaces[i] = fluid.isEmpty()
+					? Double.NEGATIVE_INFINITY
+					: pos.getY() + fluid.getHeight(level, pos);
+		}
+		if (AirSupportPolicy.fluidUnderFeet(feetY, surfaces)) return true;
+		AABB supportBox = player.getBoundingBox().inflate(0.3, 0.0, 0.3).move(0, -0.5, 0);
+		return !level.getEntityCollisions(player, supportBox).isEmpty();
+	}
+
+	/** Feet-level block probe for solid ground / floors. */
 	private static boolean isNearGround(ServerPlayer player) {
 		AABB box = player.getBoundingBox().inflate(0.3, 0.0, 0.3).move(0, -0.5, 0);
 		return !player.level().noCollision(player, box);
