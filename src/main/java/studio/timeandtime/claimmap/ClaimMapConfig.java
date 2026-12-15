@@ -196,20 +196,23 @@ public final class ClaimMapConfig {
 	 */
 	public boolean antiXrayStrict = true;
 	/**
-	 * Send small sealed air pockets under the surface as stone, so a camera
-	 * flying through rock (freecam / wall-hack) sees solid ground instead of a
-	 * map of every crack and gap. A pocket is only filled when opaque rock seals
-	 * it on all six sides, so no cave, corridor or dug tunnel is ever closed and
-	 * nobody can stand inside a filled block.
+	 * Send enclosed air pockets under the surface as stone, so a camera flying
+	 * through rock (freecam / wall-hack) sees solid ground instead of a map of
+	 * every crack and gap.
+	 *
+	 * <p>Enclosure is decided by a flood fill from the section border, the same
+	 * rule Orebfuscator uses: air that cannot be reached from outside the
+	 * section cannot be walked into either, so drawing stone there costs nothing
+	 * and no cave, corridor or player tunnel is ever closed.
 	 */
 	public boolean antiXrayFillTunnels = true;
 	/**
-	 * How far rock must seal a pocket on every side (1-4). One is the safe
-	 * default: only a fully enclosed single air block is filled, which a player
-	 * can neither stand in nor walk into. Larger values hide bigger pockets but
-	 * risk an invisible wall where a player later mines into the cavity.
+	 * Flood-fill work budget per 16x16x16 section (256-16384 cells). A section
+	 * that needs more visits is mostly open air and is skipped: it can only be a
+	 * large cave or a dug-out room, where there is nothing worth masking. The
+	 * budget is what keeps packet serialization cheap on a busy chunk.
 	 */
-	public int antiXrayFillTunnelsDepth = 1;
+	public int antiXrayFillTunnelsBudget = 4096;
 	/**
 	 * Put a logging-in player back in the dimension they logged out in (the
 	 * Nether, the End or a managed world) at their last position, instead of
@@ -228,9 +231,21 @@ public final class ClaimMapConfig {
 	 */
 	public boolean antiCheatFreecamEnabled = true;
 	/** Seconds a body may hover unsupported & motionless before it flags. */
-	public int antiCheatFreecamHoverSeconds = 10;
+	public int antiCheatFreecamHoverSeconds = 6;
 	/** Seconds of rotation-without-motion before an idle log (0 = off). */
 	public int antiCheatFreecamIdleLogSeconds = 60;
+	/**
+	 * Seconds a body may stay pinned in one spot while its client keeps sending
+	 * packets before the low-weight "FrozenLook" signal fires (0 = off).
+	 *
+	 * <p>This is the state a freecam that suppresses movement packets leaves
+	 * behind: the camera flies, the body does not move at all. It is weighted
+	 * lightly because an AFK player next to a farm looks similar, so it needs
+	 * several minutes to add up.
+	 */
+	public int antiCheatFreecamFrozenLookSeconds = 120;
+	/** Weight of the FrozenLook signal. */
+	public int antiCheatFreecamFrozenLookVl = 3;
 	/**
 	 * The weight of the "body inside a collision block" check: a state vanilla
 	 * physics never leaves a player in for more than a tick.
@@ -266,7 +281,9 @@ public final class ClaimMapConfig {
 	 * only ever matches clients that registered it, so a wrong key is simply
 	 * never a hit.
 	 */
-	public String antiCheatSignProbeKeys = "key.freecam.toggle,key.freecam.config.open,"
+	public String antiCheatSignProbeKeys = "key.easy-freecam.toggle_freecam,"
+			+ "key.category.easy-freecam.controls,key.categories.easy-freecam.controls,"
+			+ "key.freecam.toggle,key.freecam.config.open,"
 			+ "key.freecam.controlPlayer.toggle,key.freecam.tripodReset,"
 			+ "key.zergatul.freecam.toggle,key.category.fcam.freecam,"
 			+ "key.meteor-client.open-gui,key.meteor-client.open-commands,"
@@ -633,7 +650,7 @@ public final class ClaimMapConfig {
 		antiXrayEdgeOpaque = getBool("antiXrayEdgeOpaque", antiXrayEdgeOpaque);
 		antiXrayStrict = getBool("antiXrayStrict", antiXrayStrict);
 		antiXrayFillTunnels = getBool("antiXrayFillTunnels", antiXrayFillTunnels);
-		antiXrayFillTunnelsDepth = getInt("antiXrayFillTunnelsDepth", antiXrayFillTunnelsDepth, 1, 4);
+		antiXrayFillTunnelsBudget = getInt("antiXrayFillTunnelsBudget", antiXrayFillTunnelsBudget, 256, 16384);
 		returnToLastDimension = getBool("returnToLastDimension", returnToLastDimension);
 		antiCheatEnabled = getBool("antiCheatEnabled", antiCheatEnabled);
 		antiCheatMode = props.getProperty("antiCheatMode", antiCheatMode).trim();
@@ -641,6 +658,10 @@ public final class ClaimMapConfig {
 		antiCheatFreecamEnabled = getBool("antiCheatFreecamEnabled", antiCheatFreecamEnabled);
 		antiCheatFreecamHoverSeconds = getInt("antiCheatFreecamHoverSeconds", antiCheatFreecamHoverSeconds, 3, 300);
 		antiCheatFreecamIdleLogSeconds = getInt("antiCheatFreecamIdleLogSeconds", antiCheatFreecamIdleLogSeconds, 0, 3600);
+		antiCheatFreecamFrozenLookSeconds = getInt("antiCheatFreecamFrozenLookSeconds",
+				antiCheatFreecamFrozenLookSeconds, 0, 3600);
+		antiCheatFreecamFrozenLookVl = getInt("antiCheatFreecamFrozenLookVl",
+				antiCheatFreecamFrozenLookVl, 1, 20);
 		antiCheatFreecamInsideVl = getInt("antiCheatFreecamInsideVl", antiCheatFreecamInsideVl, 0, 20);
 		antiCheatFreecamFalseGroundVl = getInt("antiCheatFreecamFalseGroundVl", antiCheatFreecamFalseGroundVl, 0, 20);
 		antiCheatFreecamUnloadedVl = getInt("antiCheatFreecamUnloadedVl", antiCheatFreecamUnloadedVl, 0, 20);
@@ -794,11 +815,12 @@ public final class ClaimMapConfig {
 				"handPriceActionbarEnabled", "handPriceActionbarSeconds", "handPriceActionbarShowSeconds",
 				"antiXrayEnabled", "antiXrayMode", "antiXrayMaxY", "antiXrayUpdateRadius",
 				"antiXrayHideChests", "antiXrayEdgeOpaque", "antiXrayStrict",
-				"antiXrayFillTunnels", "antiXrayFillTunnelsDepth",
+				"antiXrayFillTunnels", "antiXrayFillTunnelsBudget",
 				"returnToLastDimension",
 				"antiCheatEnabled", "antiCheatMode", "antiCheatKickVl",
 				"antiCheatFreecamEnabled", "antiCheatFreecamHoverSeconds",
 				"antiCheatFreecamIdleLogSeconds",
+				"antiCheatFreecamFrozenLookSeconds", "antiCheatFreecamFrozenLookVl",
 				"antiCheatFreecamInsideVl", "antiCheatFreecamFalseGroundVl",
 				"antiCheatFreecamUnloadedVl",
 				"antiCheatFreecamReachEnabled", "antiCheatFreecamReachVl",
@@ -909,7 +931,7 @@ public final class ClaimMapConfig {
 					case "antiXrayEdgeOpaque" -> Boolean.toString(antiXrayEdgeOpaque);
 					case "antiXrayStrict" -> Boolean.toString(antiXrayStrict);
 					case "antiXrayFillTunnels" -> Boolean.toString(antiXrayFillTunnels);
-					case "antiXrayFillTunnelsDepth" -> Integer.toString(antiXrayFillTunnelsDepth);
+					case "antiXrayFillTunnelsBudget" -> Integer.toString(antiXrayFillTunnelsBudget);
 					case "returnToLastDimension" -> Boolean.toString(returnToLastDimension);
 					case "antiCheatEnabled" -> Boolean.toString(antiCheatEnabled);
 					case "antiCheatMode" -> antiCheatMode;
@@ -917,6 +939,8 @@ public final class ClaimMapConfig {
 					case "antiCheatFreecamEnabled" -> Boolean.toString(antiCheatFreecamEnabled);
 					case "antiCheatFreecamHoverSeconds" -> Integer.toString(antiCheatFreecamHoverSeconds);
 					case "antiCheatFreecamIdleLogSeconds" -> Integer.toString(antiCheatFreecamIdleLogSeconds);
+					case "antiCheatFreecamFrozenLookSeconds" -> Integer.toString(antiCheatFreecamFrozenLookSeconds);
+					case "antiCheatFreecamFrozenLookVl" -> Integer.toString(antiCheatFreecamFrozenLookVl);
 					case "antiCheatFreecamInsideVl" -> Integer.toString(antiCheatFreecamInsideVl);
 					case "antiCheatFreecamFalseGroundVl" -> Integer.toString(antiCheatFreecamFalseGroundVl);
 					case "antiCheatFreecamUnloadedVl" -> Integer.toString(antiCheatFreecamUnloadedVl);
@@ -1083,7 +1107,7 @@ public final class ClaimMapConfig {
 		props.setProperty("antiXrayEdgeOpaque", Boolean.toString(antiXrayEdgeOpaque));
 		props.setProperty("antiXrayStrict", Boolean.toString(antiXrayStrict));
 		props.setProperty("antiXrayFillTunnels", Boolean.toString(antiXrayFillTunnels));
-		props.setProperty("antiXrayFillTunnelsDepth", Integer.toString(antiXrayFillTunnelsDepth));
+		props.setProperty("antiXrayFillTunnelsBudget", Integer.toString(antiXrayFillTunnelsBudget));
 		props.setProperty("returnToLastDimension", Boolean.toString(returnToLastDimension));
 		props.setProperty("antiCheatEnabled", Boolean.toString(antiCheatEnabled));
 		props.setProperty("antiCheatMode", antiCheatMode);
@@ -1091,6 +1115,8 @@ public final class ClaimMapConfig {
 		props.setProperty("antiCheatFreecamEnabled", Boolean.toString(antiCheatFreecamEnabled));
 		props.setProperty("antiCheatFreecamHoverSeconds", Integer.toString(antiCheatFreecamHoverSeconds));
 		props.setProperty("antiCheatFreecamIdleLogSeconds", Integer.toString(antiCheatFreecamIdleLogSeconds));
+		props.setProperty("antiCheatFreecamFrozenLookSeconds", Integer.toString(antiCheatFreecamFrozenLookSeconds));
+		props.setProperty("antiCheatFreecamFrozenLookVl", Integer.toString(antiCheatFreecamFrozenLookVl));
 		props.setProperty("antiCheatFreecamInsideVl", Integer.toString(antiCheatFreecamInsideVl));
 		props.setProperty("antiCheatFreecamFalseGroundVl", Integer.toString(antiCheatFreecamFalseGroundVl));
 		props.setProperty("antiCheatFreecamUnloadedVl", Integer.toString(antiCheatFreecamUnloadedVl));

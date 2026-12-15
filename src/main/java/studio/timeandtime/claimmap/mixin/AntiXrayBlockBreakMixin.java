@@ -37,9 +37,19 @@ public abstract class AntiXrayBlockBreakMixin {
 		// the block has actually left the world.
 		AntiCheatManager ac = ClaimMap.antiCheat();
 		if (ac != null && ac.onBlockBreakAction(player, level, pos, action)) {
-			player.connection.send(new ClientboundBlockUpdatePacket(pos, level.getBlockState(pos)));
+			// Resync what the client may see, not the real state: sending the
+			// real state of an ore here handed an x-ray mod its answer.
+			player.connection.send(new ClientboundBlockUpdatePacket(pos, visibleState(pos)));
 			ci.cancel();
 		}
+	}
+
+	/** The state this player is allowed to see at {@code pos}. */
+	@Unique
+	private BlockState visibleState(BlockPos pos) {
+		var engine = ClaimMap.antiXray();
+		if (engine == null) return level.getBlockState(pos);
+		return engine.visibleState(level, pos, player.getUUID());
 	}
 
 	@Inject(method = "handleBlockBreakAction", at = @At("RETURN"))
@@ -51,7 +61,11 @@ public abstract class AntiXrayBlockBreakMixin {
 				|| action == ServerboundPlayerActionPacket.Action.ABORT_DESTROY_BLOCK) {
 			BlockState current = level.getBlockState(pos);
 			if (!current.isAir()) {
-				player.connection.send(new ClientboundBlockUpdatePacket(pos, current));
+				// Obfuscation-aware: an ore the player never actually mined must
+				// come back as the stone the client was already shown, not as the
+				// real ore. This resync fires on every abort, so sending the real
+				// state was a free x-ray answer for every block the player clicked.
+				player.connection.send(new ClientboundBlockUpdatePacket(pos, visibleState(pos)));
 			}
 		}
 	}

@@ -97,7 +97,10 @@ public final class Protection {
 		}
 		if (allowed(level, player, pos)) return InteractionResult.PASS;
 		if (player instanceof net.minecraft.server.level.ServerPlayer sp && level != null) {
-			sp.connection.send(new net.minecraft.network.protocol.game.ClientboundBlockUpdatePacket(pos, level.getBlockState(pos)));
+			// Resync what the player may see: the real state here would answer
+			// an x-ray probe with the ore under the claim.
+			sp.connection.send(new net.minecraft.network.protocol.game.ClientboundBlockUpdatePacket(
+					pos, visibleState(level, pos, sp)));
 		}
 		deny(player);
 		return InteractionResult.FAIL;
@@ -113,7 +116,8 @@ public final class Protection {
 			if (block instanceof net.minecraft.world.level.block.CakeBlock
 					|| block instanceof net.minecraft.world.level.block.CandleCakeBlock) {
 				if (player instanceof net.minecraft.server.level.ServerPlayer sp) {
-					sp.connection.send(new net.minecraft.network.protocol.game.ClientboundBlockUpdatePacket(targetPos, state));
+					sp.connection.send(new net.minecraft.network.protocol.game.ClientboundBlockUpdatePacket(
+							targetPos, visibleState(level, targetPos, sp)));
 					sp.connection.send(new net.minecraft.network.protocol.game.ClientboundSetHealthPacket(
 							sp.getHealth(), sp.getFoodData().getFoodLevel(), sp.getFoodData().getSaturationLevel()));
 				}
@@ -143,13 +147,29 @@ public final class Protection {
 		if (allowed(level, player, targetPos) && allowed(level, player, placePos)) return InteractionResult.PASS;
 		if (player instanceof net.minecraft.server.level.ServerPlayer sp) {
 			if (level != null) {
-				sp.connection.send(new net.minecraft.network.protocol.game.ClientboundBlockUpdatePacket(targetPos, level.getBlockState(targetPos)));
-				sp.connection.send(new net.minecraft.network.protocol.game.ClientboundBlockUpdatePacket(placePos, level.getBlockState(placePos)));
+				sp.connection.send(new net.minecraft.network.protocol.game.ClientboundBlockUpdatePacket(
+						targetPos, visibleState(level, targetPos, sp)));
+				sp.connection.send(new net.minecraft.network.protocol.game.ClientboundBlockUpdatePacket(
+						placePos, visibleState(level, placePos, sp)));
 			}
 			sp.inventoryMenu.sendAllDataToRemote();
 		}
 		deny(player);
 		return InteractionResult.FAIL;
+	}
+
+	/**
+	 * The state this player may see at {@code pos}: the anti-xray obfuscated one
+	 * when it hides the block, the real one otherwise. Every protection bounce
+	 * resyncs through here so a rejected interaction can never hand a wall-hack
+	 * the real ore.
+	 */
+	private static BlockState visibleState(Level level, BlockPos pos,
+			net.minecraft.server.level.ServerPlayer player) {
+		if (level == null || pos == null) return Blocks.AIR.defaultBlockState();
+		var engine = studio.timeandtime.claimmap.ClaimMap.antiXray();
+		if (engine == null) return level.getBlockState(pos);
+		return engine.visibleState(level, pos, player.getUUID());
 	}
 
 	private static boolean isLobbyInteraction(BlockState state) {

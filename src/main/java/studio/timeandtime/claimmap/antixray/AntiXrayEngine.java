@@ -85,7 +85,6 @@ public final class AntiXrayEngine {
 		boolean strict = config.antiXrayStrict;
 		// Sealed air pockets are only filled when the frame is a real level.
 		boolean fillTunnels = config.antiXrayFillTunnels && serverLevel != null;
-
 		// Skip any section that contains nothing we could hide or fill.
 		if (!section.maybeHas(s -> pal.isHidden(s, hideChests)) && !fillTunnels) {
 			return section;
@@ -113,9 +112,12 @@ public final class AntiXrayEngine {
 					BlockState state = section.getBlockState(lx, ly, lz);
 					if (!pal.isHidden(state, hideChests)) continue;
 					// A block the player already mined out keeps its real state:
-					// re-hiding it made a dug vein turn back into stone.
+					// re-hiding it made a dug vein turn back into stone. The
+					// check is per player, so a reveal never opens the rock for
+					// anybody else loading this chunk.
 					long packed = BlockPos.asLong((cx << 4) + lx, wy, (cz << 4) + lz);
-					if (serverLevel != null && AntiXrayUpdater.isRevealed(serverLevel, packed)) continue;
+					if (serverLevel != null && AntiXrayUpdater.isRevealed(serverLevel,
+							AntiXrayUpdater.currentPlayer(), packed)) continue;
 
 					boolean sealed = allSixNeighborsOpaque(pal, section, below, above,
 							north, south, west, east, sectionIndex, lx, ly, lz, edgeOpaque);
@@ -135,25 +137,69 @@ public final class AntiXrayEngine {
 			}
 		}
 		if (copy == null && !fillTunnels) return section;
-		// Fill small sealed air pockets with stone, so a camera flying through
-		// rock sees solid ground instead of a map of every crack. A chunk with
-		// a player inside is left alone: their body is really there.
-		if (fillTunnels && anyPlayerInChunk(serverLevel, cx, cz)) {
-			return copy != null ? copy : section;
-		}
+		// Fill enclosed air pockets with stone, so a camera flying through rock
+		// sees solid ground instead of a map of every crack. The filler protects
+		// a bubble around every body itself, so a chunk with a player in it can
+		// still be masked — the old "skip the whole column" rule is why the
+		// player's own chunk never looked any different.
 		if (fillTunnels) {
 			copy = AntiXrayTunnelFiller.fill(serverLevel, chunk, section, sectionIndex, copy,
-					sectionBottomY, pal, config.antiXrayFillTunnelsDepth, config.antiXrayMaxY);
+					sectionBottomY, pal, config.antiXrayMaxY, playerPositions(serverLevel),
+					config.antiXrayFillTunnelsBudget);
 		}
 		return copy != null ? copy : section;
 	}
 
-	/** Any player whose body is inside this chunk column. */
-	private static boolean anyPlayerInChunk(ServerLevel level, int cx, int cz) {
+	/** Every body in this level, for the filler's no-touch bubble. */
+	private static java.util.List<BlockPos> playerPositions(ServerLevel level) {
+		java.util.List<BlockPos> out = new java.util.ArrayList<>(4);
 		for (net.minecraft.server.level.ServerPlayer player : level.players()) {
-			if ((player.getBlockX() >> 4) == cx && (player.getBlockZ() >> 4) == cz) return true;
+			out.add(player.blockPosition());
 		}
-		return false;
+		return out;
+	}
+
+	/**
+	 * The state a client may see for one block: the obfuscated one when
+	 * {@code antiXrayStrict} hides it, the real one otherwise.
+	 *
+	 * <p>Used by resync paths (ghost-block repair, protection bounce) so they
+	 * stop handing an x-ray mod the real state of an ore just because the player
+	 * clicked at it. A {@code null} player means "no player context", in which
+	 * case nothing is revealed.
+	 */
+	public net.minecraft.world.level.block.state.BlockState visibleState(
+			Level level, net.minecraft.core.BlockPos pos, java.util.UUID player) {
+		if (level == null || pos == null) return net.minecraft.world.level.block.Blocks.AIR.defaultBlockState();
+		AntiXrayPalette pal = this.palette;
+		net.minecraft.world.level.block.state.BlockState real = level.getBlockState(pos);
+		if (pal == null || !config.antiXrayEnabled || config.antiXrayMode <= 0) return real;
+		if (!(level instanceof ServerLevel serverLevel)) return real;
+		if (!dimActive(level)) return real;
+		if (pal.isHidden(real, config.antiXrayHideChests)
+				&& AntiXrayUpdater.isRevealed(serverLevel, player, pos.asLong())) {
+			return real;
+		}
+		if (!pal.isHidden(real, config.antiXrayHideChests)) return real;
+		if (config.antiXrayStrict) return pal.baseStone(level.dimension() == Level.NETHER, pos.getY());
+		// Non-strict: only a fully sealed block is hidden.
+		LevelChunk chunk = level.getChunkSource().getChunkNow(pos.getX() >> 4, pos.getZ() >> 4);
+		if (chunk == null) return real;
+		int sectionIndex = (pos.getY() >> 4) - chunk.getMinSectionY();
+		LevelChunkSection[] sections = chunk.getSections();
+		if (sectionIndex < 0 || sectionIndex >= sections.length) return real;
+		LevelChunkSection sec = sections[sectionIndex];
+		if (sec == null || sec.hasOnlyAir()) return real;
+		boolean sealed = allSixNeighborsOpaque(pal, sec,
+				sectionIndex > 0 ? sections[sectionIndex - 1] : null,
+				sectionIndex + 1 < sections.length ? sections[sectionIndex + 1] : null,
+				chunkNear(serverLevel, chunk.getPos().x(), chunk.getPos().z() - 1),
+				chunkNear(serverLevel, chunk.getPos().x(), chunk.getPos().z() + 1),
+				chunkNear(serverLevel, chunk.getPos().x() - 1, chunk.getPos().z()),
+				chunkNear(serverLevel, chunk.getPos().x() + 1, chunk.getPos().z()),
+				sectionIndex, pos.getX() & 15, pos.getY() & 15, pos.getZ() & 15,
+				config.antiXrayEdgeOpaque);
+		return sealed ? pal.baseStone(level.dimension() == Level.NETHER, pos.getY()) : real;
 	}
 
 	/** An already-loaded neighbour chunk, or {@code null} when absent. */

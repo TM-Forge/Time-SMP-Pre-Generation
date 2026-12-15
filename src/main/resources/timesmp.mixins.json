@@ -32,6 +32,7 @@
 		"PlayerListLobbyMixin",
 		"PlayerListVehicleMixin",
 		"AntiXrayChunkPacketMixin",
+		"AntiXrayChunkTargetMixin",
 		"AntiXrayBlockBreakMixin",
 		"AntiCheatPacketMixin",
 		"FlyingKickNoticeMixin",

@@ -1,72 +1,157 @@
 package studio.timeandtime.claimmap.antixray;
 
+import java.util.ArrayDeque;
+import java.util.BitSet;
+
 /**
- * Pure rules for "filling" small underground air pockets with fake stone.
+ * Pure, testable core of "fill enclosed pockets with fake stone".
  *
- * <p>A freecam or a wall-hack does not only look for ores: the empty space
- * around a mined shaft (a hole under the feet, a crack, a one-block gap in the
- * rock) tells the cheater exactly where a real cave — and therefore the ores —
- * is, without digging anything. Sending those small pockets as stone hides that
- * map while leaving every real cave, mine and corridor untouched.
+ * <p>A wall-hack does not only read ores: the shape of the air around a mined
+ * shaft tells it where the real caves — and therefore the ores — are. This masks
+ * the <em>enclosed</em> air so a camera flying through rock sees solid ground,
+ * while every piece of air a player can actually reach stays exactly as it is.
  *
- * <p>The test is deliberately the cheapest possible: an air block is filled
- * only when rock is found within {@code depth} blocks in <em>all six</em>
- * directions. That makes the pocket small in every axis, which is what a
- * sealed cavity is. A corridor or a cave runs far in at least one direction, so
- * one of the six rays stays in air and the block is left alone. A player's own
- * tunnel is long, so it is never filled either — and a chunk that currently
- * has a player inside it is skipped entirely, so nobody ever stands in fake
- * stone.
+ * <p>The rule is a flood fill, the same one Orebfuscator uses: start from the
+ * section faces (which are open by definition) and walk every cell a body could
+ * reach. Anything left unvisited is enclosed, so no vanilla player can walk into
+ * it and drawing stone there costs nothing. The fill also gives the reachability
+ * guarantee for free — it is not a heuristic.
+ *
+ * <p>Two masks, not one, because "can a body get here" and "may we draw stone
+ * here" are different questions:
+ * <ul>
+ *   <li>{@code passable} — the flood fill travels through these. It includes the
+ *   air we will never fill: sky above the surface, anything above
+ *   {@code antiXrayMaxY}, and block cells a player already had revealed. If
+ *   those were not passable, a pocket next to them would look sealed.</li>
+ *   <li>{@code fillable} — the subset we are allowed to replace with stone:
+ *   underground air only. Fluids are passable but never fillable, so an air
+ *   pocket in an underwater cave stays air.</li>
+ * </ul>
+ *
+ * <p>Work is bounded on purpose: a section that is mostly open air would make the
+ * flood fill visit everything, so a visit budget aborts the pass early and
+ * nothing is filled. That keeps the cost of a busy chunk (a big cave, a large
+ * dug-out room) at the budget instead of 4096 rays.
  */
 public final class AntiXrayTunnelFillPolicy {
+
+	/** Upper bound on flood-fill cells visited per section. */
+	public static final int DEFAULT_BUDGET = 4096;
 
 	private AntiXrayTunnelFillPolicy() {
 	}
 
 	/**
-	 * Whether this air block is a small sealed pocket that may be sent as stone.
+	 * The outcome of one section pass.
 	 *
-	 * @param enabled      {@code antiXrayFillTunnels}
-	 * @param isPlainAir   the block is air (never a fluid, never a block entity)
-	 * @param belowSurface the block sits under the column's surface height
-	 * @param belowMaxY    the block is at or under {@code antiXrayMaxY}
-	 * @param revealed     the player already saw this block for real
-	 * @param sealedDepth  deepest distance to opaque rock in the six directions,
-	 *                     or {@code -1} when a ray ran out of the allowed depth
-	 * @param configuredDepth {@code antiXrayFillTunnelsDepth}
+	 * @param fill   16x16x16 mask of cells to replace with stone; never null
+	 * @param cells  the number of cells that would be filled
+	 * @param aborted true when the budget stopped the pass, so {@code fill} is
+	 *                empty and the caller must leave the section untouched
 	 */
-	public static boolean shouldFill(boolean enabled, boolean isPlainAir, boolean belowSurface,
-			boolean belowMaxY, boolean revealed, int sealedDepth, int configuredDepth) {
-		if (!enabled || !isPlainAir || !belowSurface || !belowMaxY || revealed) return false;
-		if (configuredDepth < 1) return false;
-		if (sealedDepth < 1) return false;
-		return sealedDepth <= configuredDepth;
+	public record Result(BitSet fill, int cells, boolean aborted) {
+		public static final Result NONE = new Result(new BitSet(0), 0, false);
+
+		public boolean isEmpty() {
+			return cells == 0;
+		}
 	}
 
 	/**
-	 * Whether a fill may be applied to the chunk at all.
+	 * Runs the flood fill over one 16x16x16 section.
 	 *
-	 * <p>A chunk with a player in it is never filled: their body is really
-	 * there, so stone around it would enclose them. Freecam flies the camera
-	 * away from the body, which is exactly the case that still gets filled.
+	 * @param passable cells a body could travel through (air, fluids, sky)
+	 * @param fillable the subset of {@code passable} that may be drawn over
+	 * @param budget   maximum cells the flood fill may visit
+	 * @param protect  optional per-cell mask that must never be filled (the
+	 *                 bubble around a player's body); may be {@code null}
 	 */
-	public static boolean mayFillChunk(boolean enabled, boolean hasPlayerInChunk) {
-		return enabled && !hasPlayerInChunk;
+	public static Result analyse(boolean[][][] passable, boolean[][][] fillable, int budget,
+			boolean[][][] protect) {
+		if (passable == null || fillable == null) return Result.NONE;
+		int limit = budget < 1 ? DEFAULT_BUDGET : budget;
+		BitSet open = new BitSet(4096);
+		ArrayDeque<Integer> queue = new ArrayDeque<>();
+		int visited = 0;
+
+		// Seed from every passable cell on the six faces: a face touches the
+		// outside of the section, so anything there is reachable from beyond it.
+		for (int y = 0; y < 16; y++) {
+			for (int z = 0; z < 16; z++) {
+				seedIfPassable(0, y, z, passable, open, queue);
+				seedIfPassable(15, y, z, passable, open, queue);
+			}
+		}
+		for (int x = 0; x < 16; x++) {
+			for (int z = 0; z < 16; z++) {
+				seedIfPassable(x, 0, z, passable, open, queue);
+				seedIfPassable(x, 15, z, passable, open, queue);
+			}
+		}
+		for (int x = 0; x < 16; x++) {
+			for (int y = 0; y < 16; y++) {
+				seedIfPassable(x, y, 0, passable, open, queue);
+				seedIfPassable(x, y, 15, passable, open, queue);
+			}
+		}
+
+		visited = open.cardinality();
+		while (!queue.isEmpty()) {
+			int cell = queue.poll();
+			int x = cell & 15;
+			int y = (cell >> 4) & 15;
+			int z = (cell >> 8) & 15;
+			// Six-connected only: diagonal air does not connect two spaces a body
+			// could walk between, so a diagonal touch must not open a pocket.
+			for (int[] d : NEIGHBOURS) {
+				int nx = x + d[0];
+				int ny = y + d[1];
+				int nz = z + d[2];
+				if (nx < 0 || nx > 15 || ny < 0 || ny > 15 || nz < 0 || nz > 15) continue;
+				if (!passable[nx][ny][nz]) continue;
+				int key = index(nx, ny, nz);
+				if (open.get(key)) continue;
+				open.set(key);
+				visited++;
+				if (visited > limit) {
+					return new Result(new BitSet(0), 0, true);
+				}
+				queue.add(key);
+			}
+		}
+
+		BitSet fill = new BitSet(4096);
+		int cells = 0;
+		for (int x = 0; x < 16; x++) {
+			for (int y = 0; y < 16; y++) {
+				for (int z = 0; z < 16; z++) {
+					if (!fillable[x][y][z]) continue;
+					if (open.get(index(x, y, z))) continue;
+					if (protect != null && protect[x][y][z]) continue;
+					fill.set(index(x, y, z));
+					cells++;
+				}
+			}
+		}
+		return new Result(fill, cells, false);
 	}
 
-	/**
-	 * Distance from air to opaque rock along one axis, capped.
-	 *
-	 * @param configuredDepth maximum distance that still counts as "sealed"
-	 * @param foundAt         distance of the first opaque block, or
-	 *                        {@link Integer#MAX_VALUE} / a value beyond the cap
-	 *                        when the ray never hit rock
-	 * @return the distance when it is within the cap, otherwise {@code -1}
-	 *         (meaning "this direction is open, do not fill")
-	 */
-	public static int depthOfAxis(int configuredDepth, int foundAt) {
-		if (configuredDepth < 1) return -1;
-		if (foundAt < 1 || foundAt > configuredDepth) return -1;
-		return foundAt;
+	private static final int[][] NEIGHBOURS = {
+			{1, 0, 0}, {-1, 0, 0}, {0, 1, 0}, {0, -1, 0}, {0, 0, 1}, {0, 0, -1}
+	};
+
+	private static void seedIfPassable(int x, int y, int z, boolean[][][] passable, BitSet open,
+			ArrayDeque<Integer> queue) {
+		if (!passable[x][y][z]) return;
+		int key = index(x, y, z);
+		if (open.get(key)) return;
+		open.set(key);
+		queue.add(key);
+	}
+
+	/** {@code x | y<<4 | z<<8}; the same order every caller uses. */
+	public static int index(int x, int y, int z) {
+		return (x & 15) | ((y & 15) << 4) | ((z & 15) << 8);
 	}
 }

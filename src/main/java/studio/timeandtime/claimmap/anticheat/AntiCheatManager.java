@@ -144,6 +144,15 @@ public final class AntiCheatManager {
 			flag(p, "SignProbe", 10, "keys=" + String.join("|", hitKeys), false);
 			return;
 		}
+		// A dimension change re-probes right away: the freecam is usually turned
+		// on after a portal or a warp, and waiting for the next 5-minute cycle
+		// leaves the whole mining trip unchecked.
+		String dimension = p.level().dimension().identifier().toString();
+		if (d.signLastDimension != null && !d.signLastDimension.equals(dimension)) {
+			d.signPending.clear();
+			d.signNextAtMs = now + SignProbe.JOIN_DELAY_MS;
+		}
+		d.signLastDimension = dimension;
 		// Time out probes the client never answered (blocked or still loading).
 		int expired = 0;
 		SignProbe.Pending head;
@@ -905,6 +914,8 @@ public final class AntiCheatManager {
 	static final double FROZEN_MOVE_SQR = 0.05 * 0.05;
 	/** Minimum gap between two FreecamHover flags (ms). */
 	private static final long FREECAM_FLAG_COOLDOWN_MS = 10_000L;
+	/** Minimum gap between two FrozenLook flags (ms): this one is low weight. */
+	private static final long FROZEN_LOOK_COOLDOWN_MS = 120_000L;
 
 	/**
 	 * Pure freecam-hover decision (unit-tested): a body that has hung
@@ -1080,6 +1091,19 @@ public final class AntiCheatManager {
 			d.freecamLastIdleLogMs = now;
 			ClaimMap.LOGGER.info("[anticheat] {} idle-look {}s (packets without movement, VL untouched)",
 					p.getScoreboardName(), frozenSeconds);
+		}
+
+		// ---- 4. Frozen body, live client (freecam that hides its movement) --
+		// A body that has not moved for minutes while look packets still arrive
+		// is the state a movement-suppressing freecam leaves behind. Weighted
+		// low and kept off the hover check's own cooldown, because an AFK player
+		// next to a farm produces the same body state.
+		if (FreecamPolicy.isFrozenWithLivePackets(supported, blocked, d.inGrace(now),
+				frozenSeconds, rotationAge, config.antiCheatFreecamFrozenLookSeconds)
+				&& now - d.freecamLastIdleLogMs >= FROZEN_LOOK_COOLDOWN_MS) {
+			d.freecamLastIdleLogMs = now;
+			flag(p, "FreecamFrozenLook", config.antiCheatFreecamFrozenLookVl,
+					String.format("frozen=%ds rot=%dms", frozenSeconds, rotationAge), false);
 		}
 
 		if (now - d.freecamLastFlagMs < FREECAM_FLAG_COOLDOWN_MS) return;

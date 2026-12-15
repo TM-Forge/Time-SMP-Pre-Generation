@@ -8,33 +8,55 @@ import net.minecraft.world.level.block.state.BlockState;
 import studio.timeandtime.claimmap.ClaimMap;
 
 import java.util.Map;
+import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
- * Hands the <em>real</em> block state of a just-mined block back to the player
- * who mined it, without going through the anti-xray obfuscation.
+ * Hands the <em>real</em> block state of a block a player interacted with back
+ * to that one player, without going through the anti-xray obfuscation.
  *
- * <p>The old implementation called {@code ServerChunkCache#blockChanged}, which
- * is a server-wide "this block changed" notification: it sends the true state
- * to every tracking player and marks the chunk dirty. That had two effects:
- * <ul>
- *   <li>every player near a mined block got a free x-ray (the ore around it was
- *       revealed to them as well), and</li>
- *   <li>the update bypassed the chunk-packet obfuscation, so a block that the
- *       engine was hiding came back as its real state — reported as "กล่องด้าน
- *       หน้ากลายเป็นหิน" / "ขุดแล้วเป็นหินสลับกันไปมา".</li>
- * </ul>
+ * <p>A reveal is scoped to the player who earned it. The old map was keyed by
+ * level only, so one player breaking stone opened the real blocks around that
+ * spot for <em>everybody</em> who loaded the chunk during the TTL — a free
+ * x-ray for the whole server, and exactly what an x-ray mod waits for. Now the
+ * outer key is the player's UUID: nobody inherits anybody else's reveal.
  *
- * <p>Now the reveal is a targeted {@link ClientboundBlockUpdatePacket} to the
- * single player who broke the block, a radius of exactly one block, and a short
- * TTL so a re-sent chunk does not hide the vein the player is standing in.
+ * <p>Only the interacted block itself is revealed. The six neighbours and the
+ * radius stay obfuscated; revealing them was what let a wall-hack learn the
+ * shape of a vein from one dug stone.
  */
 public final class AntiXrayUpdater {
 	private AntiXrayUpdater() {
 	}
 
-	/** Revealed positions, per level: {@code (chunk) -> (pos -> expiry millis)}. */
-	private static final Map<ServerLevel, Map<Long, Long>> REVEALED = new ConcurrentHashMap<>();
+	/** Revealed positions: {@code level -> player -> (pos -> expiry millis)}. */
+	private static final Map<ServerLevel, Map<UUID, Map<Long, Long>>> REVEALED = new ConcurrentHashMap<>();
+
+	/**
+	 * The player whose chunk packet is being serialized on this thread.
+	 *
+	 * <p>{@code ClientboundLevelChunkPacketData} is built inside
+	 * {@code PlayerChunkSender#sendChunk}, which knows the target player; a
+	 * mixin stores it here so the engine can ask "did <em>this</em> player
+	 * already see this block" instead of "did anybody".
+	 */
+	private static final ThreadLocal<UUID> CURRENT_PLAYER = new ThreadLocal<>();
+
+	public static void setCurrentPlayer(UUID player) {
+		if (player == null) {
+			CURRENT_PLAYER.remove();
+		} else {
+			CURRENT_PLAYER.set(player);
+		}
+	}
+
+	public static UUID currentPlayer() {
+		return CURRENT_PLAYER.get();
+	}
+
+	public static void clearCurrentPlayer() {
+		CURRENT_PLAYER.remove();
+	}
 
 	/**
 	 * True when {@code y} is inside the world's build height. Callers must skip
@@ -47,51 +69,61 @@ public final class AntiXrayUpdater {
 		return y >= minY && y < maxY;
 	}
 
+	/**
+	 * Reveals a broken block to the player who broke it and to nobody else.
+	 *
+	 * <p>The broken block itself is air now and is sent explicitly; its
+	 * neighbours are not revealed at all, so the vein around it stays hidden.
+	 */
+	public static void revealTo(ServerPlayer breaker, ServerLevel level, BlockPos pos) {
+		if (breaker == null || level == null || pos == null) return;
+		var cfg = ClaimMap.activeConfig();
+		if (cfg == null || !cfg.antiXrayEnabled || cfg.antiXrayMode <= 0) return;
+		long now = System.currentTimeMillis();
+		long expire = now + AntiXrayRevealPolicy.REVEAL_TTL_MS;
+		Map<Long, Long> mine = perPlayer(level, breaker.getUUID());
+		prune(mine, now);
+		mine.put(pos.asLong(), expire);
+		send(breaker, level, pos);
+	}
+
+	/**
+	 * Compatibility shim for callers that only know a level and a position (an
+	 * explosion, a protected-block resync). The reveal is still stored per
+	 * player, so nothing leaks to anybody else.
+	 */
 	public static void revealAround(ServerLevel level, BlockPos center, int radius) {
 		if (level == null || center == null || radius < 1) return;
 		var cfg = ClaimMap.activeConfig();
 		if (cfg == null || !cfg.antiXrayEnabled || cfg.antiXrayMode <= 0) return;
+		long now = System.currentTimeMillis();
+		long expire = now + AntiXrayRevealPolicy.REVEAL_TTL_MS;
 		int r = Math.min(3, radius);
 		int minY = level.getMinY();
 		int maxY = level.getMaxY();
 		int cx = center.getX();
 		int cy = center.getY();
 		int cz = center.getZ();
-		long now = System.currentTimeMillis();
-		long expire = now + AntiXrayRevealPolicy.REVEAL_TTL_MS;
-		Map<Long, Long> revealed = REVEALED.computeIfAbsent(level, k -> new ConcurrentHashMap<>());
-		prune(revealed, now);
-		for (int dx = -r; dx <= r; dx++) {
-			for (int dy = -r; dy <= r; dy++) {
-				int y = cy + dy;
-				// Breaking a block near the world floor (e.g. bedrock at y=-63)
-				// used to scan past the bottom and crash the server tick.
-				if (!withinBuildHeight(y, minY, maxY)) continue;
-				for (int dz = -r; dz <= r; dz++) {
-					if (dx == 0 && dy == 0 && dz == 0) continue;
-					if (Math.abs(dx) + Math.abs(dy) + Math.abs(dz) > r) continue;
-					revealed.put(BlockPos.asLong(cx + dx, y, cz + dz), expire);
+		for (ServerPlayer player : level.players()) {
+			Map<Long, Long> mine = perPlayer(level, player.getUUID());
+			prune(mine, now);
+			for (int dx = -r; dx <= r; dx++) {
+				for (int dy = -r; dy <= r; dy++) {
+					int y = cy + dy;
+					if (!withinBuildHeight(y, minY, maxY)) continue;
+					for (int dz = -r; dz <= r; dz++) {
+						if (dx == 0 && dy == 0 && dz == 0) continue;
+						if (Math.abs(dx) + Math.abs(dy) + Math.abs(dz) > r) continue;
+						mine.put(BlockPos.asLong(cx + dx, y, cz + dz), expire);
+					}
 				}
 			}
 		}
 	}
 
-	/**
-	 * Reveals a mined block to the player who mined it and to nobody else.
-	 *
-	 * <p>Also records the whole radius (the block plus its six faces) so a chunk
-	 * that gets resent within the TTL keeps showing the true state.
-	 */
-	public static void revealTo(ServerPlayer breaker, ServerLevel level, BlockPos pos) {
-		if (breaker == null || level == null || pos == null) return;
-		var cfg = ClaimMap.activeConfig();
-		if (cfg == null || !cfg.antiXrayEnabled || cfg.antiXrayMode <= 0) return;
-		revealAround(level, pos, AntiXrayRevealPolicy.revealRadius());
-		// The broken block itself is always sent explicitly: it is now air.
-		send(breaker, level, pos);
-		for (var dir : net.minecraft.core.Direction.values()) {
-			send(breaker, level, pos.relative(dir));
-		}
+	private static Map<Long, Long> perPlayer(ServerLevel level, UUID uuid) {
+		return REVEALED.computeIfAbsent(level, k -> new ConcurrentHashMap<>())
+				.computeIfAbsent(uuid, k -> new ConcurrentHashMap<>());
 	}
 
 	/** Sends the true state of one block to one player, if it is still loaded. */
@@ -105,21 +137,46 @@ public final class AntiXrayUpdater {
 
 	/**
 	 * Whether the engine must leave this position alone when serialising a
-	 * chunk: the player already saw the real block here, and hiding it again
-	 * would make a dug-out vein turn back into stone.
+	 * chunk <em>for this player</em>: they already saw the real block here, and
+	 * hiding it again would make a dug-out vein turn back into stone.
+	 *
+	 * <p>Returns false for every other player, which is the fix: a reveal no
+	 * longer opens the surrounding rock for whoever else loads the chunk.
 	 */
-	public static boolean isRevealed(ServerLevel level, long packedPos) {
-		if (level == null) return false;
-		Map<Long, Long> revealed = REVEALED.get(level);
-		if (revealed == null || revealed.isEmpty()) return false;
-		Long expire = revealed.get(packedPos);
+	public static boolean isRevealed(ServerLevel level, UUID player, long packedPos) {
+		if (level == null || player == null) return false;
+		Map<UUID, Map<Long, Long>> byPlayer = REVEALED.get(level);
+		if (byPlayer == null || byPlayer.isEmpty()) return false;
+		Map<Long, Long> mine = byPlayer.get(player);
+		if (mine == null || mine.isEmpty()) return false;
+		Long expire = mine.get(packedPos);
 		if (expire == null) return false;
 		if (!AntiXrayRevealPolicy.stillRevealed(System.currentTimeMillis(), expire,
 				AntiXrayRevealPolicy.REVEAL_TTL_MS)) {
-			revealed.remove(packedPos);
+			mine.remove(packedPos);
 			return false;
 		}
 		return true;
+	}
+
+	/**
+	 * Level-wide check: true when <em>any</em> player still holds a reveal here.
+	 * Used where the engine has no player context (the filler's own guard); the
+	 * per-player check above is what the chunk serializer uses.
+	 */
+	public static boolean isRevealedAnywhere(ServerLevel level, long packedPos) {
+		if (level == null) return false;
+		Map<UUID, Map<Long, Long>> byPlayer = REVEALED.get(level);
+		if (byPlayer == null || byPlayer.isEmpty()) return false;
+		long now = System.currentTimeMillis();
+		for (Map<Long, Long> mine : byPlayer.values()) {
+			Long expire = mine.get(packedPos);
+			if (expire == null) continue;
+			if (AntiXrayRevealPolicy.stillRevealed(now, expire, AntiXrayRevealPolicy.REVEAL_TTL_MS)) {
+				return true;
+			}
+		}
+		return false;
 	}
 
 	/** Drops reveals for a level that unloaded, so the map cannot grow forever. */
@@ -127,9 +184,16 @@ public final class AntiXrayUpdater {
 		if (level != null) REVEALED.remove(level);
 	}
 
+	/** Drops one player's reveals, so a logout does not leave a map behind. */
+	public static void forget(UUID player) {
+		if (player == null) return;
+		for (Map<UUID, Map<Long, Long>> byPlayer : REVEALED.values()) {
+			byPlayer.remove(player);
+		}
+	}
+
 	private static void prune(Map<Long, Long> revealed, long now) {
 		if (revealed.size() < 4096) return;
 		revealed.entrySet().removeIf(e -> e.getValue() <= now);
 	}
-
 }

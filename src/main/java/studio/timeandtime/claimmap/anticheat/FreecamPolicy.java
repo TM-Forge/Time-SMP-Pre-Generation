@@ -128,4 +128,26 @@ public final class FreecamPolicy {
 
 	/** How far past the reach limit counts as "the camera is elsewhere". */
 	public static final double CAMERA_MARGIN_BLOCKS = 1.0;
+
+	/**
+	 * A body that has not moved for a long time but whose client is still
+	 * sending look packets.
+	 *
+	 * <p>This is the fingerprint of a freecam that suppresses movement: the
+	 * camera flies, but the body is pinned where it took off. Vanilla play
+	 * never leaves the body at one coordinate for minutes while the view keeps
+	 * turning — walking, mining, swimming and even standing still to look
+	 * around all move the body (breathing, water, an ice slide, knockback).
+	 *
+	 * <p>Deliberately slower than the hover window and never used on its own to
+	 * kick: it is one more low-weight signal, because a player who parks their
+	 * camera while a farm runs legitimately produces the same body state.
+	 */
+	public static boolean isFrozenWithLivePackets(boolean supported, boolean blocked, boolean inGrace,
+			long frozenSeconds, long rotationAgeMs, int frozenLookSeconds) {
+		if (supported || blocked || inGrace) return false;
+		if (frozenLookSeconds < 30) return false;
+		if (frozenSeconds < frozenLookSeconds) return false;
+		return clientAlive(rotationAgeMs);
+	}
 }

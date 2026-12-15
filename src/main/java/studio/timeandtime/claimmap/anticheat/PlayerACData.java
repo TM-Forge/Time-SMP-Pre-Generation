@@ -116,6 +116,12 @@ public final class PlayerACData {
 	public volatile java.util.List<String> signHitKeys;
 	/** Probe cycles whose signs the client never answered (blocked on purpose). */
 	public int signSilentCycles;
+	/**
+	 * Last dimension seen by the probe driver. A freecam user usually switches
+	 * it on right after a portal or a /wo warp, so a new dimension triggers an
+	 * immediate re-probe instead of waiting for the next 5-minute cycle.
+	 */
+	public String signLastDimension;
 
 	public void grantGrace(long nowMs, long durationMs) {
 		long until = nowMs + durationMs;

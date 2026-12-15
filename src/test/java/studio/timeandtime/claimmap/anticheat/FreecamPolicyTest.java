@@ -116,4 +116,42 @@ class FreecamPolicyTest {
 				"exactly one block past the limit is not past it");
 		assertFalse(FreecamPolicy.isCameraDetached(7.5, 5.6, true), "grace is never a verdict");
 	}
+
+	/**
+	 * A body pinned in one spot for minutes while its client keeps talking is
+	 * the state a movement-suppressing freecam leaves behind (easy-freecam
+	 * keeps the body parked and never sends a position update).
+	 */
+	@Test
+	void aFrozenBodyWithALiveClientIsSuspicious() {
+		assertTrue(FreecamPolicy.isFrozenWithLivePackets(false, false, false, 300, 100, 120));
+	}
+
+	@Test
+	void aFrozenBodyWhoseClientWentQuietIsJustAlone() {
+		// No packets at all: disconnected, paused, or a phone in a pocket.
+		assertFalse(FreecamPolicy.isFrozenWithLivePackets(false, false, false, 300,
+				FreecamPolicy.ROTATION_ALIVE_MS + 1, 120));
+	}
+
+	@Test
+	void frozenLookNeverBeatsSupportOrGrace() {
+		assertFalse(FreecamPolicy.isFrozenWithLivePackets(true, false, false, 300, 100, 120),
+				"standing on a floor is not a freecam");
+		assertFalse(FreecamPolicy.isFrozenWithLivePackets(false, true, false, 300, 100, 120),
+				"a blocked body is not stalled");
+		assertFalse(FreecamPolicy.isFrozenWithLivePackets(false, false, true, 300, 100, 120),
+				"lag grace is never a verdict");
+	}
+
+	@Test
+	void frozenLookRespectsItsOwnWindow() {
+		assertFalse(FreecamPolicy.isFrozenWithLivePackets(false, false, false, 119, 100, 120));
+		assertTrue(FreecamPolicy.isFrozenWithLivePackets(false, false, false, 120, 100, 120));
+	}
+
+	@Test
+	void frozenLookCanBeTurnedOff() {
+		assertFalse(FreecamPolicy.isFrozenWithLivePackets(false, false, false, 9999, 100, 0));
+	}
 }
