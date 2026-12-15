@@ -31,11 +31,6 @@ public final class AntiXrayPalette {
 			Blocks.VAULT, Blocks.SHULKER_BOX
 	);
 
-	/** Water and lava — the freecam guard hides flooded mines and hidden pools. */
-	private static final Set<Block> HIDDEN_FLUIDS = Set.of(
-			Blocks.WATER, Blocks.LAVA
-	);
-
 	private static final Set<Block> REPLACEABLE_BASE = Set.of(
 			Blocks.STONE, Blocks.DEEPSLATE, Blocks.NETHERRACK,
 			Blocks.TUFF, Blocks.ANDESITE, Blocks.DIORITE, Blocks.GRANITE,
@@ -44,8 +39,6 @@ public final class AntiXrayPalette {
 
 	private final boolean[] hiddenOre;
 	private final boolean[] hiddenContainer;
-	private final boolean[] hiddenFluid;
-	private final boolean[] buildBlock;
 	private final boolean[] replaceableBase;
 	private final boolean[] opaqueOccluder;
 
@@ -57,8 +50,6 @@ public final class AntiXrayPalette {
 		int size = Block.BLOCK_STATE_REGISTRY.size();
 		this.hiddenOre = new boolean[size];
 		this.hiddenContainer = new boolean[size];
-		this.hiddenFluid = new boolean[size];
-		this.buildBlock = new boolean[size];
 		this.replaceableBase = new boolean[size];
 		this.opaqueOccluder = new boolean[size];
 
@@ -68,8 +59,6 @@ public final class AntiXrayPalette {
 			Block block = state.getBlock();
 			if (HIDDEN_ORES.contains(block)) hiddenOre[id] = true;
 			if (HIDDEN_CONTAINERS.contains(block)) hiddenContainer[id] = true;
-			if (HIDDEN_FLUIDS.contains(block)) hiddenFluid[id] = true;
-			if (looksLikeBuildBlock(block)) buildBlock[id] = true;
 			if (REPLACEABLE_BASE.contains(block)) replaceableBase[id] = true;
 			if (!state.isAir() && state.isSolidRender() && state.canOcclude()
 					&& state.getFluidState().isEmpty()
@@ -84,53 +73,10 @@ public final class AntiXrayPalette {
 		this.netherrack = Blocks.NETHERRACK.defaultBlockState();
 	}
 
-	/**
-	 * Name-based "player would build with this" test. Names are stable across
-	 * Minecraft releases, so no fragile {@code Blocks.*} constants are needed for
-	 * the long tail of building materials (planks, wool, concrete, bricks,
-	 * glass, metal blocks, furniture, and every stair/slab/wall variant).
-	 */
-	private static boolean looksLikeBuildBlock(Block block) {
-		String id = block.getDescriptionId();
-		int dot = id.lastIndexOf('.');
-		String p = dot >= 0 ? id.substring(dot + 1) : id;
-		return p.contains("planks")
-				|| p.endsWith("_log") || p.endsWith("_wood") || p.startsWith("stripped_")
-				|| p.endsWith("_wool") || p.contains("carpet")
-				|| p.contains("concrete")
-				|| p.contains("terracotta")
-				|| p.contains("glass")
-				|| p.contains("brick")
-				|| p.contains("purpur")
-				|| p.contains("prismarine")
-				|| p.contains("quartz")
-				|| p.contains("copper")
-				|| p.contains("stone_brick")
-				|| p.contains("polished_") || p.contains("chiseled_")
-				|| p.contains("smooth_") || p.contains("cut_")
-				|| p.contains("_stairs") || p.contains("_slab") || p.contains("_fence")
-				|| p.contains("_door") || p.contains("_trapdoor") || p.contains("_wall")
-				|| p.endsWith("_block")
-				|| p.contains("bookshelf") || p.contains("crafting") || p.contains("furnace")
-				|| p.contains("smoker") || p.contains("smithing") || p.contains("grindstone")
-				|| p.contains("loom") || p.contains("cartography") || p.contains("composter")
-				|| p.contains("anvil") || p.contains("beacon") || p.contains("conduit")
-				|| p.contains("lodestone") || p.contains("respawn_anchor") || p.contains("bell");
-	}
-
 	public boolean isHidden(BlockState state, boolean includeContainers) {
 		int id = Block.getId(state);
 		if (id < 0 || id >= hiddenOre.length) return false;
 		return hiddenOre[id] || (includeContainers && hiddenContainer[id]);
-	}
-
-	/** @return true when the freecam guard should consider hiding this block. */
-	public boolean isViewHidable(BlockState state, boolean includeBuilds, boolean includeFluids) {
-		int id = Block.getId(state);
-		if (id < 0 || id >= hiddenOre.length) return false;
-		if (hiddenOre[id] || hiddenContainer[id]) return true;
-		if (includeFluids && hiddenFluid[id]) return true;
-		return includeBuilds && buildBlock[id];
 	}
 
 	public boolean isContainer(BlockState state) {
@@ -141,11 +87,6 @@ public final class AntiXrayPalette {
 	public boolean isOpaque(BlockState state) {
 		int id = Block.getId(state);
 		return id >= 0 && id < opaqueOccluder.length && opaqueOccluder[id];
-	}
-
-	/** A cell the visibility flood-fill can pass through (not a full opaque cube). */
-	public boolean isPassable(BlockState state) {
-		return !isOpaque(state);
 	}
 
 	public BlockState baseStone(boolean isNether, int worldY) {

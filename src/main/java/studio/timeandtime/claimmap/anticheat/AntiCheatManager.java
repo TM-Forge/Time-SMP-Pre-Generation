@@ -20,6 +20,8 @@ import studio.timeandtime.claimmap.ClaimMapConfig;
 import studio.timeandtime.claimmap.DiscordBridge;
 
 import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
@@ -96,12 +98,105 @@ public final class AntiCheatManager {
 		long now = System.currentTimeMillis();
 		for (ServerPlayer p : server.getPlayerList().getPlayers()) {
 			PlayerACData d = players.get(p.getUUID());
-			if (d == null || d.vl <= 0) continue;
-			if (now - d.lastViolationMs >= 15_000L && now - d.lastDecayMs >= 15_000L) {
+			if (d != null && d.vl > 0
+					&& now - d.lastViolationMs >= 15_000L && now - d.lastDecayMs >= 15_000L) {
 				d.vl = Math.max(0, d.vl - 1);
 				d.lastDecayMs = now;
 			}
+			freecamTick(p, now);
+			signProbeTick(p, now);
 		}
+	}
+
+	// ---- Sign translation probe (MC-265322) --------------------------------
+
+	/** The configured probe keys, parsed once per call site (cheap split). */
+	private List<String> probeKeys() {
+		return SignProbe.parseKeys(config.antiCheatSignProbeKeys);
+	}
+
+	/**
+	 * Drives one probe cycle per player: first probe a few seconds after join,
+	 * then every {@code antiCheatSignProbeSeconds}, and a quick confirming
+	 * re-probe after a hit so two agreeing signs reach the kick threshold.
+	 * Runs on the server thread.
+	 */
+	private void signProbeTick(ServerPlayer p, long now) {
+		if (!config.antiCheatSignProbeEnabled || isExempt(p)) return;
+		PlayerACData d = data(p.getUUID());
+		if (d.signJoinMs == 0) {
+			d.signJoinMs = now;
+			d.signNextAtMs = now + SignProbe.JOIN_DELAY_MS;
+			return;
+		}
+		// A reply the client never sent: drop the probe and move on.
+		if (d.signPending != null && now - d.signPending.sentAtMs() >= SignProbe.REPLY_TIMEOUT_MS) {
+			d.signPending = null;
+			d.signNextAtMs = now + probeIntervalMs();
+			ClaimMap.LOGGER.info("[anticheat] {} did not answer the sign probe (blocked or still loading)",
+					p.getScoreboardName());
+			return;
+		}
+		// Consume a reply the network thread recorded.
+		SignProbe.Reply reply = d.signReply;
+		if (reply != null) {
+			d.signReply = null;
+			if (reply == SignProbe.Reply.HIT) {
+				String detail = signHitDetail(d);
+				d.signPending = null;
+				d.signNextAtMs = now + SignProbe.RETRY_AFTER_HIT_MS;
+				flag(p, "SignProbe", 10, detail, false);
+				return;
+			}
+			d.signPending = null;
+			d.signNextAtMs = now + probeIntervalMs();
+		}
+		if (d.signPending != null || now < d.signNextAtMs) return;
+
+		List<String> keys = probeKeys();
+		if (keys.isEmpty()) return;
+		// Round-robin batches of KEY_LINES so every configured key is asked.
+		int offset = d.signKeyOffset % keys.size();
+		List<String> batch = new ArrayList<>(SignProbe.KEY_LINES);
+		for (int i = 0; i < SignProbe.KEY_LINES; i++) {
+			batch.add(keys.get((offset + i) % keys.size()));
+		}
+		d.signKeyOffset = (offset + SignProbe.KEY_LINES) % keys.size();
+		SignProbe.Pending pending = SignProbe.send(p, batch);
+		if (pending == null) {
+			// No air block around (solid spawn, chunk not loaded): retry soon.
+			d.signNextAtMs = now + 5_000L;
+			return;
+		}
+		d.signPending = pending;
+	}
+
+	private long probeIntervalMs() {
+		int seconds = config.antiCheatSignProbeSeconds;
+		return seconds > 0 ? seconds * 1000L : Long.MAX_VALUE / 4;
+	}
+
+	private static String signHitDetail(PlayerACData d) {
+		SignProbe.Pending pending = d.signPending;
+		return pending == null ? "mod keybind resolved"
+				: "keys=" + String.join("|", pending.rawKeys());
+	}
+
+	/**
+	 * Records a sign reply from the network thread. Returns {@code true} when
+	 * the packet answers our probe, so the caller cancels vanilla handling —
+	 * the fake sign never existed server-side. Only thread-safe bookkeeping
+	 * happens here; the VL flag itself is raised later on the server thread.
+	 */
+	public boolean onSignReply(ServerPlayer player, BlockPos pos, List<String> lines) {
+		PlayerACData d = players.get(player.getUUID());
+		if (d == null) return false;
+		SignProbe.Pending pending = d.signPending;
+		if (pending == null || !pending.pos().equals(pos)) return false;
+		SignProbe.Reply reply = SignProbe.match(pending, lines);
+		if (reply == SignProbe.Reply.UNMATCHED) return false;
+		d.signReply = reply;
+		return true;
 	}
 
 	public void onPlayerQuit(UUID uuid) {
@@ -184,6 +279,10 @@ public final class AntiCheatManager {
 		if (isExempt(player)) return false;
 		long now = System.currentTimeMillis();
 		PlayerACData d = data(player.getUUID());
+		// Any look packet proves the client is alive and aiming: the freecam
+		// checks need it to tell a detached camera (keeps rotating while the
+		// body hangs) from a dead or stalled connection (stops rotating too).
+		if (hasRot) d.lastRotMs = now;
 		int ping = pingOf(player);
 		boolean lagSpike = ping >= HIGH_PING_MS;
 		if (lagSpike) d.grantGrace(now, 2_000L);
@@ -569,6 +668,33 @@ public final class AntiCheatManager {
 		return false;
 	}
 
+	/**
+	 * Placement reach: a block placed (or a chest/door used) beyond normal
+	 * reach. A freecam flies the camera to the target and leaves the body far
+	 * behind, so this catches the same distance ReachBreak does — right-click
+	 * was simply never checked before.
+	 */
+	public boolean onBlockUseAction(ServerPlayer player, BlockPos pos) {
+		if (isExempt(player) || pos == null) return false;
+		PlayerACData d = data(player.getUUID());
+		long now = System.currentTimeMillis();
+		int ping = pingOf(player);
+		if (ping >= HIGH_PING_MS) d.grantGrace(now, 2_000L);
+		if (d.inGrace(now)) return false;
+		double dist = player.getEyePosition().distanceTo(Vec3.atCenterOf(pos));
+		if (isDesync(dist)) return false;
+		if (!beyondBreakReach(dist, ping)) return false;
+		// One flag per 2s window (mirrors ReachBreak): a burst of stale packets
+		// must never push VL past the kick threshold in a single second.
+		if (now - d.useWindowStartMs >= 2_000L) {
+			d.useWindowStartMs = now;
+			d.useFlaggedThisWindow = false;
+		}
+		if (d.useFlaggedThisWindow) return false;
+		d.useFlaggedThisWindow = true;
+		return flag(player, "ReachUse", 6, String.format("dist=%.2f", dist), true);
+	}
+
 	public void onBlockBroken(ServerPlayer player, ServerLevel level, BlockPos pos, BlockState state) {
 		if (isExempt(player) || state == null) return;
 		PlayerACData d = data(player.getUUID());
@@ -618,6 +744,127 @@ public final class AntiCheatManager {
 				flag(player, "XRayRatio", 10, detail, false);
 			}
 		}
+	}
+
+	// ---- Freecam detection ---------------------------------------------------
+	// The camera and the body are one entity on the wire, so a detached camera
+	// is only visible as an impossible body: it hangs unsupported in the air,
+	// never moves, yet the client keeps answering with fresh look packets.
+	// View-only freecam with the body standing on the ground cannot be told
+	// apart from a player looking around; that case is only logged.
+
+	/** A look packet counts as "the client is alive" for this long (ms). */
+	public static final long ROTATION_ALIVE_MS = 3_000L;
+	/** Movement below this many blocks counts as standing still. */
+	static final double FROZEN_MOVE_SQR = 0.05 * 0.05;
+	/** Minimum gap between two FreecamHover flags (ms). */
+	private static final long FREECAM_FLAG_COOLDOWN_MS = 10_000L;
+
+	/**
+	 * Pure freecam-hover decision (unit-tested): a body that has hung
+	 * motionless and unsupported in the air for {@code hoverSeconds} while its
+	 * client still answers with rotation is a detached camera. A real player
+	 * cannot stay there, and a dead or stalled connection stops rotating too,
+	 * so neither case flags.
+	 */
+	public static boolean isFreecamHover(boolean supported, boolean blocked, boolean inGrace,
+			long frozenSeconds, long rotationAgeMs, int hoverSeconds) {
+		if (supported || blocked || inGrace) return false;
+		if (frozenSeconds < hoverSeconds) return false;
+		return rotationAgeMs <= ROTATION_ALIVE_MS;
+	}
+
+	/**
+	 * Pure idle-look decision (unit-tested): motionless for the whole idle
+	 * window while the view keeps turning. Never adds VL — log only, because
+	 * an honest player chatting while looking around looks the same.
+	 */
+	public static boolean isFreecamIdleLook(long frozenSeconds, long rotationAgeMs, int idleLogSeconds) {
+		return idleLogSeconds > 0 && frozenSeconds >= idleLogSeconds
+				&& rotationAgeMs <= ROTATION_ALIVE_MS;
+	}
+
+	/**
+	 * Pure support lookup (unit-tested): does any solid block sit in the
+	 * single block layer directly under the feet? The layer is
+	 * {@code floor(y - 0.001)}, so a body resting exactly on a block top
+	 * (feet at the top face) checks that block, while a body floating even
+	 * half a block higher lands on the empty layer at foot level and finds
+	 * nothing. The 1 mm margin absorbs float error in exact top-face poses.
+	 */
+	public static boolean anySupport(double x, double y, double z, java.util.function.Predicate<BlockPos> solid) {
+		int yb = (int) Math.floor(y - 0.001);
+		int x0 = (int) Math.floor(x - 0.3);
+		int x1 = (int) Math.floor(x + 0.3);
+		int z0 = (int) Math.floor(z - 0.3);
+		int z1 = (int) Math.floor(z + 0.3);
+		for (int xx = x0; xx <= x1; xx++) {
+			for (int zz = z0; zz <= z1; zz++) {
+				if (solid.test(new BlockPos(xx, yb, zz))) return true;
+			}
+		}
+		return false;
+	}
+
+	private void freecamTick(ServerPlayer p, long now) {
+		if (!config.antiCheatFreecamEnabled || isExempt(p)) return;
+		PlayerACData d = data(p.getUUID());
+
+		// Track the server-side body position (it only moves when the client
+		// sends a position packet, so a freecam that suppresses them freezes it).
+		double x = p.getX(), y = p.getY(), z = p.getZ();
+		String dim = p.level().dimension().toString();
+		if (d.frozenDimension == null || !d.frozenDimension.equals(dim)) {
+			d.frozenDimension = dim;
+			d.frozenX = x; d.frozenY = y; d.frozenZ = z;
+			d.frozenSinceMs = 0;
+			return;
+		}
+		double dx = x - d.frozenX, dy = y - d.frozenY, dz = z - d.frozenZ;
+		if (dx * dx + dy * dy + dz * dz > FROZEN_MOVE_SQR) {
+			d.frozenX = x; d.frozenY = y; d.frozenZ = z;
+			d.frozenSinceMs = 0;
+			return;
+		}
+		if (d.frozenSinceMs == 0) {
+			d.frozenSinceMs = now;
+			return;
+		}
+		long frozenSeconds = (now - d.frozenSinceMs) / 1000L;
+		int hoverSeconds = config.antiCheatFreecamHoverSeconds;
+		int idleLogSeconds = config.antiCheatFreecamIdleLogSeconds;
+		long rotationAge = d.lastRotMs == 0 ? Long.MAX_VALUE : now - d.lastRotMs;
+		// Cheap path: nothing can fire before the shorter of the two windows.
+		if (!isFreecamIdleLook(frozenSeconds, rotationAge, idleLogSeconds)
+				&& frozenSeconds < hoverSeconds) {
+			return;
+		}
+
+		// Idle-look monitor (log only): motionless while the view keeps turning.
+		if (isFreecamIdleLook(frozenSeconds, rotationAge, idleLogSeconds)
+				&& now - d.freecamLastIdleLogMs >= idleLogSeconds * 1000L) {
+			d.freecamLastIdleLogMs = now;
+			ClaimMap.LOGGER.info("[anticheat] {} idle-look {}s (rotation without movement, VL untouched)",
+					p.getScoreboardName(), frozenSeconds);
+		}
+
+		if (now - d.freecamLastFlagMs < FREECAM_FLAG_COOLDOWN_MS) return;
+		if (!p.level().hasChunkAt(p.blockPosition())) return;
+		boolean supported = anySupport(x, y, z, pos -> {
+			var level = p.level();
+			var state = level.getBlockState(pos);
+			return !state.isAir() && !state.getCollisionShape(level, pos).isEmpty();
+		});
+		// Legitimate reasons a body may hang motionless: riding, swimming,
+		// sleeping or gliding all keep the camera attached anyway.
+		boolean blocked = p.isPassenger() || p.isInWater() || p.isInLava()
+				|| p.isSleeping() || p.isFallFlying() || p.isDeadOrDying();
+		if (!isFreecamHover(supported, blocked, d.inGrace(now),
+				frozenSeconds, rotationAge, hoverSeconds)) {
+			return;
+		}
+		d.freecamLastFlagMs = now;
+		flag(p, "FreecamHover", 7, String.format("frozen=%ds rot=%dms", frozenSeconds, rotationAge), false);
 	}
 
 	// ---- VL & Enforcement ---------------------------------------------------

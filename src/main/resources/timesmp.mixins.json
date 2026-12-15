@@ -28,7 +28,6 @@
 		"PlayerListWhitelistMixin",
 		"ServerLoginPacketListenerImplMixin",
 		"PlayerListLobbyMixin",
-		"PlayerChunkSenderMixin",
 		"AntiXrayChunkPacketMixin",
 		"AntiXrayBlockBreakMixin",
 		"AntiCheatPacketMixin",

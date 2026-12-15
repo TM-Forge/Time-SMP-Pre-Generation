@@ -52,6 +52,37 @@ class ClaimMapConfigTest {
 	}
 
 	@Test
+	void freecamCheckAndSignProbeKeysLoadAndReplaceTheOldGuardKeys(@TempDir Path tmp) throws Exception {
+		Path file = tmp.resolve("timesmp.properties");
+		// An owner's file still carrying the removed anti-freecam guard keys:
+		// they must neither load nor be written back.
+		Files.writeString(file, """
+				antiFreecamEnabled=true
+				antiFreecamRadius=24
+				antiCheatFreecamEnabled=false
+				antiCheatFreecamHoverSeconds=25
+				antiCheatSignProbeSeconds=60
+				antiCheatSignProbeKeys=key.freecam.toggle, key.meteor-client.open-gui
+				""", StandardCharsets.UTF_8);
+
+		ClaimMapConfig c = new ClaimMapConfig(file);
+		c.load();
+
+		assertEquals(false, c.antiCheatFreecamEnabled);
+		assertEquals(25, c.antiCheatFreecamHoverSeconds);
+		assertEquals(60, c.antiCheatSignProbeSeconds);
+		assertEquals("key.freecam.toggle, key.meteor-client.open-gui", c.antiCheatSignProbeKeys);
+		// Defaults for the keys the file did not carry.
+		assertEquals(60, c.antiCheatFreecamIdleLogSeconds);
+		assertEquals(true, c.antiCheatSignProbeEnabled);
+
+		String saved = Files.readString(file, StandardCharsets.UTF_8);
+		assertFalse(saved.contains("antiFreecam"), saved);
+		assertTrue(saved.contains("antiCheatFreecamHoverSeconds=25"), saved);
+		assertTrue(saved.contains("antiCheatSignProbeKeys=key.freecam.toggle"), saved);
+	}
+
+	@Test
 	void writeRateSettingDefaultsAndRoundTrips(@TempDir Path tmp) throws Exception {
 		Path file = tmp.resolve("timesmp.properties");
 		ClaimMapConfig c = new ClaimMapConfig(file);

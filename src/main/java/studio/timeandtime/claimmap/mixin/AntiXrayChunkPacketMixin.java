@@ -1,7 +1,6 @@
 package studio.timeandtime.claimmap.mixin;
 
 import net.minecraft.network.protocol.game.ClientboundLevelChunkPacketData;
-import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.level.chunk.LevelChunk;
 import net.minecraft.world.level.chunk.LevelChunkSection;
 import org.spongepowered.asm.mixin.Mixin;
@@ -12,7 +11,6 @@ import org.spongepowered.asm.mixin.injection.Redirect;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import studio.timeandtime.claimmap.ClaimMap;
 import studio.timeandtime.claimmap.antixray.AntiXrayEngine;
-import studio.timeandtime.claimmap.antixray.ChunkSendContext;
 
 /**
  * Intercepts chunk packet serialization to obfuscate buried ores without
@@ -33,13 +31,12 @@ public abstract class AntiXrayChunkPacketMixin {
 			TIMESMP_OBFUSCATED.remove();
 			return;
 		}
-		ServerPlayer viewer = ChunkSendContext.viewer();
 		LevelChunkSection[] orig = chunk.getSections();
 		LevelChunkSection[] copy = new LevelChunkSection[orig.length];
 		boolean anyChanged = false;
 		for (int i = 0; i < orig.length; i++) {
 			try {
-				LevelChunkSection obf = engine.obfuscateSection(chunk, orig[i], i, viewer);
+				LevelChunkSection obf = engine.obfuscateSection(chunk, orig[i], i);
 				copy[i] = obf;
 				if (obf != orig[i]) anyChanged = true;
 			} catch (RuntimeException e) {

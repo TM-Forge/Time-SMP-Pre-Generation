@@ -1,7 +1,10 @@
 package studio.timeandtime.claimmap.mixin;
 
+import net.minecraft.core.BlockPos;
 import net.minecraft.network.protocol.game.ServerboundInteractPacket;
 import net.minecraft.network.protocol.game.ServerboundMovePlayerPacket;
+import net.minecraft.network.protocol.game.ServerboundSignUpdatePacket;
+import net.minecraft.network.protocol.game.ServerboundUseItemOnPacket;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.server.network.ServerGamePacketListenerImpl;
 import net.minecraft.world.entity.Entity;
@@ -39,6 +42,28 @@ public abstract class AntiCheatPacketMixin {
 		if (ac == null) return;
 		Entity target = player.level().getEntityOrPart(packet.entityId());
 		if (target != null && ac.onAttackEntity(player, target)) {
+			ci.cancel();
+		}
+	}
+
+	@Inject(method = "handleSignUpdate", at = @At("HEAD"), cancellable = true)
+	private void timesmp$onSignUpdate(ServerboundSignUpdatePacket packet, CallbackInfo ci) {
+		// Runs on the network thread: only thread-safe bookkeeping happens in
+		// onSignReply, and vanilla handling is skipped only when the reply is
+		// ours (the fake sign never existed server-side).
+		AntiCheatManager ac = ClaimMap.antiCheat();
+		if (ac == null) return;
+		if (ac.onSignReply(player, packet.pos(), packet.lines())) {
+			ci.cancel();
+		}
+	}
+
+	@Inject(method = "handleUseItemOn", at = @At("HEAD"), cancellable = true)
+	private void timesmp$onUseItemOn(ServerboundUseItemOnPacket packet, CallbackInfo ci) {
+		if (player == null || !player.level().getServer().isSameThread()) return;
+		AntiCheatManager ac = ClaimMap.antiCheat();
+		if (ac == null) return;
+		if (ac.onBlockUseAction(player, packet.hitResult().getBlockPos())) {
 			ci.cancel();
 		}
 	}

@@ -26,13 +26,13 @@ public final class AntiCheatCommands {
 									+ " §fkickVL=§e" + config.antiCheatKickVl
 									+ " §7| §6[Anti-Xray] §fenabled=§e" + config.antiXrayEnabled
 									+ " §fmode=§e" + config.antiXrayMode
-									+ " §fmaxY=§e" + config.antiXrayMaxY
-									+ " §7| §6[Anti-Freecam] §fenabled=§e" + config.antiFreecamEnabled
-									+ " §fradius=§e" + config.antiFreecamRadius
-									+ " §fresend=§e" + config.antiFreecamResendDistance
-									+ " §fbuilds=§e" + config.antiFreecamHideBuilds
-									+ " §ffluids=§e" + config.antiFreecamHideFluids
-									+ " §ffillAir=§e" + config.antiFreecamFillAir), false);
+									+ " §fmaxY=§e" + config.antiXrayMaxY), false);
+					ctx.getSource().sendSuccess(() -> Component.literal(
+							"§6[Anti-Freecam] §fchecks=§e" + (config.antiCheatFreecamEnabled ? "on" : "off")
+									+ " §fhover=§e" + config.antiCheatFreecamHoverSeconds + "s"
+									+ " §fidleLog=§e" + config.antiCheatFreecamIdleLogSeconds + "s"
+									+ " §7| §6[Sign-Probe] §fenabled=§e" + config.antiCheatSignProbeEnabled
+									+ " §fevery=§e" + config.antiCheatSignProbeSeconds + "s"), false);
 					return 1;
 				}))
 				.then(Commands.literal("freecam")
@@ -43,10 +43,11 @@ public final class AntiCheatCommands {
 										ctx.getSource().sendFailure(Component.literal("§cใช้ได้เฉพาะ on | off"));
 										return 0;
 									}
-									config.antiFreecamEnabled = s.equals("on");
+									config.antiCheatFreecamEnabled = s.equals("on");
 									config.save();
 									ctx.getSource().sendSuccess(() -> Component.literal(
-											"§a[Anti-Freecam] " + (config.antiFreecamEnabled ? "เปิด" : "ปิด")), true);
+											"§a[Anti-Freecam] เช็คพฤติกรรม "
+													+ (config.antiCheatFreecamEnabled ? "เปิด" : "ปิด")), true);
 									return 1;
 								})))
 				.then(Commands.literal("mode")

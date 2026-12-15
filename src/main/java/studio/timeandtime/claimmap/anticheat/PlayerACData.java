@@ -53,6 +53,30 @@ public final class PlayerACData {
 	public int stoneMined;
 	public long lastMiningAlertMs;
 
+	// Interaction reach (block placement / container use)
+	public long useWindowStartMs;
+	public boolean useFlaggedThisWindow;
+
+	// Freecam detection
+	/** Last rotation-bearing movement packet (0 = none since join). */
+	public long lastRotMs;
+	/** When the server-side body position last changed (0 = not frozen). */
+	public long frozenSinceMs;
+	public String frozenDimension;
+	public double frozenX;
+	public double frozenY;
+	public double frozenZ;
+	public long freecamLastFlagMs;
+	public long freecamLastIdleLogMs;
+
+	// Sign translation probe (volatile: written from the network thread when
+	// the reply arrives, consumed on the server thread in tick)
+	public long signJoinMs;
+	public long signNextAtMs;
+	public int signKeyOffset;
+	public volatile SignProbe.Pending signPending;
+	public volatile SignProbe.Reply signReply;
+
 	public void grantGrace(long nowMs, long durationMs) {
 		long until = nowMs + durationMs;
 		if (until > graceUntilMs) graceUntilMs = until;

@@ -66,6 +66,49 @@ class AntiCheatAndXrayTest {
 	}
 
 	@Test
+	void freecamHoverNeedsAnUnsupportedFrozenBodyStillAiming() {
+		// The real signal: floating, motionless past the window, client alive.
+		assertTrue(AntiCheatManager.isFreecamHover(false, false, false, 10, 500, 10));
+		// Not frozen long enough yet.
+		assertFalse(AntiCheatManager.isFreecamHover(false, false, false, 9, 500, 10));
+		// Standing on something = an honest player looking around.
+		assertFalse(AntiCheatManager.isFreecamHover(true, false, false, 60, 500, 10));
+		// Riding, swimming or sleeping keep a body in place legitimately.
+		assertFalse(AntiCheatManager.isFreecamHover(false, true, false, 60, 500, 10));
+		// Grace after a lag spike or teleport.
+		assertFalse(AntiCheatManager.isFreecamHover(false, false, true, 60, 500, 10));
+		// A dead or stalled connection stops sending look packets — never flag.
+		assertFalse(AntiCheatManager.isFreecamHover(false, false, false, 60,
+				AntiCheatManager.ROTATION_ALIVE_MS + 1, 10));
+		// No rotation packet at all since join.
+		assertFalse(AntiCheatManager.isFreecamHover(false, false, false, 60,
+				Long.MAX_VALUE, 10));
+	}
+
+	@Test
+	void freecamIdleLookIsLogOnlyAndWindowGated() {
+		assertTrue(AntiCheatManager.isFreecamIdleLook(60, 200, 60));
+		assertFalse(AntiCheatManager.isFreecamIdleLook(59, 200, 60));
+		// 0 disables the monitor entirely.
+		assertFalse(AntiCheatManager.isFreecamIdleLook(600, 200, 0));
+		// Stalled connection: rotation stopped, so this is not a look-around.
+		assertFalse(AntiCheatManager.isFreecamIdleLook(60, 10_000, 60));
+	}
+
+	@Test
+	void supportProbeChecksTheSlabDirectlyUnderTheFeet() {
+		// A body resting exactly on a block top (feet at y=64) checks y=63.
+		assertTrue(AntiCheatManager.anySupport(8.5, 64.0, 8.5, pos -> pos.getY() == 63));
+		// Floating even half a block higher finds nothing under the feet.
+		assertFalse(AntiCheatManager.anySupport(8.5, 64.5, 8.5, pos -> pos.getY() == 63));
+		// Nothing anywhere in the slab under the feet.
+		assertFalse(AntiCheatManager.anySupport(8.5, 64.0, 8.5, pos -> false));
+		// A support anywhere in the 0.6-wide footprint counts (edge of a block).
+		assertTrue(AntiCheatManager.anySupport(8.5, 64.0, 8.5, pos ->
+				pos.getX() == 8 && pos.getZ() == 8 && pos.getY() == 63));
+	}
+
+	@Test
 	void revealAroundSkipsPositionsOutsideBuildHeight() {
 		// Overworld range is -64..319. Breaking a block at y=-63 used to scan
 		// down to y=-66 and crash ChunkHolder.blockChanged with

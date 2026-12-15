@@ -460,7 +460,6 @@ public class ClaimMap implements ModInitializer {
 					// the world-position save registered by WorldSpawnProtection.
 					try {
 						if (staticAntiCheat != null) staticAntiCheat.onPlayerQuit(handler.player.getUUID());
-						if (staticAntiXray != null) staticAntiXray.onPlayerQuit(handler.player.getUUID());
 						if (staticEvents != null) staticEvents.logPlayer(handler.player, "QUIT", "disconnected");
 						if (staticCombatTag != null) staticCombatTag.killIfTagged(handler.player, "ออกจากเกม");
 					} catch (Exception e) {
@@ -480,7 +479,6 @@ public class ClaimMap implements ModInitializer {
 			if (heldPriceTicker != null) heldPriceTicker.tick(srv);
 			if (orders != null) orders.pruneHistory(System.currentTimeMillis());
 			if (staticAntiCheat != null) staticAntiCheat.tick(srv);
-			if (staticAntiXray != null) staticAntiXray.tick(srv);
 			if (staticCombatTag != null) staticCombatTag.tick(srv);
 			if (duelManager != null) duelManager.tick(srv);
 			if (staticPlaytime != null) staticPlaytime.tick(srv);

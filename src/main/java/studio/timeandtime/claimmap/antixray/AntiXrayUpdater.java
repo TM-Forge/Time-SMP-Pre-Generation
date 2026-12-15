@@ -27,10 +27,6 @@ public final class AntiXrayUpdater {
 		if (level == null || center == null || radius < 1) return;
 		var cfg = ClaimMap.activeConfig();
 		if (cfg == null || !cfg.antiXrayEnabled || cfg.antiXrayMode <= 0) return;
-		// A mined/exploded block can open or seal the region the freecam guard
-		// reasons about; let viewers near it re-send their chunks with fresh fill.
-		AntiXrayEngine engine = ClaimMap.antiXray();
-		if (engine != null) engine.onBlockChanged(level, center);
 		int r = Math.min(3, radius);
 		int minY = level.getMinY();
 		int maxY = level.getMaxY();
