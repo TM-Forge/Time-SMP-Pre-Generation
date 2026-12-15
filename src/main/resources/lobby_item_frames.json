@@ -1,0 +1,135 @@
+[
+ {
+  "x": 20.5,
+  "y": 72.5,
+  "z": -17.969,
+  "rotation": 0,
+  "item": {
+   "id": "minecraft:potion",
+   "count": 1,
+   "components": {
+    "minecraft:potion_contents": {
+     "potion": "minecraft:long_night_vision"
+    }
+   }
+  }
+ },
+ {
+  "x": 19.969,
+  "y": 72.5,
+  "z": -18.5,
+  "rotation": 0,
+  "item": {
+   "id": "minecraft:potion",
+   "count": 1,
+   "components": {
+    "minecraft:potion_contents": {
+     "potion": "minecraft:long_night_vision"
+    }
+   }
+  }
+ },
+ {
+  "x": 26.5,
+  "y": 66.5,
+  "z": -30.969,
+  "rotation": 0,
+  "item": {
+   "id": "minecraft:milk_bucket",
+   "count": 1
+  }
+ },
+ {
+  "x": 27.5,
+  "y": 69.5,
+  "z": -30.969,
+  "rotation": 0,
+  "item": {
+   "id": "minecraft:clock",
+   "count": 1
+  }
+ },
+ {
+  "x": 27.5,
+  "y": 66.5,
+  "z": -30.969,
+  "rotation": 0,
+  "item": {
+   "id": "minecraft:potion",
+   "count": 1,
+   "components": {
+    "minecraft:potion_contents": {
+     "potion": "minecraft:awkward"
+    }
+   }
+  }
+ },
+ {
+  "x": 28.5,
+  "y": 69.5,
+  "z": -30.969,
+  "rotation": 0,
+  "item": {
+   "id": "minecraft:totem_of_undying",
+   "count": 1
+  }
+ },
+ {
+  "x": 28.5,
+  "y": 66.5,
+  "z": -30.969,
+  "rotation": 0,
+  "item": {
+   "id": "minecraft:potion",
+   "count": 1,
+   "components": {
+    "minecraft:potion_contents": {
+     "potion": "minecraft:long_fire_resistance"
+    }
+   }
+  }
+ },
+ {
+  "x": 29.5,
+  "y": 66.5,
+  "z": -30.969,
+  "rotation": 0,
+  "item": {
+   "id": "minecraft:potion",
+   "count": 1,
+   "components": {
+    "minecraft:potion_contents": {
+     "potion": "minecraft:strong_swiftness"
+    }
+   }
+  }
+ },
+ {
+  "x": 30.5,
+  "y": 66.5,
+  "z": -30.969,
+  "rotation": 0,
+  "item": {
+   "id": "minecraft:potion",
+   "count": 1,
+   "components": {
+    "minecraft:potion_contents": {
+     "potion": "minecraft:strong_healing"
+    }
+   }
+  }
+ },
+ {
+  "x": 46.5,
+  "y": 67.5,
+  "z": -46.969,
+  "rotation": 0,
+  "item": {
+   "id": "minecraft:pufferfish",
+   "count": 1,
+   "components": {
+    "minecraft:custom_name": "เสี่ยโต้ย"
+   }
+  }
+ }
+]

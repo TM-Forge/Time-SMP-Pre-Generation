@@ -50,7 +50,17 @@ public final class LobbyDecorationGuard {
 
 	/** frame UUID -> what the frame is decorated with. */
 	private final Map<UUID, FrameDeco> remembered = new HashMap<>();
+	/** The map's own decoration, loaded from the bundled manifest. */
+	private final List<LobbyFrameManifest.Entry> manifest;
 	private int counter;
+
+	public LobbyDecorationGuard() {
+		this(LobbyFrameManifest.load());
+	}
+
+	public LobbyDecorationGuard(List<LobbyFrameManifest.Entry> manifest) {
+		this.manifest = manifest == null ? List.of() : manifest;
+	}
 
 	public void tick(MinecraftServer server) {
 		if (++counter < SWEEP_INTERVAL_TICKS) return;
@@ -59,7 +69,7 @@ public final class LobbyDecorationGuard {
 		ServerLevel lobby = lobbyOf(server);
 		if (lobby == null) return;
 		List<ItemFrame> frames = liveFrames(lobby);
-		restoreFrames(frames);
+		restoreFrames(lobby, frames);
 		clearArrowDrops(lobby);
 		takeBackStolen(lobby, frames);
 		prune(frames);
@@ -84,15 +94,32 @@ public final class LobbyDecorationGuard {
 	}
 
 	/** Refill every frame that no longer holds the item it was placed with. */
-	private void restoreFrames(List<ItemFrame> frames) {
+	private void restoreFrames(ServerLevel lobby, List<ItemFrame> frames) {
+		var access = lobby.registryAccess();
 		for (ItemFrame frame : frames) {
 			ItemStack held = frame.getItem();
 			UUID id = frame.getUUID();
+			// The map's manifest is authoritative: it survives a restart, while
+			// the in-memory map only knows frames that were intact this session.
+			// A frame emptied before the last restart used to stay empty forever.
+			LobbyFrameManifest.Entry entry = LobbyFrameManifest.find(manifest,
+					frame.getX(), frame.getY(), frame.getZ());
 			if (!held.isEmpty()) {
-				// The frame is fixed, so its contents only change when someone meddles:
-				// the first time a frame is seen intact, that is its decoration.
 				remembered.computeIfAbsent(id, k -> new FrameDeco(held.copy(), frame.getRotation()));
 				continue;
+			}
+			if (entry != null) {
+				var restored = ItemCodecs.decode(entry.item().toString(), access);
+				if (restored.isPresent()) {
+					frame.setItem(restored.get());
+					frame.setRotation(entry.rotation());
+					remembered.put(id, new FrameDeco(restored.get().copy(), entry.rotation()));
+					ClaimMap.LOGGER.info("[lobby] Restored the item frame at {} to {}",
+							describe(frame.blockPosition()), ItemCodecs.idOf(restored.get()));
+					continue;
+				}
+				ClaimMap.LOGGER.warn("[lobby] Manifest item {} at {} did not decode",
+						entry.item().get("id"), describe(frame.blockPosition()));
 			}
 			FrameDeco deco = remembered.get(id);
 			if (deco == null || deco.stack().isEmpty()) continue;
