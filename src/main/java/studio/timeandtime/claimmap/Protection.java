@@ -42,8 +42,6 @@ import java.util.concurrent.ConcurrentHashMap;
  * while allowing placing/breaking temporary blocks and iron bars.
  */
 public final class Protection {
-	private static final Component DENY = Component.literal("Protected area! Only the owner and members can do that here.");
-	private static final Component DENY_END_COMMON = Component.literal("§cพื้นที่ส่วนกลางเกาะมังกร (The End): ไม่สามารถขุดบล็อกธรรมชาติได้!");
 	private static final long DENY_COOLDOWN_MS = 2000L;
 
 	private final RegionManager regions;
@@ -166,8 +164,19 @@ public final class Protection {
 	}
 
 	private InteractionResult onUseItem(Player player, Level level, InteractionHand hand) {
+		ItemStack held = player.getItemInHand(hand);
+		// No fishing in the lobby: it is a menu, and a rod would let anyone pull
+		// loot (or a player) out of the decorative water.
+		if (level != null && studio.timeandtime.claimmap.world.WorldManager.isLobby(level)
+				&& !player.isCreative() && !isAdmin(player)
+				&& held.getItem() instanceof net.minecraft.world.item.FishingRodItem) {
+			if (player instanceof ServerPlayer sp) {
+				sendDeny(sp, "§c[lobby] ตกปลาในล็อบบี้ไม่ได้");
+			}
+			return InteractionResult.FAIL;
+		}
 		if (isAdmin(player)) return InteractionResult.PASS;
-		if (!isFluidFireItem(player.getItemInHand(hand))) return InteractionResult.PASS;
+		if (!isFluidFireItem(held)) return InteractionResult.PASS;
 		if (level != null && EndArenaManager.isMainIsland(level, player.blockPosition())) {
 			if (endArena != null) {
 				endArena.recordPlaced(player.blockPosition());
@@ -221,8 +230,8 @@ public final class Protection {
 		if (EndArenaManager.isMainIsland(level, victim.blockPosition())) return true;
 		RegionManager.CellData cell = regions.get(regions.cellIdAt(level, victim.getBlockX(), victim.getBlockZ()));
 		if (cell == null || cell.pvp) return true;
-		attacker.sendSystemMessage(Component.literal(
-				"§cเขต " + cell.id + " ปิด PvP อยู่ (เจ้าของเขตสามารถเปิดได้จากเมนูจัดการเขต)"));
+		String why = "§cเขต " + cell.id + " ปิด PvP อยู่";
+		sendDeny(attacker, why);
 		return false;
 	}
 
@@ -251,12 +260,9 @@ public final class Protection {
 	}
 
 	private void denyEnd(Player player) {
-		String uuid = player.getUUID().toString();
-		long now = System.currentTimeMillis();
-		Long last = lastDeny.get(uuid);
-		if (last == null || now - last > DENY_COOLDOWN_MS) {
-			lastDeny.put(uuid, now);
-			player.sendSystemMessage(DENY_END_COMMON);
+		// Action bar only: protection notices are transient status, not chat.
+		if (player instanceof ServerPlayer sp) {
+			sendDeny(sp, "§cพื้นที่ส่วนกลางเกาะมังกร (The End): ขุดบล็อกธรรมชาติไม่ได้");
 		}
 	}
 
@@ -268,13 +274,23 @@ public final class Protection {
 	}
 
 	private void deny(Player player) {
-		// The lobby is protected by design: don't nag players with a chat message there.
+		if (!(player instanceof ServerPlayer sp)) return;
+		// The lobby is protected by design: don't nag players there.
 		if (studio.timeandtime.claimmap.world.WorldManager.isLobby(player.level())) return;
+		sendDeny(sp, "§cพื้นที่นี้มีการคุ้มครอง — เจ้าของเขตเท่านั้นที่ทำได้");
+	}
+
+	/**
+	 * Shows a protection notice on the action bar instead of chat. One message
+	 * per player per cooldown, so spam-clicking a protected block cannot flood
+	 * the overlay.
+	 */
+	private void sendDeny(ServerPlayer player, String text) {
 		long now = System.currentTimeMillis();
 		String key = player.getUUID().toString();
 		Long last = lastDeny.get(key);
 		if (last != null && now - last < DENY_COOLDOWN_MS) return;
 		lastDeny.put(key, now);
-		player.sendSystemMessage(DENY);
+		ActionBar.send(player, text);
 	}
 }

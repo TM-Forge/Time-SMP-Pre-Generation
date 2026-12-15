@@ -1,0 +1,166 @@
+package studio.timeandtime.claimmap;
+
+import net.minecraft.core.BlockPos;
+import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.decoration.ItemFrame;
+import net.minecraft.world.entity.item.ItemEntity;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
+
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+
+/**
+ * Keeps the lobby's fixed decoration as decoration.
+ *
+ * <p>Four rules, all limited to the lobby dimension:
+ *
+ * <ul>
+ *   <li><b>Item frames put their item back.</b> The lobby map hangs framed items
+ *   as decoration, one per build. {@link Protection} already refuses to let a
+ *   player take one, but an arrow, an explosion or a broken frame can still empty
+ *   it. The guard remembers what each frame held and refills any frame that lost
+ *   its item, so a decoration can never be harvested.</li>
+ *   <li><b>Projectiles leave no loot.</b> An arrow shot in the lobby lands on the
+ *   floor as an {@link ItemEntity} anyone could pick up, so those drops are
+ *   removed.</li>
+ *   <li><b>A stolen decoration is taken back.</b> If a player is holding an item a
+ *   lobby frame is decorated with, that stack is cleared from the inventory.</li>
+ *   <li><b>Admins are untouched.</b> Creative players are the ones arranging the
+ *   lobby, so every rule skips them.</li>
+ * </ul>
+ *
+ * <p>Nothing here touches other worlds, containers, or the main world: the lobby
+ * is a menu, not a place to own things.
+ */
+public final class LobbyDecorationGuard {
+	/** How often the guard runs. A second refills a frame before a player can walk
+	 * away with its item, and costs one pass over the lobby's entities. */
+	private static final int SWEEP_INTERVAL_TICKS = 20;
+
+	/** A frame's decoration: the stack it must hold and how it was turned. */
+	private record FrameDeco(ItemStack stack, int rotation) {
+	}
+
+	/** frame UUID -> what the frame is decorated with. */
+	private final Map<UUID, FrameDeco> remembered = new HashMap<>();
+	private int counter;
+
+	public void tick(MinecraftServer server) {
+		if (++counter < SWEEP_INTERVAL_TICKS) return;
+		counter = 0;
+		if (server == null) return;
+		ServerLevel lobby = lobbyOf(server);
+		if (lobby == null) return;
+		List<ItemFrame> frames = liveFrames(lobby);
+		restoreFrames(frames);
+		clearArrowDrops(lobby);
+		takeBackStolen(lobby, frames);
+		prune(frames);
+	}
+
+	/** The lobby level of this server, or {@code null} while it is unloaded. */
+	private static ServerLevel lobbyOf(MinecraftServer server) {
+		ClaimMap mod = ClaimMap.instance();
+		if (mod == null || mod.worldManager() == null) return null;
+		ServerLevel lobby = mod.worldManager().getLobbyLevel();
+		return lobby != null && studio.timeandtime.claimmap.world.WorldManager.isLobby(lobby) ? lobby : null;
+	}
+
+	private static List<ItemFrame> liveFrames(ServerLevel lobby) {
+		List<ItemFrame> frames = new ArrayList<>();
+		for (Entity entity : lobby.getAllEntities()) {
+			if (entity instanceof ItemFrame frame && frame.isAlive() && !frame.isRemoved()) {
+				frames.add(frame);
+			}
+		}
+		return frames;
+	}
+
+	/** Refill every frame that no longer holds the item it was placed with. */
+	private void restoreFrames(List<ItemFrame> frames) {
+		for (ItemFrame frame : frames) {
+			ItemStack held = frame.getItem();
+			UUID id = frame.getUUID();
+			if (!held.isEmpty()) {
+				// The frame is fixed, so its contents only change when someone meddles:
+				// the first time a frame is seen intact, that is its decoration.
+				remembered.computeIfAbsent(id, k -> new FrameDeco(held.copy(), frame.getRotation()));
+				continue;
+			}
+			FrameDeco deco = remembered.get(id);
+			if (deco == null || deco.stack().isEmpty()) continue;
+			frame.setItem(deco.stack().copy());
+			frame.setRotation(deco.rotation());
+			ClaimMap.LOGGER.info("[lobby] Refilled the item frame at {} with {}",
+					describe(frame.blockPosition()), deco.stack().getItem());
+		}
+	}
+
+	/**
+	 * An arrow (or the tipped and spectral variants) lying in the lobby was shot
+	 * there: the map ships no loose arrows, and a player cannot drop one because
+	 * the lobby inventory is not theirs to fill.
+	 */
+	private static void clearArrowDrops(ServerLevel lobby) {
+		List<ItemEntity> drops = new ArrayList<>();
+		for (Entity entity : lobby.getAllEntities()) {
+			if (entity instanceof ItemEntity item && item.isAlive() && !item.isRemoved()
+					&& LobbyDecorPolicy.isArrowDrop(item.getItem())) {
+				drops.add(item);
+			}
+		}
+		for (ItemEntity item : drops) {
+			item.discard();
+		}
+		if (!drops.isEmpty()) {
+			ClaimMap.LOGGER.info("[lobby] Removed {} arrow drop(s)", drops.size());
+		}
+	}
+
+	/**
+	 * A player holding a lobby decoration took it before the frame could be
+	 * refilled. Only the decorated stacks are cleared, so nothing else a player
+	 * happens to carry in the lobby is touched.
+	 */
+	private void takeBackStolen(ServerLevel lobby, List<ItemFrame> frames) {
+		if (remembered.isEmpty()) return;
+		List<ItemStack> decorations = new ArrayList<>(remembered.size());
+		for (FrameDeco deco : remembered.values()) decorations.add(deco.stack());
+		for (ServerPlayer player : lobby.getServer().getPlayerList().getPlayers()) {
+			if (player.level() != lobby || player.isCreative()) continue;
+			var inventory = player.getInventory();
+			boolean cleared = false;
+			for (int slot = 0; slot < inventory.getContainerSize(); slot++) {
+				ItemStack stack = inventory.getItem(slot);
+				if (!LobbyDecorPolicy.isLobbyDecoration(stack, decorations)) continue;
+				inventory.setItem(slot, ItemStack.EMPTY);
+				cleared = true;
+			}
+			if (cleared) {
+				player.inventoryMenu.sendAllDataToRemote();
+				ActionBar.send(player, "§c[ล็อบบี้] ของตกแต่งล็อบบี้ถูกเก็บคืนแล้ว");
+				ClaimMap.LOGGER.info("[lobby] Took a decoration back from {}",
+						player.getScoreboardName());
+			}
+		}
+	}
+
+	/** Forget frames that no longer exist, so the map cannot grow forever. */
+	private void prune(List<ItemFrame> frames) {
+		if (remembered.size() <= frames.size()) return;
+		List<UUID> live = new ArrayList<>(frames.size());
+		for (ItemFrame frame : frames) live.add(frame.getUUID());
+		remembered.keySet().removeIf(id -> !live.contains(id));
+	}
+
+	private static String describe(BlockPos pos) {
+		return pos.getX() + "," + pos.getY() + "," + pos.getZ();
+	}
+}

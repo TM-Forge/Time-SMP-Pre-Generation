@@ -130,6 +130,13 @@ public final class WorldManager {
 	private int tickCounter;
 	private RealWorldSync.Weather lastAppliedWeather;
 	private long lastWeatherAppliedTick;
+	/**
+	 * The weather each player was last told about, as {@code level dimension -> raining}.
+	 * The client keeps one rain state for the whole session, so a player who leaves
+	 * the lobby must be re-sent the main world's weather — otherwise the lobby's rain
+	 * follows them into the overworld.
+	 */
+	private final java.util.Map<java.util.UUID, String> lastSentWeather = new java.util.concurrent.ConcurrentHashMap<>();
 
 	public void attachTeleports(studio.timeandtime.claimmap.TeleportManager teleports) {
 		this.teleports = teleports;
@@ -395,7 +402,7 @@ public final class WorldManager {
 		}
 		if (s.getTickCount() % 20 == 0) {
 			syncLobbyClock();
-			applyLobbyWeather();
+			syncPlayerWeather();
 		}
 		int now = s.getTickCount();
 		for (WorldDefinition def : new ArrayList<>(worlds.values())) {
@@ -1084,54 +1091,57 @@ public final class WorldManager {
 	}
 
 	/**
-	 * Sends the real-world weather fetched by {@link RealWorldSync} ONLY to
-	 * players currently inside the lobby (via per-player weather packets),
-	 * without mutating the server-wide vanilla weather shared by main/find.
+	 * Tells every player the weather of the level they are standing in.
+	 *
+	 * <p>The client keeps a single rain state for the session, so "lobby only"
+	 * weather cannot be done by sending packets to lobby players alone: the moment
+	 * someone walks back to the main world they keep the lobby's rain until
+	 * something re-syncs them. This walks all players each second and sends the
+	 * level's own state whenever it differs from what that player was last told.
+	 *
+	 * <p>Only the lobby is driven by the real-world feed; the main world and every
+	 * managed world keep their own vanilla weather.
 	 */
-	private void applyLobbyWeather() {
-		if (!config.lobbyWeather) return;
+	private void syncPlayerWeather() {
 		MinecraftServer s = server;
 		if (s == null || stopping) return;
-		WorldDefinition def;
-		synchronized (worlds) {
-			def = worlds.get("lobby");
-		}
-		if (def == null || !def.loaded()) return;
-		ServerLevel level = def.level;
-		if (level == null) return;
-		RealWorldSync.Weather next = realWorld.weather();
-		if (!realWorld.weatherKnown()) return;
-		boolean changed = next != lastAppliedWeather || lastWeatherAppliedTick == 0L;
-		if (!changed && s.getTickCount() - lastWeatherAppliedTick < 100L) {
-			return;
-		}
-		try {
-			float rainLevel = next == RealWorldSync.Weather.CLEAR ? 0.0f : 1.0f;
-			float thunderLevel = next == RealWorldSync.Weather.THUNDER ? 1.0f : 0.0f;
-			var statePkt = new net.minecraft.network.protocol.game.ClientboundGameEventPacket(
-					next == RealWorldSync.Weather.CLEAR
-							? net.minecraft.network.protocol.game.ClientboundGameEventPacket.STOP_RAINING
-							: net.minecraft.network.protocol.game.ClientboundGameEventPacket.START_RAINING,
-					0.0f);
-			var rainPkt = new net.minecraft.network.protocol.game.ClientboundGameEventPacket(
-					net.minecraft.network.protocol.game.ClientboundGameEventPacket.RAIN_LEVEL_CHANGE,
-					rainLevel);
-			var thunderPkt = new net.minecraft.network.protocol.game.ClientboundGameEventPacket(
-					net.minecraft.network.protocol.game.ClientboundGameEventPacket.THUNDER_LEVEL_CHANGE,
-					thunderLevel);
-			for (ServerPlayer sp : level.players()) {
-				sp.connection.send(statePkt);
-				sp.connection.send(rainPkt);
-				sp.connection.send(thunderPkt);
+		RealWorldSync.Weather real = realWorld.weather();
+		boolean realKnown = config.lobbyWeather && realWorld.weatherKnown();
+		for (ServerPlayer player : s.getPlayerList().getPlayers()) {
+			ServerLevel level = (ServerLevel) player.level();
+			boolean raining;
+			boolean thundering;
+			if (isLobby(level)) {
+				if (!realKnown) continue;
+				raining = real != RealWorldSync.Weather.CLEAR;
+				thundering = real == RealWorldSync.Weather.THUNDER;
+			} else {
+				var data = level.getWeatherData();
+				raining = data.isRaining();
+				thundering = data.isThundering();
 			}
-			lastAppliedWeather = next;
-			lastWeatherAppliedTick = s.getTickCount();
-			if (changed) {
-				LOGGER.info("[worlds] Lobby-only weather set to {} (real weather code {})", next, realWorld.weatherCode());
+			String key = level.dimension().toString() + (raining ? ":rain" : ":clear")
+					+ (thundering ? ":thunder" : "");
+			if (key.equals(lastSentWeather.get(player.getUUID()))) continue;
+			try {
+				player.connection.send(new net.minecraft.network.protocol.game.ClientboundGameEventPacket(
+						raining ? net.minecraft.network.protocol.game.ClientboundGameEventPacket.START_RAINING
+								: net.minecraft.network.protocol.game.ClientboundGameEventPacket.STOP_RAINING,
+						0.0f));
+				player.connection.send(new net.minecraft.network.protocol.game.ClientboundGameEventPacket(
+						net.minecraft.network.protocol.game.ClientboundGameEventPacket.RAIN_LEVEL_CHANGE,
+						raining ? 1.0f : 0.0f));
+				player.connection.send(new net.minecraft.network.protocol.game.ClientboundGameEventPacket(
+						net.minecraft.network.protocol.game.ClientboundGameEventPacket.THUNDER_LEVEL_CHANGE,
+						thundering ? 1.0f : 0.0f));
+				lastSentWeather.put(player.getUUID(), key);
+			} catch (Throwable e) {
+				LOGGER.warn("[worlds] Could not send weather to {}: {}",
+						player.getScoreboardName(), e.getMessage());
 			}
-		} catch (Throwable e) {
-			LOGGER.warn("[worlds] Could not apply lobby weather: {}", e.getMessage());
 		}
+		lastAppliedWeather = realKnown ? real : null;
+		lastWeatherAppliedTick = s.getTickCount();
 	}
 
 	private Holder<WorldClock> lobbyClockHolder(MinecraftServer s) {

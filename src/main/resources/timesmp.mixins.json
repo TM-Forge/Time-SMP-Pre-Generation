@@ -20,6 +20,7 @@
 		"NetherPortalBlockInvoker",
 		"EndPortalBlockMixin",
 		"ItemPickupProtectionMixin",
+		"LobbyItemFrameMixin",
 		"MinecraftServerAccessor",
 		"ServerLevelsAccessor",
 		"ServerWorldSaveMixin",

@@ -242,6 +242,7 @@ public class ClaimMap implements ModInitializer {
 	private studio.timeandtime.claimmap.world.EndArenaManager endArena;
 	private ZoneAnnouncer zoneAnnouncer;
 	private ClaimRideGuard claimRideGuard;
+	private LobbyDecorationGuard lobbyDecorationGuard;
 	private LinkManager links;
 	private AccountManager accounts;
 	private EconomyManager economy;
@@ -362,6 +363,7 @@ public class ClaimMap implements ModInitializer {
 		protection = new Protection(regions, endArena);
 		zoneAnnouncer = new ZoneAnnouncer(config, regions);
 		claimRideGuard = new ClaimRideGuard(config, regions);
+		lobbyDecorationGuard = new LobbyDecorationGuard();
 		tabListManager = new TabListManager();
 		landPrices = new LandPriceService(config.dataDir().resolve("land-price.json"), regions.ownerMap().size());
 		heldPriceTicker = new HeldItemPriceTicker(config, prices, shop, warehouseShop);
@@ -477,6 +479,7 @@ public class ClaimMap implements ModInitializer {
 			if (teleports != null) teleports.tick(srv);
 			if (zoneAnnouncer != null) zoneAnnouncer.tick(srv);
 			if (claimRideGuard != null) claimRideGuard.tick(srv);
+			if (lobbyDecorationGuard != null) lobbyDecorationGuard.tick(srv);
 			if (tabListManager != null) tabListManager.tick(srv);
 			if (worldManager != null) worldManager.tick();
 			if (groundItemCleaner != null) groundItemCleaner.tick(srv);

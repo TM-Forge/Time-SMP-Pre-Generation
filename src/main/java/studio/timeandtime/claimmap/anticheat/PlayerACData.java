@@ -33,6 +33,13 @@ public final class PlayerACData {
 	// 6+6+6+6 VL inside one second and kick an honest player.
 	public long speedFlagWindowStartMs;
 	public boolean speedFlaggedThisWindow;
+	// Speed is a rate (blocks per second), not a per-packet distance: a client
+	// whose packets arrive late batches two ticks into one delta, which a
+	// per-packet check reads as double speed. These track a full-second window.
+	public long speedWindowStartMs;
+	public double speedWindowDistance;
+	/** Consecutive full seconds in which the measured rate exceeded the limit. */
+	public int speedOverWindows;
 	// Global VL budget: total VL a player may gain per second, whatever the
 	// check. A real cheat is caught over several seconds; a desync burst is not.
 	public long vlWindowStartMs;

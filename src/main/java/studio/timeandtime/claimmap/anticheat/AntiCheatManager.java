@@ -240,7 +240,7 @@ public final class AntiCheatManager {
 		return Math.min(1.5, pingMs / 250.0 * 0.5);
 	}
 
-	/** Extra horizontal speed for lag (max +0.5 b/tick). */
+	/** Extra horizontal speed for lag (max +0.5 b/tick) — the rate check's is in {@link SpeedPolicy}. */
 	static double speedAllowance(int pingMs) {
 		return Math.min(0.5, pingMs / 1000.0 * 1.2);
 	}
@@ -403,30 +403,41 @@ public final class AntiCheatManager {
 				}
 			}
 
-			// 4. Speed check (generous survival cap + Speed potion + Ice/Soul blocks; requires 2 consecutive ticks)
-			double maxHoriz = 1.15 + speedAllowance(ping);
+			// 4. Speed check: a RATE (blocks per second over a full one-second
+			// window), not one packet's distance. Late packets batch several ticks
+			// into one delta, which doubles a per-packet reading and used to kick
+			// honest players (h=1.56 at ping=53ms). A whole second of distance
+			// divided by the whole second of time is immune to that batching, so
+			// only a genuinely fast player (~31 b/s) keeps exceeding the cap.
 			var speedEff = player.getEffect(MobEffects.SPEED);
-			if (speedEff != null) maxHoriz += 0.35 * (speedEff.getAmplifier() + 1);
+			int speedAmplifier = speedEff == null ? -1 : speedEff.getAmplifier();
 			Block under = player.level().getBlockState(player.blockPosition().below()).getBlock();
-			if (under == Blocks.ICE || under == Blocks.PACKED_ICE || under == Blocks.BLUE_ICE
-					|| under == Blocks.SOUL_SAND || under == Blocks.SOUL_SOIL) {
-				maxHoriz += 0.65;
+			boolean slickFloor = under == Blocks.ICE || under == Blocks.PACKED_ICE
+					|| under == Blocks.BLUE_ICE || under == Blocks.SOUL_SAND
+					|| under == Blocks.SOUL_SOIL;
+			double maxRate = SpeedPolicy.maxBlocksPerSecond(ping, speedAmplifier, slickFloor);
+			if (d.speedWindowStartMs == 0L) {
+				d.speedWindowStartMs = now;
+				d.speedWindowDistance = 0.0;
 			}
-			if (horiz > maxHoriz && horiz < 12.0) {
-				d.speedStreak++;
-				// One Speed flag per second: `speedStreak` restarts on every
-				// rubberband, so without this a desync burst re-arms the check
-				// every other tick and stacks VL to a kick in under a second.
-				if (now - d.speedFlagWindowStartMs >= 1_000L) {
-					d.speedFlagWindowStartMs = now;
-					d.speedFlaggedThisWindow = false;
+			d.speedWindowDistance += horiz;
+			long windowMs = now - d.speedWindowStartMs;
+			if (windowMs >= SpeedPolicy.WINDOW_MS) {
+				double rate = SpeedPolicy.rate(d.speedWindowDistance, windowMs);
+				if (rate > maxRate) {
+					d.speedOverWindows++;
+					// Two consecutive full seconds: a single second can still hold
+					// a knockback ride a level behind, two cannot.
+					if (d.speedOverWindows >= 2) {
+						d.speedOverWindows = 0;
+						cancel = flag(player, "Speed", 4,
+								String.format("%.1f b/s > %.1f", rate, maxRate), true) || cancel;
+					}
+				} else {
+					d.speedOverWindows = 0;
 				}
-				if (d.speedStreak >= 2 && !d.speedFlaggedThisWindow) {
-					d.speedFlaggedThisWindow = true;
-					cancel = flag(player, "Speed", 6, String.format("h=%.2f > %.2f", horiz, maxHoriz), true) || cancel;
-				}
-			} else {
-				d.speedStreak = 0;
+				d.speedWindowStartMs = now;
+				d.speedWindowDistance = 0.0;
 			}
 
 			// 5. Fly / Hover check (requires sustained non-falling hover in mid-air)
