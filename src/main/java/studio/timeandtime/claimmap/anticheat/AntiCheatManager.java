@@ -465,6 +465,11 @@ public final class AntiCheatManager {
 			d.airTicks = 0;
 			d.speedStreak = 0;
 			d.hoverStreak = 0;
+			// No physics this tick (grace, lag spike, riding, swimming): drop the
+			// partial speed window so a later tick cannot average real distance
+			// over time the player spent in grace.
+			d.speedWindowStartMs = 0L;
+			d.speedWindowDistance = 0.0;
 		}
 
 		if (cancel && d.hasSafePos && currentDim.equals(d.safeDimension)
