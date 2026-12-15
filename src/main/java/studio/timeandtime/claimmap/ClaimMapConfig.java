@@ -173,6 +173,13 @@ public final class ClaimMapConfig {
 	public int antiXrayMaxY = 256;
 	public int antiXrayUpdateRadius = 2;
 	public boolean antiXrayHideChests = true;
+	/**
+	 * Count a neighbour chunk that the server has not generated yet as solid, so
+	 * ores near the edge of the loaded area are hidden on the first chunk send
+	 * instead of becoming visible until the player walks close enough to load the
+	 * neighbour. Turning this off restores the old "walk closer" behaviour.
+	 */
+	public boolean antiXrayEdgeOpaque = true;
 	/** Server-side Anti-Cheat (monitor | enforce | off). */
 	public boolean antiCheatEnabled = true;
 	public String antiCheatMode = "enforce";
@@ -576,6 +583,7 @@ public final class ClaimMapConfig {
 		antiXrayMaxY = getInt("antiXrayMaxY", antiXrayMaxY, -64, 320);
 		antiXrayUpdateRadius = getInt("antiXrayUpdateRadius", antiXrayUpdateRadius, 1, 3);
 		antiXrayHideChests = getBool("antiXrayHideChests", antiXrayHideChests);
+		antiXrayEdgeOpaque = getBool("antiXrayEdgeOpaque", antiXrayEdgeOpaque);
 		antiCheatEnabled = getBool("antiCheatEnabled", antiCheatEnabled);
 		antiCheatMode = props.getProperty("antiCheatMode", antiCheatMode).trim();
 		antiCheatKickVl = getInt("antiCheatKickVl", antiCheatKickVl, 5, 200);
@@ -732,7 +740,7 @@ public final class ClaimMapConfig {
 				"notifySoundsEnabled", "teleportCountdownSound", "combatCountdownSound",
 				"handPriceActionbarEnabled", "handPriceActionbarSeconds", "handPriceActionbarShowSeconds",
 				"antiXrayEnabled", "antiXrayMode", "antiXrayMaxY", "antiXrayUpdateRadius",
-				"antiXrayHideChests",
+				"antiXrayHideChests", "antiXrayEdgeOpaque",
 				"antiCheatEnabled", "antiCheatMode", "antiCheatKickVl",
 				"antiCheatFreecamEnabled", "antiCheatFreecamHoverSeconds",
 				"antiCheatFreecamIdleLogSeconds",
@@ -842,6 +850,7 @@ public final class ClaimMapConfig {
 					case "antiXrayMaxY" -> Integer.toString(antiXrayMaxY);
 					case "antiXrayUpdateRadius" -> Integer.toString(antiXrayUpdateRadius);
 					case "antiXrayHideChests" -> Boolean.toString(antiXrayHideChests);
+					case "antiXrayEdgeOpaque" -> Boolean.toString(antiXrayEdgeOpaque);
 					case "antiCheatEnabled" -> Boolean.toString(antiCheatEnabled);
 					case "antiCheatMode" -> antiCheatMode;
 					case "antiCheatKickVl" -> Integer.toString(antiCheatKickVl);
@@ -1009,6 +1018,7 @@ public final class ClaimMapConfig {
 		props.setProperty("antiXrayMaxY", Integer.toString(antiXrayMaxY));
 		props.setProperty("antiXrayUpdateRadius", Integer.toString(antiXrayUpdateRadius));
 		props.setProperty("antiXrayHideChests", Boolean.toString(antiXrayHideChests));
+		props.setProperty("antiXrayEdgeOpaque", Boolean.toString(antiXrayEdgeOpaque));
 		props.setProperty("antiCheatEnabled", Boolean.toString(antiCheatEnabled));
 		props.setProperty("antiCheatMode", antiCheatMode);
 		props.setProperty("antiCheatKickVl", Integer.toString(antiCheatKickVl));

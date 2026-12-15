@@ -26,7 +26,9 @@ public final class AntiCheatCommands {
 									+ " §fkickVL=§e" + config.antiCheatKickVl
 									+ " §7| §6[Anti-Xray] §fenabled=§e" + config.antiXrayEnabled
 									+ " §fmode=§e" + config.antiXrayMode
-									+ " §fmaxY=§e" + config.antiXrayMaxY), false);
+									+ " §fmaxY=§e" + config.antiXrayMaxY
+									+ " §fedge=§e" + (config.antiXrayEdgeOpaque ? "on" : "off")
+									+ " §fradius=§e" + config.antiXrayUpdateRadius), false);
 					ctx.getSource().sendSuccess(() -> Component.literal(
 							"§6[Anti-Freecam] §fchecks=§e" + (config.antiCheatFreecamEnabled ? "on" : "off")
 									+ " §fhover=§e" + config.antiCheatFreecamHoverSeconds + "s"

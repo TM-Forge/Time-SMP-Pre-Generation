@@ -18,6 +18,15 @@ import studio.timeandtime.claimmap.ClaimMapConfig;
  * (the static six-neighbour rule): anything a player can genuinely see from the
  * surface — an exposed ore vein, a cave wall, a chest in an open room — is sent
  * unchanged, while a fully sealed ore deep in solid rock reads as stone.
+ *
+ * <p>The rule used to give up as soon as one neighbour chunk had not been
+ * generated on the server yet ({@code getChunkNow} returning {@code null}),
+ * which left a ring of untouched chunks around every unloaded area — the
+ * "some chunks are not hidden until I walk closer" report. An unloaded
+ * neighbour holds no cave either, so with {@code antiXrayEdgeOpaque} (default)
+ * it counts as opaque and the ore is hidden straight away. The real block is
+ * pushed back to everyone as soon as the chunk loads or the ore is broken,
+ * through {@link AntiXrayUpdater#revealAround}.
  */
 public final class AntiXrayEngine {
 	private volatile AntiXrayPalette palette;
@@ -60,6 +69,8 @@ public final class AntiXrayEngine {
 		}
 
 		boolean hideChests = config.antiXrayHideChests;
+		// Unloaded neighbours hold no cave, so they must not make an ore visible.
+		boolean edgeOpaque = config.antiXrayEdgeOpaque;
 
 		// Skip any section that contains nothing we could hide.
 		if (!section.maybeHas(s -> pal.isHidden(s, hideChests))) {
@@ -91,7 +102,7 @@ public final class AntiXrayEngine {
 					// The view-independent rule: a six-way sealed ore/container.
 					if (pal.isHidden(state, hideChests)
 							&& allSixNeighborsOpaque(pal, section, below, above, north, south, west, east,
-									sectionIndex, lx, ly, lz)) {
+									sectionIndex, lx, ly, lz, edgeOpaque)) {
 						if (copy == null) copy = section.copy();
 						// Write directly into the copied PalettedContainer to bypass
 						// LevelChunkSection.setBlockState mixins (e.g. Lithium's
@@ -113,13 +124,13 @@ public final class AntiXrayEngine {
 			AntiXrayPalette pal,
 			LevelChunkSection sec, LevelChunkSection below, LevelChunkSection above,
 			LevelChunk north, LevelChunk south, LevelChunk west, LevelChunk east,
-			int sectionIndex, int x, int y, int z) {
+			int sectionIndex, int x, int y, int z, boolean edgeOpaque) {
 		// Y-
 		if (y > 0) {
 			if (!pal.isOpaque(sec.getBlockState(x, y - 1, z))) return false;
 		} else if (below != null && !below.hasOnlyAir()) {
 			if (!pal.isOpaque(below.getBlockState(x, 15, z))) return false;
-		} else {
+		} else if (!edgeOpaque) {
 			return false;
 		}
 		// Y+
@@ -127,37 +138,59 @@ public final class AntiXrayEngine {
 			if (!pal.isOpaque(sec.getBlockState(x, y + 1, z))) return false;
 		} else if (above != null && !above.hasOnlyAir()) {
 			if (!pal.isOpaque(above.getBlockState(x, 0, z))) return false;
-		} else {
+		} else if (!edgeOpaque) {
 			return false;
 		}
 		// X-
 		if (x > 0) {
 			if (!pal.isOpaque(sec.getBlockState(x - 1, y, z))) return false;
 		} else if (west != null) {
-			LevelChunkSection ws = west.getSections()[sectionIndex];
-			if (ws == null || ws.hasOnlyAir() || !pal.isOpaque(ws.getBlockState(15, y, z))) return false;
+			if (!neighbourOpaque(pal, west, sectionIndex, 15, y, z, edgeOpaque)) return false;
+		} else if (!edgeOpaque) {
+			return false;
 		}
 		// X+
 		if (x < 15) {
 			if (!pal.isOpaque(sec.getBlockState(x + 1, y, z))) return false;
 		} else if (east != null) {
-			LevelChunkSection es = east.getSections()[sectionIndex];
-			if (es == null || es.hasOnlyAir() || !pal.isOpaque(es.getBlockState(0, y, z))) return false;
+			if (!neighbourOpaque(pal, east, sectionIndex, 0, y, z, edgeOpaque)) return false;
+		} else if (!edgeOpaque) {
+			return false;
 		}
 		// Z-
 		if (z > 0) {
 			if (!pal.isOpaque(sec.getBlockState(x, y, z - 1))) return false;
 		} else if (north != null) {
-			LevelChunkSection ns = north.getSections()[sectionIndex];
-			if (ns == null || ns.hasOnlyAir() || !pal.isOpaque(ns.getBlockState(x, y, 15))) return false;
+			if (!neighbourOpaque(pal, north, sectionIndex, x, y, 15, edgeOpaque)) return false;
+		} else if (!edgeOpaque) {
+			return false;
 		}
 		// Z+
 		if (z < 15) {
 			if (!pal.isOpaque(sec.getBlockState(x, y, z + 1))) return false;
 		} else if (south != null) {
-			LevelChunkSection ss = south.getSections()[sectionIndex];
-			if (ss == null || ss.hasOnlyAir() || !pal.isOpaque(ss.getBlockState(x, y, 0))) return false;
+			if (!neighbourOpaque(pal, south, sectionIndex, x, y, 0, edgeOpaque)) return false;
+		} else if (!edgeOpaque) {
+			return false;
 		}
 		return true;
+	}
+
+	/**
+	 * Opacity of the block on the far side of a section border. A loaded chunk
+	 * that has no section there (or only air) is genuinely open sky and stays
+	 * transparent; a section index that does not even exist in the neighbour is
+	 * treated by {@code edgeOpaque} only when the neighbour is missing entirely.
+	 */
+	private static boolean neighbourOpaque(AntiXrayPalette pal, LevelChunk neighbour,
+			int sectionIndex, int x, int y, int z, boolean edgeOpaque) {
+		LevelChunkSection[] sections = neighbour.getSections();
+		if (sectionIndex < 0 || sectionIndex >= sections.length) return edgeOpaque;
+		LevelChunkSection ns = sections[sectionIndex];
+		if (ns == null || ns.hasOnlyAir()) {
+			// A loaded, empty section is real open space around the ore.
+			return false;
+		}
+		return pal.isOpaque(ns.getBlockState(x, y, z));
 	}
 }

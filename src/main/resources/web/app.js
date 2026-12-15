@@ -1808,7 +1808,7 @@
       .then(function (r) { if (!r.ok) throw new Error(String(r.status)); return r.json(); })
       .then(function (d) {
         var when = d.updatedAt ? new Date(d.updatedAt).toLocaleString("th-TH") : "—";
-        var badge = d.stale ? " · ⚠ เก่า" : " · ✓ ปัจจุบัน";
+        var badge = d.stale ? " · เก่า" : " · ปัจจุบัน";
         setText("admin-pr-meta",
           (d.items || 0) + " ไอเท็ม · สกุล " + (d.currency || "-")
           + " · ขาย " + d.sellPercent + "% / ซื้อ " + d.buyPercent + "%"
@@ -2017,7 +2017,7 @@
       return '<article class="dc-card" style="--dc-accent:' + esc(color) + '">'
         + '<header class="dc-head">'
         + '<span class="dc-kind ' + (isAuction ? "auction" : "order") + '">'
-        + (isAuction ? "🔨 ประมูล" : "📦 ออเดอร์") + '</span>'
+        + (isAuction ? "ประมูล" : "ออเดอร์") + '</span>'
         + '<span class="dc-title">' + esc(dcText(em.title) || "-") + '</span>'
         + '<time class="dc-time">' + esc(e.t ? new Date(e.t).toLocaleString() : "") + '</time>'
         + '</header>'
