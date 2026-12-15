@@ -13,6 +13,7 @@ import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.chunk.ChunkSource;
 import net.minecraft.world.level.chunk.LevelChunk;
 import net.minecraft.world.level.chunk.LevelChunkSection;
+import net.minecraft.world.level.levelgen.Heightmap;
 import net.minecraft.world.phys.Vec3;
 import studio.timeandtime.claimmap.ClaimMap;
 import studio.timeandtime.claimmap.ClaimMapConfig;
@@ -37,6 +38,14 @@ import java.util.concurrent.ConcurrentHashMap;
  * and reaches buried bases and flooded mines the static six-neighbour rule
  * cannot. Because visibility depends on where the eye is, the affected chunks
  * are re-sent whenever the eye moves far enough (or a nearby block changes).
+ *
+ * <p>Beyond that radius a per-cell visibility pass would be far too expensive,
+ * so far chunks fall back to a cheap depth rule: a see-through or valuable cell
+ * buried less than {@link #FAR_PLUG_COVER} blocks below an opaque surface is
+ * also sent as stone, unless the eye has a direct line to it. This catches the
+ * shallow hidden mines a freecam flies up to look down into, and the rule only
+ * ever touches cells under a solid surface, so nothing a normal player on the
+ * surface can see is altered.
  */
 public final class AntiXrayEngine {
 	/** Eye must move this far before the visible region is recomputed (2 blocks). */
@@ -47,6 +56,17 @@ public final class AntiXrayEngine {
 	private static final int SAFE_RADIUS = 5;
 	/** Max voxels a single line-of-sight ray may traverse before giving up. */
 	private static final int MAX_RAY_STEPS = 256;
+	/**
+	 * Far-zone depth plugging. Beyond the line-of-sight radius we cannot know
+	 * where a detached freecam camera sits, so instead of a (very expensive)
+	 * full visibility pass we plug every see-through or valuable cell that lies
+	 * shallower than this many blocks below a solid surface. A mine hidden by
+	 * only a few blocks of dirt is exactly what a freecam flies up to look down
+	 * into; deeper rock is left real, and because the rule only ever touches
+	 * cells that are buried under an opaque surface block, normal players on the
+	 * surface see no difference.
+	 */
+	private static final int FAR_PLUG_COVER = 10;
 
 	private volatile AntiXrayPalette palette;
 	private final ClaimMapConfig config;
@@ -117,11 +137,13 @@ public final class AntiXrayEngine {
 		int cx0 = chunk.getPos().x() << 4;
 		int cz0 = chunk.getPos().z() << 4;
 
+		boolean freecamOn = config.antiFreecamEnabled && viewer != null
+				&& !viewer.isCreative() && !viewer.isSpectator();
+		ServerLevel serverLevel = level instanceof ServerLevel sl ? sl : null;
+		Vec3 eye = null;
 		Viewer view = null;
-		if (config.antiFreecamEnabled && viewer != null
-				&& !viewer.isCreative() && !viewer.isSpectator()
-				&& level instanceof ServerLevel serverLevel) {
-			Vec3 eye = viewer.getEyePosition();
+		if (freecamOn && serverLevel != null) {
+			eye = viewer.getEyePosition();
 			if (chunkWithinRadius(eye, config.antiFreecamRadius, cx0, cz0)) {
 				view = ensureVisibility(viewer, serverLevel, eye);
 				if (view != null) recordViewChunk(view, chunk.getPos().x(), chunk.getPos().z());
@@ -133,10 +155,18 @@ public final class AntiXrayEngine {
 		// and even plain air in a mine around the corner — becomes stone.
 		final boolean viewActive = view != null;
 		final boolean fillActive = view != null && fillAir;
+		// Outside the line-of-sight radius there is no per-cell visibility set, so
+		// a detached freecam has nothing covering it. For those far chunks we plug
+		// every see-through/valuable cell that is both shallow (buried under an
+		// opaque surface block, less than FAR_PLUG_COVER deep) and not directly
+		// visible from the eye. Shallow hidden mines are the freecam target;
+		// anything the eye can actually see stays real.
+		final boolean farActive = freecamOn && view == null && serverLevel != null && eye != null;
 		// Skip any section that contains nothing we could hide or plug.
 		if (!section.maybeHas(s -> pal.isHidden(s, hideChests)
 				|| (viewActive && pal.isViewHidable(s, hideBuilds, hideFluids))
-				|| (fillActive && !pal.isOpaque(s)))) {
+				|| (fillActive && !pal.isOpaque(s))
+				|| (farActive && (!pal.isOpaque(s) || pal.isViewHidable(s, hideBuilds, hideFluids))))) {
 			return section;
 		}
 
@@ -155,9 +185,26 @@ public final class AntiXrayEngine {
 		int maxLocalY = isNether ? 15 : Math.min(15, config.antiXrayMaxY - sectionBottomY);
 		LevelChunkSection copy = null;
 
-		double eyeX = view != null ? view.visEye.x : 0.0;
-		double eyeY = view != null ? view.visEye.y : 0.0;
-		double eyeZ = view != null ? view.visEye.z : 0.0;
+		// Far rule support: for each column, the Y of the top solid surface block
+		// (-1 when the column has no opaque top, e.g. open water), so a shallow
+		// buried cell can be recognised; plus a chunk cache for the per-cell
+		// line-of-sight rays used to exempt anything the eye can see.
+		int[] colTop = null;
+		Long2ObjectOpenHashMap<LevelChunk> rayChunks = farActive ? new Long2ObjectOpenHashMap<>() : null;
+		if (farActive) {
+			colTop = new int[256];
+			for (int lz = 0; lz < 16; lz++) {
+				for (int lx = 0; lx < 16; lx++) {
+					int top = chunk.getHeight(Heightmap.Types.MOTION_BLOCKING, lx, lz) - 1;
+					colTop[(lz << 4) | lx] = (top >= 0 && pal.isOpaque(
+							chunk.getBlockState(new BlockPos(cx0 + lx, top, cz0 + lz)))) ? top : -1;
+				}
+			}
+		}
+
+		double eyeX = view != null ? view.visEye.x : (eye != null ? eye.x : 0.0);
+		double eyeY = view != null ? view.visEye.y : (eye != null ? eye.y : 0.0);
+		double eyeZ = view != null ? view.visEye.z : (eye != null ? eye.z : 0.0);
 		double viewLimitSqr = 0.0;
 		if (view != null) {
 			// Cover the whole guarded radius; the visible set is computed two
@@ -203,6 +250,23 @@ public final class AntiXrayEngine {
 							&& allSixNeighborsOpaque(pal, section, below, above, north, south, west, east,
 									sectionIndex, lx, ly, lz)) {
 						hide = true;
+					}
+
+					// Far-zone rule: a shallow buried cell that the eye cannot see
+					// directly is plugged. Cells the player looks at stay real (no
+					// close-up artefacts), and anything under deep rock is untouched.
+					if (!hide && farActive && colTop != null) {
+						int top = colTop[(lz << 4) | lx];
+						if (top >= 0) {
+							int cover = top - wy;
+							if (cover >= 1 && cover < FAR_PLUG_COVER
+									&& (!pal.isOpaque(state)
+										|| pal.isViewHidable(state, hideBuilds, hideFluids))
+									&& !hasLineOfSight(serverLevel, pal, rayChunks,
+											eyeX, eyeY, eyeZ, cx0 + lx, wy, cz0 + lz)) {
+								hide = true;
+							}
+						}
 					}
 
 					if (hide) {
@@ -272,8 +336,9 @@ public final class AntiXrayEngine {
 		boolean moved = v.resendEye == null || eye.distanceToSqr(v.resendEye) >= (double) resend * resend;
 		if (!setChanged && !moved && !due) return;
 
-		// Chunks that left the radius need one more send so the client gets the
-		// real blocks back; chunks inside the radius are sent with fresh hiding.
+		// Chunks that left the radius need one more send so the client sees the
+		// view-independent far-zone data instead of stale line-of-sight hiding;
+		// chunks inside the radius are sent with fresh hiding.
 		if (active != null) {
 			for (LongIterator it = active.iterator(); it.hasNext(); ) {
 				long key = it.nextLong();
