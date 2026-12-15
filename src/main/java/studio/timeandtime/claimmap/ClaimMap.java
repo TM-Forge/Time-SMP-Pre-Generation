@@ -366,7 +366,7 @@ public class ClaimMap implements ModInitializer {
 		lobbyDecorationGuard = new LobbyDecorationGuard();
 		tabListManager = new TabListManager();
 		landPrices = new LandPriceService(config.dataDir().resolve("land-price.json"), regions.ownerMap().size());
-		heldPriceTicker = new HeldItemPriceTicker(config, prices, shop, warehouseShop);
+		heldPriceTicker = new HeldItemPriceTicker(config, prices, shop);
 		staticConfig = config;
 		installStandingOnAirLogFilter();
 		staticAntiXray = new studio.timeandtime.claimmap.antixray.AntiXrayEngine(config);

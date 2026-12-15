@@ -15,9 +15,11 @@ import java.util.UUID;
  *
  * <p>Vanilla clients cannot render a tooltip the server injects, so this is
  * the server-only stand-in for "hover an item in the inventory and see what it
- * is worth". The line stays for {@code handPriceActionbarShowSeconds} (3 by
- * default) after which it is cleared, so it never permanently covers the
- * action bar. Selecting a different item shows its price again. The line is
+ * is worth". Only the sell price of the held item is shown — the warehouse
+ * stock line was removed because it cluttered the bar and answered a question
+ * nobody asked while playing. The line stays for
+ * {@code handPriceActionbarShowSeconds} (3 by default) after which it is
+ * cleared, so it never permanently covers the action bar. The line is
  * also skipped while another overlay (teleport countdown, zone announcement,
  * spawn protection, world switch) owns the action bar.
  *
@@ -26,21 +28,21 @@ import java.util.UUID;
  * the refresh interval. Only the (heavier, warehouse-locked) price lookup is
  * throttled to {@code handPriceActionbarSeconds}, which is enough to keep a
  * changing price current without recomputing it 20 times a second.
+ *
+ * <p>An item is announced once per selection: emptying the hand and coming
+ * back to the same item does not pop the line up again.
  */
 public final class HeldItemPriceTicker {
 	private final ClaimMapConfig config;
 	private final PriceService prices;
 	private final ShopManager shop;
-	private final WarehouseShop warehouseShop;
 	/** Per-player visibility state of the price line. */
 	private final Map<UUID, ShowState> states = new HashMap<>();
 
-	public HeldItemPriceTicker(ClaimMapConfig config, PriceService prices, ShopManager shop,
-							   WarehouseShop warehouseShop) {
+	public HeldItemPriceTicker(ClaimMapConfig config, PriceService prices, ShopManager shop) {
 		this.config = config;
 		this.prices = prices;
 		this.shop = shop;
-		this.warehouseShop = warehouseShop;
 	}
 
 	public void tick(MinecraftServer server) {
@@ -98,10 +100,8 @@ public final class HeldItemPriceTicker {
 			return null;
 		}
 		long sell = shop.sellUnitPrice(stack);
-		int stock = warehouseShop == null ? 0 : warehouseShop.stockCount(itemId);
-		long warehouseUnit = warehouseShop == null || stock <= 0 ? 0L : warehouseShop.unitPriceFor(stack);
-		if (sell <= 0 && warehouseUnit <= 0) return null;
-		String line = format(ItemRegistryAdapter.label(itemId), sell, warehouseUnit, stock, config.currencyName);
+		if (sell <= 0) return null;
+		String line = format(ItemRegistryAdapter.label(itemId), sell, config.currencyName);
 		int enchantBonus = EnchantPricing.bonusPercent(stack, config);
 		if (enchantBonus > 0) {
 			line += " §d✦+" + enchantBonus + "%";
@@ -119,18 +119,16 @@ public final class HeldItemPriceTicker {
 	}
 
 	/**
-	 * One overlay line: {@code [ราคา] Diamond » ขาย 12.50 » คลัง 62.50 ×3}.
+	 * One overlay line: {@code [ราคา] Diamond » ขาย 12.50}.
 	 * Prices are minor units (1 eria = 100), formatted like every other screen.
+	 * The warehouse stock segment was removed on request: the bar only answers
+	 * "what is this worth when I sell it".
 	 */
-	public static String format(String label, long sellUnits, long warehouseUnits, int stock, String currency) {
-		StringBuilder sb = new StringBuilder(96);
+	public static String format(String label, long sellUnits, String currency) {
+		StringBuilder sb = new StringBuilder(64);
 		sb.append("§7[ราคา] §f").append(label);
 		if (sellUnits > 0) {
 			sb.append(" §8» §aขาย ").append(Money.format(sellUnits, currency));
-		}
-		if (warehouseUnits > 0 && stock > 0) {
-			sb.append(" §8» §6คลัง ").append(Money.format(warehouseUnits, currency))
-					.append(" §7×").append(stock);
 		}
 		return sb.toString();
 	}
@@ -153,6 +151,8 @@ public final class HeldItemPriceTicker {
 		private long lineAt;
 		/** Last held item id we looked up a price for, priced or not. */
 		private String probedKey;
+		/** Last item id the line was actually announced for. */
+		private String announcedKey;
 
 		/**
 		 * Marks and reports whether the price for {@code key} should be looked
@@ -189,9 +189,17 @@ public final class HeldItemPriceTicker {
 				return wasVisible ? "" : null;
 			}
 			if (!newKey.equals(key)) {
-				// Newly selected item: show its price for showMs.
+				// Newly selected item: announce it unless it was the last item we
+				// already announced. Going empty-handed and back to the same stack
+				// must not pop the price up again.
 				key = newKey;
 				line = newLine;
+				if (newKey.equals(announcedKey)) {
+					visible = false;
+					shownAt = 0;
+					return null;
+				}
+				announcedKey = newKey;
 				visible = true;
 				shownAt = now;
 				return newLine;

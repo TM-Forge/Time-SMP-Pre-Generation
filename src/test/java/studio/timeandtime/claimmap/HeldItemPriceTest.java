@@ -13,34 +13,24 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  */
 class HeldItemPriceTest {
 	@Test
-	void showsSellAndWarehousePriceWithStock() {
-		String line = HeldItemPriceTicker.format("Diamond", 1250, 6250, 3, "Eria");
+	void showsOnlyTheSellPrice() {
+		String line = HeldItemPriceTicker.format("Diamond", 1250, "Eria");
 		assertTrue(line.contains("Diamond"), line);
 		assertTrue(line.contains("ขาย"), line);
 		assertTrue(line.contains("12.50"), line);
-		assertTrue(line.contains("คลัง"), line);
-		assertTrue(line.contains("62.50"), line);
-		assertTrue(line.contains("×3"), line);
-	}
-
-	@Test
-	void sellOnlyWhenWarehouseIsEmpty() {
-		String line = HeldItemPriceTicker.format("Cobblestone", 100, 0, 0, "Eria");
-		assertTrue(line.contains("ขาย"), line);
 		assertFalse(line.contains("คลัง"), line);
 	}
 
 	@Test
-	void warehouseOnlyWhenShopHasNoSellPrice() {
-		String line = HeldItemPriceTicker.format("Diamond", 0, 6250, 7, "Eria");
-		assertFalse(line.contains("ขาย"), line);
-		assertTrue(line.contains("คลัง"), line);
-		assertTrue(line.contains("×7"), line);
+	void lineNeverMentionsTheWarehouse() {
+		String line = HeldItemPriceTicker.format("Cobblestone", 100, "Eria");
+		assertFalse(line.contains("คลัง"), line);
+		assertFalse(line.contains("×"), line);
 	}
 
 	@Test
 	void currencyIsAppended() {
-		String line = HeldItemPriceTicker.format("Dirt", 150, 0, 0, "Baht");
+		String line = HeldItemPriceTicker.format("Dirt", 150, "Baht");
 		assertTrue(line.contains("1.50 Baht"), line);
 	}
 
@@ -63,6 +53,20 @@ class HeldItemPriceTest {
 		assertNull(s.update("minecraft:diamond", "LINE-A", t0 + 10_000, SHOW_MS));
 		// Selecting another item shows its price again.
 		assertEquals("LINE-B", s.update("minecraft:stone", "LINE-B", t0 + 11_000, SHOW_MS));
+	}
+
+	@Test
+	void emptyHandThenSameItemDoesNotShowAgain() {
+		HeldItemPriceTicker.ShowState s = new HeldItemPriceTicker.ShowState();
+
+		assertEquals("LINE-A", s.update("minecraft:diamond", "LINE-A", 0, SHOW_MS));
+		// Hand emptied: the line goes away.
+		assertEquals("", s.update(null, null, 1_000, SHOW_MS));
+		// Back to the very same item: no second announcement.
+		assertNull(s.update("minecraft:diamond", "LINE-A", 2_000, SHOW_MS));
+		assertNull(s.update("minecraft:diamond", "LINE-A", 3_000, SHOW_MS));
+		// A different item is still announced once.
+		assertEquals("LINE-B", s.update("minecraft:stone", "LINE-B", 4_000, SHOW_MS));
 	}
 
 	@Test
