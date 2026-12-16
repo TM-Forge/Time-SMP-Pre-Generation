@@ -132,7 +132,7 @@ autoRestartWarnSeconds=60
 statusModUpdateUrl=https://github.com/TimeAndTimeStudio/Mod/releases/download/openworld-latest/timesmp-openworld.jar
 ```
 
-หรือติดตั้งใหม่ทั้งชุดด้วย `./setup-openworld.sh` ซึ่งดึงไฟล์ที่ถูกต้องให้เอง
+หรือติดตั้งใหม่ทั้งชุดด้วย `./setup.sh` ซึ่งดึงไฟล์ที่ถูกต้องให้เอง
 
 ---
 
@@ -181,7 +181,7 @@ CI: `.github/workflows/openworld.yml` ทำงานเมื่อ push เข
 
 | ไฟล์ | หน้าที่ |
 | :--- | :--- |
-| `setup-openworld.sh` | ติดตั้งเซิร์ฟเวอร์แบรนด์นี้ทั้งชุด |
+| `setup.sh` | ติดตั้งเซิร์ฟเวอร์แบรนด์นี้ทั้งชุด |
 | `.github/workflows/openworld.yml` | CI/build/release ของแบรนด์นี้ |
 | `src/main/java/.../LoginQueue.java` | ตรรกะคิว (เทสต์แยกได้) |
 | `src/main/java/.../AuthGate.java` | หน้าต่างยืนยันตัวตน + คิว |
