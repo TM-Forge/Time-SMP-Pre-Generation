@@ -74,7 +74,6 @@ processResources {
 	// buildResourcePack task and shipped as the release asset; do not bundle the
 	// template zips (with their stale textures) inside the mod jar.
 	exclude 'resourcepack.zip'
-	exclude 'resourcepack-antixray.zip'
 }
 
 tasks.withType(JavaCompile).configureEach {
@@ -123,14 +122,6 @@ tasks.register('stageResourcePack', Sync) {
 	from(zipTree('src/main/resources/resourcepack.zip')) {
 		exclude 'assets/minecraft/textures/item/*.png'
 		exclude 'overlay_1_20_5/assets/minecraft/textures/item/*.png'
-	}
-	// Anti-Xray: default blockstate/model files for every block, so a local
-	// see-through (xray) pack cannot override a server block. Server packs sit
-	// above local packs, so these win without touching textures. Regenerate the
-	// input with tools/gen_antixray_pack.py when the Minecraft version changes.
-	from(zipTree('src/main/resources/resourcepack-antixray.zip')) {
-		exclude 'pack.mcmeta'
-		exclude 'pack.png'
 	}
 	// Hand-maintained lang overrides (e.g. grey join/leave messages). Kept as
 	// loose files next to icons/ so a colour tweak is a one-line edit rather

@@ -31,12 +31,6 @@
 		"ServerLoginPacketListenerImplMixin",
 		"PlayerListLobbyMixin",
 		"PlayerListVehicleMixin",
-		"AntiXrayChunkPacketMixin",
-		"AntiXrayChunkTargetMixin",
-		"AntiXrayBlockBreakMixin",
-		"AntiCheatPacketMixin",
-		"AntiCheatVehicleMixin",
-		"AntiCheatInventoryMixin",
 		"FlyingKickNoticeMixin",
 		"JoinLeaveColorMixin",
 		"BlockPlaceCountMixin"

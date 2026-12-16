@@ -52,34 +52,33 @@ class ClaimMapConfigTest {
 	}
 
 	@Test
-	void freecamCheckAndSignProbeKeysLoadAndReplaceTheOldGuardKeys(@TempDir Path tmp) throws Exception {
+	void removedAntiCheatAndAntiXrayKeysAreDroppedFromAnOwnersFile(@TempDir Path tmp) throws Exception {
 		Path file = tmp.resolve("timesmp.properties");
-		// An owner's file still carrying the removed anti-freecam guard keys:
-		// they must neither load nor be written back.
+		// A file written before both systems were removed still carries every
+		// key they used. Loading must not choke on them and saving must drop
+		// them, so the owner is left with a config that matches the code.
 		Files.writeString(file, """
 				antiFreecamEnabled=true
-				antiFreecamRadius=24
-				antiCheatFreecamEnabled=false
-				antiCheatFreecamHoverSeconds=25
-				antiCheatSignProbeSeconds=60
-				antiCheatSignProbeKeys=key.freecam.toggle, key.meteor-client.open-gui
+				antiCheatEnabled=true
+				antiCheatKickVl=20
+				antiCheatSignProbeKeys=key.freecam.toggle
+				antiXrayEnabled=true
+				antiXrayMode=1
+				antiXrayFillTunnelsBudget=4096
+				combatTagSeconds=45
 				""", StandardCharsets.UTF_8);
 
 		ClaimMapConfig c = new ClaimMapConfig(file);
 		c.load();
 
-		assertEquals(false, c.antiCheatFreecamEnabled);
-		assertEquals(25, c.antiCheatFreecamHoverSeconds);
-		assertEquals(60, c.antiCheatSignProbeSeconds);
-		assertEquals("key.freecam.toggle, key.meteor-client.open-gui", c.antiCheatSignProbeKeys);
-		// Defaults for the keys the file did not carry.
-		assertEquals(60, c.antiCheatFreecamIdleLogSeconds);
-		assertEquals(true, c.antiCheatSignProbeEnabled);
+		// A surviving setting still loads normally next to them.
+		assertEquals(45, c.combatTagSeconds);
 
 		String saved = Files.readString(file, StandardCharsets.UTF_8);
+		assertFalse(saved.contains("antiCheat"), saved);
+		assertFalse(saved.contains("antiXray"), saved);
 		assertFalse(saved.contains("antiFreecam"), saved);
-		assertTrue(saved.contains("antiCheatFreecamHoverSeconds=25"), saved);
-		assertTrue(saved.contains("antiCheatSignProbeKeys=key.freecam.toggle"), saved);
+		assertTrue(saved.contains("combatTagSeconds=45"), saved);
 	}
 
 	@Test

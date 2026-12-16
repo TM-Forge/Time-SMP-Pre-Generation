@@ -158,18 +158,11 @@ public final class Protection {
 		return InteractionResult.FAIL;
 	}
 
-	/**
-	 * The state this player may see at {@code pos}: the anti-xray obfuscated one
-	 * when it hides the block, the real one otherwise. Every protection bounce
-	 * resyncs through here so a rejected interaction can never hand a wall-hack
-	 * the real ore.
-	 */
+	/** The real state at {@code pos}; a protection bounce resyncs the client with it. */
 	private static BlockState visibleState(Level level, BlockPos pos,
 			net.minecraft.server.level.ServerPlayer player) {
 		if (level == null || pos == null) return Blocks.AIR.defaultBlockState();
-		var engine = studio.timeandtime.claimmap.ClaimMap.antiXray();
-		if (engine == null) return level.getBlockState(pos);
-		return engine.visibleState(level, pos, player.getUUID());
+		return level.getBlockState(pos);
 	}
 
 	private static boolean isLobbyInteraction(BlockState state) {

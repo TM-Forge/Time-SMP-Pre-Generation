@@ -400,11 +400,6 @@
       ev.href = withToken("/api/events.csv");
       ev.setAttribute("download", "timesmp-events.csv");
     }
-    var ac = $("export-anticheat");
-    if (ac) {
-      ac.href = withToken("/api/anticheat.csv");
-      ac.setAttribute("download", "timesmp-anticheat.csv");
-    }
     var pt = $("export-playtime");
     if (pt) {
       pt.href = withToken("/api/playtime.csv");

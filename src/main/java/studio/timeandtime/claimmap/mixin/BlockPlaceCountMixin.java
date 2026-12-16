@@ -35,9 +35,5 @@ public abstract class BlockPlaceCountMixin {
 		if (result == null || !result.consumesAction()) return;
 		var tracker = ClaimMap.placed();
 		if (tracker != null) tracker.record(player);
-		// Only a placed block counts towards the rate/scaffold hints: a held
-		// button sends a use packet every tick, most of which place nothing.
-		var ac = ClaimMap.antiCheat();
-		if (ac != null) ac.onBlockPlaced(player, hit.getBlockPos());
 	}
 }

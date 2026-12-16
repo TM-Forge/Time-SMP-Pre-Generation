@@ -108,8 +108,6 @@ public class ClaimMap implements ModInitializer {
 	}
 
 	private static volatile ClaimMapConfig staticConfig;
-	private static volatile studio.timeandtime.claimmap.antixray.AntiXrayEngine staticAntiXray;
-	private static volatile studio.timeandtime.claimmap.anticheat.AntiCheatManager staticAntiCheat;
 	private static volatile studio.timeandtime.claimmap.status.EventJournal staticEvents;
 	private static volatile studio.timeandtime.claimmap.status.BoardFeed staticFeed;
 	private static volatile studio.timeandtime.claimmap.status.PlaytimeStore staticPlaytime;
@@ -124,14 +122,6 @@ public class ClaimMap implements ModInitializer {
 
 	public static ClaimMapConfig activeConfig() {
 		return staticConfig;
-	}
-
-	public static studio.timeandtime.claimmap.antixray.AntiXrayEngine antiXray() {
-		return staticAntiXray;
-	}
-
-	public static studio.timeandtime.claimmap.anticheat.AntiCheatManager antiCheat() {
-		return staticAntiCheat;
 	}
 
 	public static studio.timeandtime.claimmap.status.EventJournal events() {
@@ -369,7 +359,6 @@ public class ClaimMap implements ModInitializer {
 		heldPriceTicker = new HeldItemPriceTicker(config, prices, shop);
 		staticConfig = config;
 		installStandingOnAirLogFilter();
-		staticAntiXray = new studio.timeandtime.claimmap.antixray.AntiXrayEngine(config);
 		staticEvents = new studio.timeandtime.claimmap.status.EventJournal(
 				config.dataDir().resolve("events"), 30);
 		staticPlaytime = new studio.timeandtime.claimmap.status.PlaytimeStore(
@@ -378,9 +367,6 @@ public class ClaimMap implements ModInitializer {
 				config.dataDir().resolve("places.json"));
 		staticImages = new studio.timeandtime.claimmap.image.ImageStore(
 				config.dataDir().resolve("images"));
-		staticAntiCheat = new studio.timeandtime.claimmap.anticheat.AntiCheatManager(
-				config, config.dataDir().resolve("anticheat"));
-		staticAntiCheat.attachDiscord(discordBridge);
 		staticLastDeaths = new LastDeathStore(new java.io.File("config/timesmp/lastdeath.json"));
 		staticCombatTag = new CombatTagManager(config);
 		net.fabricmc.fabric.api.message.v1.ServerMessageEvents.CHAT_MESSAGE.register((msg, sender, params) -> {
@@ -439,7 +425,6 @@ public class ClaimMap implements ModInitializer {
 		});
 		net.fabricmc.fabric.api.command.v2.CommandRegistrationCallback.EVENT.register(
 				(dispatcher, registryAccess, environment) -> {
-					studio.timeandtime.claimmap.anticheat.AntiCheatCommands.register(dispatcher, config, staticAntiCheat);
 					studio.timeandtime.claimmap.image.ImageCommands.register(dispatcher, staticImages, economy, config, mailbox);
 					registerLastDeathCommand(dispatcher);
 				});
@@ -453,13 +438,6 @@ public class ClaimMap implements ModInitializer {
 							team.setNameTagVisibility(net.minecraft.world.scores.Team.Visibility.NEVER);
 						}
 						sb.addPlayerToTeam(handler.player.getScoreboardName(), team);
-						if (staticAntiCheat != null) {
-							staticAntiCheat.grantGrace(handler.player.getUUID(), 4_000L);
-							// VL survives a reconnect (rebuilt from the violation
-							// log with offline decay), otherwise leaving and
-							// rejoining was a free reset.
-							staticAntiCheat.onPlayerJoin(handler.player);
-						}
 						if (staticEvents != null) staticEvents.logPlayer(handler.player, "JOIN", "ip=" + handler.player.getIpAddress());
 						// Ticks stop while the server is empty, so a frame emptied during
 						// that time is refilled here, before the joining player sees it.
@@ -471,10 +449,9 @@ public class ClaimMap implements ModInitializer {
 					if (handler.player == null) return;
 					// Fabric dispatches listeners in registration order, and an
 					// exception from one aborts the rest. Keep this handler
-					// self-contained so a combat/anti-cheat failure can never skip
-					// the world-position save registered by WorldSpawnProtection.
+					// self-contained so a combat-tag failure can never skip the
+					// world-position save registered by WorldSpawnProtection.
 					try {
-						if (staticAntiCheat != null) staticAntiCheat.onPlayerQuit(handler.player.getUUID());
 						if (staticEvents != null) staticEvents.logPlayer(handler.player, "QUIT", "disconnected");
 						if (staticCombatTag != null) staticCombatTag.killIfTagged(handler.player, "ออกจากเกม");
 					} catch (Exception e) {
@@ -494,7 +471,6 @@ public class ClaimMap implements ModInitializer {
 			if (groundItemCleaner != null) groundItemCleaner.tick(srv);
 			if (heldPriceTicker != null) heldPriceTicker.tick(srv);
 			if (orders != null) orders.pruneHistory(System.currentTimeMillis());
-			if (staticAntiCheat != null) staticAntiCheat.tick(srv);
 			if (staticCombatTag != null) staticCombatTag.tick(srv);
 			if (duelManager != null) duelManager.tick(srv);
 			if (staticPlaytime != null) staticPlaytime.tick(srv);
@@ -592,8 +568,6 @@ public class ClaimMap implements ModInitializer {
 				LOGGER.debug("[timesmp] Could not preload WorldBackupManager: {}", t.toString());
 			}
 			ItemRegistryAdapter.init(server);
-			if (staticAntiXray != null) staticAntiXray.initPalette();
-			if (staticAntiCheat != null) staticAntiCheat.store().pruneOld();
 			if (staticEvents != null) {
 				staticEvents.pruneOld();
 				staticEvents.log("system", "SERVER_START", null, null, null, null, null, null, "started");

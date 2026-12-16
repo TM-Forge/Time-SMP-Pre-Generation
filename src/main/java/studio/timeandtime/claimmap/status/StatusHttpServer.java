@@ -397,22 +397,6 @@ public final class StatusHttpServer {
 					sendCsv(exchange, "timesmp-ledger-" + safeSalesRange(query.get("range")) + ".csv",
 							ledger.csv(query));
 				}
-				case "/api/anticheat" -> {
-					var ac = studio.timeandtime.claimmap.ClaimMap.antiCheat();
-					if (ac == null) {
-						send(exchange, 503, TEXT, "anticheat api disabled");
-						break;
-					}
-					send(exchange, 200, JSON, ac.store().toJson(200));
-				}
-				case "/api/anticheat.csv" -> {
-					var ac = studio.timeandtime.claimmap.ClaimMap.antiCheat();
-					if (ac == null) {
-						send(exchange, 503, TEXT, "anticheat api disabled");
-						break;
-					}
-					sendCsv(exchange, "timesmp-anticheat.csv", ac.store().toCsv(1000));
-				}
 				case "/api/pregen" -> send(exchange, 200, JSON,
 						studio.timeandtime.claimmap.world.PregenManager.instance().statusJson());
 				case "/api/events" -> {
@@ -875,7 +859,6 @@ public final class StatusHttpServer {
 				|| path.startsWith("/api/income")
 				|| path.startsWith("/api/ledger")
 				|| path.equals("/api/fees") || path.equals("/api/fees.csv")
-				|| path.equals("/api/anticheat") || path.equals("/api/anticheat.csv")
 				|| path.equals("/api/pregen")
 				|| path.equals("/api/events") || path.equals("/api/events.csv")
 				|| path.equals("/api/playtime") || path.equals("/api/playtime.csv")

@@ -167,158 +167,6 @@ public final class ClaimMapConfig {
 	public int handPriceActionbarSeconds = 1;
 	/** How long (seconds) the held-item price stays visible before it hides. */
 	public int handPriceActionbarShowSeconds = 3;
-	/** Server-side Anti-Xray (0 = off, 1 = hide buried ores and containers). */
-	public boolean antiXrayEnabled = true;
-	public int antiXrayMode = 1;
-	public int antiXrayMaxY = 256;
-	/**
-	 * Kept for old configs. Breaks only reveal the block that was broken plus
-	 * its six faces; a wider radius sent the ore around a mined block to the
-	 * client before the player reached it, which is what made "mine one block,
-	 * see everything" work.
-	 */
-	public int antiXrayUpdateRadius = 2;
-	public boolean antiXrayHideChests = true;
-	/**
-	 * Count a neighbour chunk that the server has not generated yet as solid, so
-	 * ores near the edge of the loaded area are hidden on the first chunk send
-	 * instead of becoming visible until the player walks close enough to load the
-	 * neighbour. Turning this off restores the old "walk closer" behaviour.
-	 */
-	public boolean antiXrayEdgeOpaque = true;
-	/**
-	 * Hide every ore and container, whether or not it is sealed on six sides.
-	 * This is the mode a server wants when it cannot trust what the camera is
-	 * doing: an ore shows only once the player has actually broken up to it
-	 * ({@code AntiXrayUpdater} then re-sends it), so a freecam flying through
-	 * rock, a spectator camera or a see-through client finds nothing. The cost
-	 * is that ore sitting in a cave wall is invisible until it is mined.
-	 */
-	public boolean antiXrayStrict = true;
-	/**
-	 * Send enclosed air pockets under the surface as stone, so a camera flying
-	 * through rock (freecam / wall-hack) sees solid ground instead of a map of
-	 * every crack and gap.
-	 *
-	 * <p>Enclosure is decided by a flood fill from the section border, the same
-	 * rule Orebfuscator uses: air that cannot be reached from outside the
-	 * section cannot be walked into either, so drawing stone there costs nothing
-	 * and no cave, corridor or player tunnel is ever closed.
-	 */
-	public boolean antiXrayFillTunnels = true;
-	/**
-	 * Flood-fill work budget per 16x16x16 section (256-16384 cells). A section
-	 * that needs more visits is mostly open air and is skipped: it can only be a
-	 * large cave or a dug-out room, where there is nothing worth masking. The
-	 * budget is what keeps packet serialization cheap on a busy chunk.
-	 */
-	public int antiXrayFillTunnelsBudget = 4096;
-	/** Server-side Anti-Cheat (monitor | enforce | off). */
-	public boolean antiCheatEnabled = true;
-	public String antiCheatMode = "enforce";
-	public int antiCheatKickVl = 20;
-	/**
-	 * Freecam detection (server-side behaviour checks): a body hovering
-	 * unsupported and motionless flags VL, and a long rotation-only session is
-	 * logged. Detection is evidence-based, so a plain look-around never kicks.
-	 */
-	public boolean antiCheatFreecamEnabled = true;
-	/** Seconds a body may hover unsupported & motionless before it flags. */
-	public int antiCheatFreecamHoverSeconds = 6;
-	/** Seconds of rotation-without-motion before an idle log (0 = off). */
-	public int antiCheatFreecamIdleLogSeconds = 60;
-	/**
-	 * Seconds a body may stay pinned in one spot while its client keeps sending
-	 * packets before the low-weight "FrozenLook" signal fires (0 = off).
-	 *
-	 * <p>This is the state a freecam that suppresses movement packets leaves
-	 * behind: the camera flies, the body does not move at all. It is weighted
-	 * lightly because an AFK player next to a farm looks similar, so it needs
-	 * several minutes to add up.
-	 */
-	public int antiCheatFreecamFrozenLookSeconds = 120;
-	/** Weight of the FrozenLook signal. */
-	public int antiCheatFreecamFrozenLookVl = 3;
-	/**
-	 * The weight of the "body inside a collision block" check: a state vanilla
-	 * physics pushes a player out of within a few ticks. Four, not eight, because
-	 * this check ran against every player on the server: scaffolding, fences,
-	 * stairs and trapdoors all produced "inside for 4 ticks" on honest clients.
-	 */
-	public int antiCheatFreecamInsideVl = 4;
-	/** The weight of the "claims the ground with nothing under it" check. */
-	public int antiCheatFreecamFalseGroundVl = 4;
-	/**
-	 * The weight of the "body parked in a chunk the server never sent" check:
-	 * the case a freecam flying past the load distance produces.
-	 */
-	public int antiCheatFreecamUnloadedVl = 8;
-	/**
-	 * Camera-distance rule: an interaction (break, place/use, attack) made from
-	 * further than the reach limit plus a full block. The body is what the
-	 * server measures from, so this distance only appears when the camera was
-	 * flown away from it — the freecam case no other check can see, because the
-	 * body itself stays in a perfectly legal state.
-	 */
-	public boolean antiCheatFreecamReachEnabled = true;
-	/** The weight of one FreecamReach flag. */
-	public int antiCheatFreecamReachVl = 6;
-	/**
-	 * Tolerance for the fast-break check while airborne. Mining in the air is
-	 * legal and its start/stop timestamps straddle a fall, so it is measured
-	 * with a wider margin than a grounded swing.
-	 */
-	public double antiCheatFastBreakAirborneTolerance = 0.65;
-	/**
-	 * Vehicle movement: while riding, the client owns the mount's position and
-	 * no other check sees it. Enforce off by default — the first release only
-	 * records alerts so a river's current can be told apart from a speed hack.
-	 */
-	public boolean antiCheatVehicleEnabled = true;
-	public boolean antiCheatVehicleEnforce = false;
-	public double antiCheatVehicleMaxStep = 4.0;
-	/** Placement rate / scaffold / tower (see PlacementPolicy). */
-	public boolean antiCheatFastPlaceEnabled = true;
-	/** Aim analysis: GCD and tracking on, snap off (touch controls turn fast). */
-	public boolean antiCheatAimEnabled = true;
-	public boolean antiCheatAimGcdEnabled = true;
-	public boolean antiCheatAimSnapEnabled = false;
-	/** Auto-totem / auto-armor: monitor only, never cancels a swap. */
-	public boolean antiCheatSwapEnabled = true;
-	/** Connection-level packet ceiling: a flood is kicked, never given VL. */
-	public boolean antiCheatFloodEnabled = true;
-	/** Restore VL across a reconnect from the violation log. */
-	public boolean antiCheatVlPersistEnabled = true;
-	/**
-	 * Sign translation probe: after join the server offers a sign whose text is
-	 * a translation key; a client running a freecam/ESP mod answers with the
-	 * resolved text, which vanilla clients never do.
-	 */
-	public boolean antiCheatSignProbeEnabled = true;
-	/** Seconds between probes of an online player (0 = join only). */
-	public int antiCheatSignProbeSeconds = 300;
-	/**
-	 * Comma-separated keybind ids probed on the sign (keybind mode). Each id
-	 * only ever matches clients that registered it, so a wrong key is simply
-	 * never a hit.
-	 */
-	public String antiCheatSignProbeKeys = "key.gammautils.gammaToggle,key.gammautils.increaseGamma,"
-			+ "key.gammautils.maxGamma,key.gammautils.nightVisionToggle,"
-			+ "key.category.gammautils.gamma,key.category.gammautils.nightvision,"
-			+ "key.fullbright.toggle,key.category.fullbright.general,"
-			+ "key.nightvision.toggle,key.night-vision.toggle,key.biggs-nightvision.toggle,"
-			+ "key.easy-freecam.toggle_freecam,"
-			+ "key.category.easy-freecam.controls,key.categories.easy-freecam.controls,"
-			+ "key.freecam.toggle,key.freecam.config.open,"
-			+ "key.freecam.controlPlayer.toggle,key.freecam.tripodReset,"
-			+ "key.zergatul.freecam.toggle,key.category.fcam.freecam,"
-			+ "key.meteor-client.open-gui,key.meteor-client.open-commands,"
-			+ "key.freecam.activate,key.freecam.disable,key.freecam.switch,"
-			+ "key.freecam.reset,key.freecam.zoom,key.freecam.speed,"
-			+ "key.freecam.noclip,key.freecam.perspective,key.freecam.freeze,"
-			+ "key.esp.toggle,key.esp.players,key.esp.chests,"
-			+ "key.wurst.freecam,key.wurst.noclip,key.wurst.xray,"
-			+ "key.impact.freecam,key.bleachhack.freecam,key.freecamd";
 	/** Combat tagging: leaving a fight (disconnect or any dimension change) kills the player. */
 	public boolean combatTagEnabled = true;
 	public int combatTagSeconds = 30;
@@ -597,11 +445,29 @@ public final class ClaimMapConfig {
 		props.remove("players");
 		// Drop the admin allowlist key too; admin rights come from OP only.
 		props.remove("admins");
-		// Drop the fake-ore density key (Mode 2 was removed; the engine only hides ores).
-		props.remove("antiXrayFakeDensity");
-		// Retired: only a standing body is measured for FreecamInside now, so
-		// there is no crouch-specific threshold to configure.
-		props.remove("antiCheatFreecamCrouchInsideTicks");
+		// Retired: the anti-cheat and anti-xray systems were removed outright, so
+		// an owner's file loses every key they used to configure.
+		for (String retired : new String[] {
+				"antiCheatEnabled", "antiCheatMode", "antiCheatKickVl",
+				"antiCheatFreecamEnabled", "antiCheatFreecamHoverSeconds",
+				"antiCheatFreecamIdleLogSeconds", "antiCheatFreecamFrozenLookSeconds",
+				"antiCheatFreecamFrozenLookVl", "antiCheatFreecamInsideVl",
+				"antiCheatFreecamFalseGroundVl", "antiCheatFreecamUnloadedVl",
+				"antiCheatFreecamReachEnabled", "antiCheatFreecamReachVl",
+				"antiCheatFastBreakAirborneTolerance", "antiCheatVehicleEnabled",
+				"antiCheatVehicleEnforce", "antiCheatVehicleMaxStep",
+				"antiCheatFastPlaceEnabled", "antiCheatAimEnabled",
+				"antiCheatAimGcdEnabled", "antiCheatAimSnapEnabled",
+				"antiCheatSwapEnabled", "antiCheatFloodEnabled",
+				"antiCheatVlPersistEnabled", "antiCheatSignProbeEnabled",
+				"antiCheatSignProbeSeconds", "antiCheatSignProbeKeys",
+				"antiCheatFreecamCrouchInsideTicks",
+				"antiXrayEnabled", "antiXrayMode", "antiXrayMaxY",
+				"antiXrayUpdateRadius", "antiXrayHideChests", "antiXrayEdgeOpaque",
+				"antiXrayStrict", "antiXrayFillTunnels", "antiXrayFillTunnelsBudget",
+				"antiXrayFakeDensity"}) {
+			props.remove(retired);
+		}
 		// Retired: logging in always lands in the lobby now; the world picker is
 		// what moves a player on, so there is no automatic restore to configure.
 		props.remove("returnToLastDimension");
@@ -674,45 +540,6 @@ public final class ClaimMapConfig {
 		handPriceActionbarEnabled = getBool("handPriceActionbarEnabled", handPriceActionbarEnabled);
 		handPriceActionbarSeconds = getInt("handPriceActionbarSeconds", handPriceActionbarSeconds, 1, 60);
 		handPriceActionbarShowSeconds = getInt("handPriceActionbarShowSeconds", handPriceActionbarShowSeconds, 1, 60);
-		antiXrayEnabled = getBool("antiXrayEnabled", antiXrayEnabled);
-		antiXrayMode = getInt("antiXrayMode", antiXrayMode, 0, 1);
-		antiXrayMaxY = getInt("antiXrayMaxY", antiXrayMaxY, -64, 320);
-		antiXrayUpdateRadius = getInt("antiXrayUpdateRadius", antiXrayUpdateRadius, 1, 3);
-		antiXrayHideChests = getBool("antiXrayHideChests", antiXrayHideChests);
-		antiXrayEdgeOpaque = getBool("antiXrayEdgeOpaque", antiXrayEdgeOpaque);
-		antiXrayStrict = getBool("antiXrayStrict", antiXrayStrict);
-		antiXrayFillTunnels = getBool("antiXrayFillTunnels", antiXrayFillTunnels);
-		antiXrayFillTunnelsBudget = getInt("antiXrayFillTunnelsBudget", antiXrayFillTunnelsBudget, 256, 16384);
-		antiCheatEnabled = getBool("antiCheatEnabled", antiCheatEnabled);
-		antiCheatMode = props.getProperty("antiCheatMode", antiCheatMode).trim();
-		antiCheatKickVl = getInt("antiCheatKickVl", antiCheatKickVl, 5, 200);
-		antiCheatFreecamEnabled = getBool("antiCheatFreecamEnabled", antiCheatFreecamEnabled);
-		antiCheatFreecamHoverSeconds = getInt("antiCheatFreecamHoverSeconds", antiCheatFreecamHoverSeconds, 3, 300);
-		antiCheatFreecamIdleLogSeconds = getInt("antiCheatFreecamIdleLogSeconds", antiCheatFreecamIdleLogSeconds, 0, 3600);
-		antiCheatFreecamFrozenLookSeconds = getInt("antiCheatFreecamFrozenLookSeconds",
-				antiCheatFreecamFrozenLookSeconds, 0, 3600);
-		antiCheatFreecamFrozenLookVl = getInt("antiCheatFreecamFrozenLookVl",
-				antiCheatFreecamFrozenLookVl, 1, 20);
-		antiCheatFreecamInsideVl = getInt("antiCheatFreecamInsideVl", antiCheatFreecamInsideVl, 0, 20);
-		antiCheatFreecamFalseGroundVl = getInt("antiCheatFreecamFalseGroundVl", antiCheatFreecamFalseGroundVl, 0, 20);
-		antiCheatFreecamUnloadedVl = getInt("antiCheatFreecamUnloadedVl", antiCheatFreecamUnloadedVl, 0, 20);
-		antiCheatFreecamReachEnabled = getBool("antiCheatFreecamReachEnabled", antiCheatFreecamReachEnabled);
-		antiCheatFreecamReachVl = getInt("antiCheatFreecamReachVl", antiCheatFreecamReachVl, 0, 20);
-		antiCheatFastBreakAirborneTolerance = getDouble("antiCheatFastBreakAirborneTolerance",
-				antiCheatFastBreakAirborneTolerance, 0.30, 1.0);
-		antiCheatVehicleEnabled = getBool("antiCheatVehicleEnabled", antiCheatVehicleEnabled);
-		antiCheatVehicleEnforce = getBool("antiCheatVehicleEnforce", antiCheatVehicleEnforce);
-		antiCheatVehicleMaxStep = getDouble("antiCheatVehicleMaxStep", antiCheatVehicleMaxStep, 2.0, 16.0);
-		antiCheatFastPlaceEnabled = getBool("antiCheatFastPlaceEnabled", antiCheatFastPlaceEnabled);
-		antiCheatAimEnabled = getBool("antiCheatAimEnabled", antiCheatAimEnabled);
-		antiCheatAimGcdEnabled = getBool("antiCheatAimGcdEnabled", antiCheatAimGcdEnabled);
-		antiCheatAimSnapEnabled = getBool("antiCheatAimSnapEnabled", antiCheatAimSnapEnabled);
-		antiCheatSwapEnabled = getBool("antiCheatSwapEnabled", antiCheatSwapEnabled);
-		antiCheatFloodEnabled = getBool("antiCheatFloodEnabled", antiCheatFloodEnabled);
-		antiCheatVlPersistEnabled = getBool("antiCheatVlPersistEnabled", antiCheatVlPersistEnabled);
-		antiCheatSignProbeEnabled = getBool("antiCheatSignProbeEnabled", antiCheatSignProbeEnabled);
-		antiCheatSignProbeSeconds = getInt("antiCheatSignProbeSeconds", antiCheatSignProbeSeconds, 0, 3600);
-		antiCheatSignProbeKeys = props.getProperty("antiCheatSignProbeKeys", antiCheatSignProbeKeys).trim();
 		combatTagEnabled = getBool("combatTagEnabled", combatTagEnabled);
 		combatTagSeconds = getInt("combatTagSeconds", combatTagSeconds, 1, 600);
 		duelEnabled = getBool("duelEnabled", duelEnabled);
@@ -856,23 +683,6 @@ public final class ClaimMapConfig {
 				"itemClearEnabled", "itemClearSeconds", "itemClearWarnings", "itemClearMessage",
 				"notifySoundsEnabled", "teleportCountdownSound", "combatCountdownSound",
 				"handPriceActionbarEnabled", "handPriceActionbarSeconds", "handPriceActionbarShowSeconds",
-				"antiXrayEnabled", "antiXrayMode", "antiXrayMaxY", "antiXrayUpdateRadius",
-				"antiXrayHideChests", "antiXrayEdgeOpaque", "antiXrayStrict",
-				"antiXrayFillTunnels", "antiXrayFillTunnelsBudget",
-				"antiCheatEnabled", "antiCheatMode", "antiCheatKickVl",
-				"antiCheatFreecamEnabled", "antiCheatFreecamHoverSeconds",
-				"antiCheatFreecamIdleLogSeconds",
-				"antiCheatFreecamFrozenLookSeconds", "antiCheatFreecamFrozenLookVl",
-				"antiCheatFreecamInsideVl", "antiCheatFreecamFalseGroundVl",
-				"antiCheatFreecamUnloadedVl",
-				"antiCheatFreecamReachEnabled", "antiCheatFreecamReachVl",
-				"antiCheatFastBreakAirborneTolerance",
-				"antiCheatVehicleEnabled", "antiCheatVehicleEnforce", "antiCheatVehicleMaxStep",
-				"antiCheatFastPlaceEnabled",
-				"antiCheatAimEnabled", "antiCheatAimGcdEnabled", "antiCheatAimSnapEnabled",
-				"antiCheatSwapEnabled", "antiCheatFloodEnabled", "antiCheatVlPersistEnabled",
-				"antiCheatSignProbeEnabled", "antiCheatSignProbeSeconds",
-				"antiCheatSignProbeKeys",
 				"combatTagEnabled", "combatTagSeconds",
 				"duelEnabled", "duelReturnCountdownSeconds", "duelChallengeTimeoutSeconds",
 				"creeperBreaksOwnClaim",
@@ -970,42 +780,6 @@ public final class ClaimMapConfig {
 					case "handPriceActionbarEnabled" -> Boolean.toString(handPriceActionbarEnabled);
 					case "handPriceActionbarSeconds" -> Integer.toString(handPriceActionbarSeconds);
 					case "handPriceActionbarShowSeconds" -> Integer.toString(handPriceActionbarShowSeconds);
-					case "antiXrayEnabled" -> Boolean.toString(antiXrayEnabled);
-					case "antiXrayMode" -> Integer.toString(antiXrayMode);
-					case "antiXrayMaxY" -> Integer.toString(antiXrayMaxY);
-					case "antiXrayUpdateRadius" -> Integer.toString(antiXrayUpdateRadius);
-					case "antiXrayHideChests" -> Boolean.toString(antiXrayHideChests);
-					case "antiXrayEdgeOpaque" -> Boolean.toString(antiXrayEdgeOpaque);
-					case "antiXrayStrict" -> Boolean.toString(antiXrayStrict);
-					case "antiXrayFillTunnels" -> Boolean.toString(antiXrayFillTunnels);
-					case "antiXrayFillTunnelsBudget" -> Integer.toString(antiXrayFillTunnelsBudget);
-					case "antiCheatEnabled" -> Boolean.toString(antiCheatEnabled);
-					case "antiCheatMode" -> antiCheatMode;
-					case "antiCheatKickVl" -> Integer.toString(antiCheatKickVl);
-					case "antiCheatFreecamEnabled" -> Boolean.toString(antiCheatFreecamEnabled);
-					case "antiCheatFreecamHoverSeconds" -> Integer.toString(antiCheatFreecamHoverSeconds);
-					case "antiCheatFreecamIdleLogSeconds" -> Integer.toString(antiCheatFreecamIdleLogSeconds);
-					case "antiCheatFreecamFrozenLookSeconds" -> Integer.toString(antiCheatFreecamFrozenLookSeconds);
-					case "antiCheatFreecamFrozenLookVl" -> Integer.toString(antiCheatFreecamFrozenLookVl);
-					case "antiCheatFreecamInsideVl" -> Integer.toString(antiCheatFreecamInsideVl);
-					case "antiCheatFreecamFalseGroundVl" -> Integer.toString(antiCheatFreecamFalseGroundVl);
-					case "antiCheatFreecamUnloadedVl" -> Integer.toString(antiCheatFreecamUnloadedVl);
-					case "antiCheatFreecamReachEnabled" -> Boolean.toString(antiCheatFreecamReachEnabled);
-					case "antiCheatFreecamReachVl" -> Integer.toString(antiCheatFreecamReachVl);
-					case "antiCheatFastBreakAirborneTolerance" -> Double.toString(antiCheatFastBreakAirborneTolerance);
-					case "antiCheatVehicleEnabled" -> Boolean.toString(antiCheatVehicleEnabled);
-					case "antiCheatVehicleEnforce" -> Boolean.toString(antiCheatVehicleEnforce);
-					case "antiCheatVehicleMaxStep" -> Double.toString(antiCheatVehicleMaxStep);
-					case "antiCheatFastPlaceEnabled" -> Boolean.toString(antiCheatFastPlaceEnabled);
-					case "antiCheatAimEnabled" -> Boolean.toString(antiCheatAimEnabled);
-					case "antiCheatAimGcdEnabled" -> Boolean.toString(antiCheatAimGcdEnabled);
-					case "antiCheatAimSnapEnabled" -> Boolean.toString(antiCheatAimSnapEnabled);
-					case "antiCheatSwapEnabled" -> Boolean.toString(antiCheatSwapEnabled);
-					case "antiCheatFloodEnabled" -> Boolean.toString(antiCheatFloodEnabled);
-					case "antiCheatVlPersistEnabled" -> Boolean.toString(antiCheatVlPersistEnabled);
-					case "antiCheatSignProbeEnabled" -> Boolean.toString(antiCheatSignProbeEnabled);
-					case "antiCheatSignProbeSeconds" -> Integer.toString(antiCheatSignProbeSeconds);
-					case "antiCheatSignProbeKeys" -> antiCheatSignProbeKeys;
 					case "combatTagEnabled" -> Boolean.toString(combatTagEnabled);
 					case "combatTagSeconds" -> Integer.toString(combatTagSeconds);
 					case "duelEnabled" -> Boolean.toString(duelEnabled);
@@ -1169,42 +943,6 @@ public final class ClaimMapConfig {
 		props.setProperty("handPriceActionbarEnabled", Boolean.toString(handPriceActionbarEnabled));
 		props.setProperty("handPriceActionbarSeconds", Integer.toString(handPriceActionbarSeconds));
 		props.setProperty("handPriceActionbarShowSeconds", Integer.toString(handPriceActionbarShowSeconds));
-		props.setProperty("antiXrayEnabled", Boolean.toString(antiXrayEnabled));
-		props.setProperty("antiXrayMode", Integer.toString(antiXrayMode));
-		props.setProperty("antiXrayMaxY", Integer.toString(antiXrayMaxY));
-		props.setProperty("antiXrayUpdateRadius", Integer.toString(antiXrayUpdateRadius));
-		props.setProperty("antiXrayHideChests", Boolean.toString(antiXrayHideChests));
-		props.setProperty("antiXrayEdgeOpaque", Boolean.toString(antiXrayEdgeOpaque));
-		props.setProperty("antiXrayStrict", Boolean.toString(antiXrayStrict));
-		props.setProperty("antiXrayFillTunnels", Boolean.toString(antiXrayFillTunnels));
-		props.setProperty("antiXrayFillTunnelsBudget", Integer.toString(antiXrayFillTunnelsBudget));
-		props.setProperty("antiCheatEnabled", Boolean.toString(antiCheatEnabled));
-		props.setProperty("antiCheatMode", antiCheatMode);
-		props.setProperty("antiCheatKickVl", Integer.toString(antiCheatKickVl));
-		props.setProperty("antiCheatFreecamEnabled", Boolean.toString(antiCheatFreecamEnabled));
-		props.setProperty("antiCheatFreecamHoverSeconds", Integer.toString(antiCheatFreecamHoverSeconds));
-		props.setProperty("antiCheatFreecamIdleLogSeconds", Integer.toString(antiCheatFreecamIdleLogSeconds));
-		props.setProperty("antiCheatFreecamFrozenLookSeconds", Integer.toString(antiCheatFreecamFrozenLookSeconds));
-		props.setProperty("antiCheatFreecamFrozenLookVl", Integer.toString(antiCheatFreecamFrozenLookVl));
-		props.setProperty("antiCheatFreecamInsideVl", Integer.toString(antiCheatFreecamInsideVl));
-		props.setProperty("antiCheatFreecamFalseGroundVl", Integer.toString(antiCheatFreecamFalseGroundVl));
-		props.setProperty("antiCheatFreecamUnloadedVl", Integer.toString(antiCheatFreecamUnloadedVl));
-		props.setProperty("antiCheatFreecamReachEnabled", Boolean.toString(antiCheatFreecamReachEnabled));
-		props.setProperty("antiCheatFreecamReachVl", Integer.toString(antiCheatFreecamReachVl));
-		props.setProperty("antiCheatFastBreakAirborneTolerance", Double.toString(antiCheatFastBreakAirborneTolerance));
-		props.setProperty("antiCheatVehicleEnabled", Boolean.toString(antiCheatVehicleEnabled));
-		props.setProperty("antiCheatVehicleEnforce", Boolean.toString(antiCheatVehicleEnforce));
-		props.setProperty("antiCheatVehicleMaxStep", Double.toString(antiCheatVehicleMaxStep));
-		props.setProperty("antiCheatFastPlaceEnabled", Boolean.toString(antiCheatFastPlaceEnabled));
-		props.setProperty("antiCheatAimEnabled", Boolean.toString(antiCheatAimEnabled));
-		props.setProperty("antiCheatAimGcdEnabled", Boolean.toString(antiCheatAimGcdEnabled));
-		props.setProperty("antiCheatAimSnapEnabled", Boolean.toString(antiCheatAimSnapEnabled));
-		props.setProperty("antiCheatSwapEnabled", Boolean.toString(antiCheatSwapEnabled));
-		props.setProperty("antiCheatFloodEnabled", Boolean.toString(antiCheatFloodEnabled));
-		props.setProperty("antiCheatVlPersistEnabled", Boolean.toString(antiCheatVlPersistEnabled));
-		props.setProperty("antiCheatSignProbeEnabled", Boolean.toString(antiCheatSignProbeEnabled));
-		props.setProperty("antiCheatSignProbeSeconds", Integer.toString(antiCheatSignProbeSeconds));
-		props.setProperty("antiCheatSignProbeKeys", antiCheatSignProbeKeys);
 		props.setProperty("combatTagEnabled", Boolean.toString(combatTagEnabled));
 		props.setProperty("combatTagSeconds", Integer.toString(combatTagSeconds));
 		props.setProperty("duelEnabled", Boolean.toString(duelEnabled));
