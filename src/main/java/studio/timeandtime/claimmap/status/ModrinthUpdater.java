@@ -45,6 +45,11 @@ import java.util.concurrent.atomic.AtomicBoolean;
  * result in {@code config/timesmp/status/modrinth-cache.json}. The dashboard
  * reads the cache and can trigger a manual refresh with
  * {@code /api/mods/updates?refresh=1}. Nothing is ever downloaded or replaced.
+ *
+ * <p>The performance mods are not in {@code mods/} at all: they are Jar-in-Jar
+ * inside timesmp.jar, so their versions are frozen at build time and no update
+ * checker can see them. {@code bundledJson()} reports what the running jar
+ * shipped, from build-info.json and META-INF/timesmp/perf-manifest.json.
  */
 public final class ModrinthUpdater {
 	private static final String API = "https://api.modrinth.com/v2";
@@ -149,7 +154,39 @@ public final class ModrinthUpdater {
 		root.addProperty("found", found);
 		root.addProperty("updates", updates);
 		root.add("mods", arr);
+		root.add("bundled", bundledJson());
 		return root.toString();
+	}
+
+	/**
+	 * The build the running jar came from, plus every perf mod baked into it.
+	 * Read from resources inside the jar, so it describes the file that is
+	 * actually loaded rather than anything on this machine's disk.
+	 */
+	private JsonObject bundledJson() {
+		JsonObject out = new JsonObject();
+		JsonObject info = readResourceJson("/build-info.json");
+		if (info != null) out.add("build", info);
+		JsonObject manifest = readResourceJson("/META-INF/timesmp/perf-manifest.json");
+		if (manifest != null && manifest.has("mods")) {
+			out.add("mods", manifest.get("mods"));
+			out.addProperty("count", manifest.getAsJsonArray("mods").size());
+		} else {
+			out.add("mods", new JsonArray());
+			out.addProperty("count", 0);
+		}
+		return out;
+	}
+
+	private static JsonObject readResourceJson(String path) {
+		try (InputStream in = ModrinthUpdater.class.getResourceAsStream(path)) {
+			if (in == null) return null;
+			String body = new String(in.readAllBytes(), StandardCharsets.UTF_8);
+			JsonElement parsed = JsonParser.parseString(body);
+			return parsed.isJsonObject() ? parsed.getAsJsonObject() : null;
+		} catch (IOException | RuntimeException e) {
+			return null;
+		}
 	}
 
 	public void shutdown() {

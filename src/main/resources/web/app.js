@@ -826,6 +826,7 @@
     if (d.refreshing) meta = "กำลังตรวจสอบกับ Modrinth...";
     else if (d.error) meta = d.error;
     setText("mods-meta", meta);
+    renderBundled(d.bundled);
     if (d.enabled === false) {
       setHTML("mods-body", '<tr><td colspan="5" class="muted-cell">ปิดอยู่ (statusModrinthEnabled=false)</td></tr>');
       return;
@@ -860,8 +861,34 @@
     }
   }
 
-  /* ---------------- mod update ---------------- */
+  function renderBundled(b) {
+    var body = $("bundled-body");
+    if (!body) return;
+    var build = (b && b.build && b.build.builtFor) || {};
+    var head = b && b.build
+      ? "สร้างสําหรับ Minecraft " + (build.minecraft || "-")
+        + " &middot; loader " + (build.fabricLoader || "-")
+        + " &middot; Fabric API " + (build.fabricApi || "-")
+        + " &middot; ฝัง " + (b.count || 0) + " ม็อด"
+      : "ไม่พบข้อมูล build ใน jar นี้";
+    setHTML("bundled-build", head);
+    var rows = (b && b.mods) || [];
+    if (!rows.length) {
+      setHTML("bundled-body", '<tr><td colspan="4" class="muted-cell">ไม่มีข้อมูล</td></tr>');
+      return;
+    }
+    setHTML("bundled-body", rows.map(function (m) {
+      var kb = m.bytes ? Math.round(m.bytes / 1024) + " KB" : "-";
+      return '<tr>' +
+        '<td class="item">' + esc(m.id || "-") + '</td>' +
+        '<td class="muted-cell">' + esc(m.version || "-") + '</td>' +
+        '<td class="muted-cell">' + esc(m.file || "-") + '</td>' +
+        '<td class="muted-cell">' + esc(kb) + '</td>' +
+        '</tr>';
+    }).join(""));
+  }
 
+  /* ---------------- mod update ---------------- */
   function setMsg(id, text, kind) {
     var el = $(id);
     if (!el) return;
