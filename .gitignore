@@ -1,0 +1,17 @@
+.gradle/
+build/
+run/
+out/
+*.iml
+.idea/
+.vscode/
+*.log
+*.class
+config/
+*.corrupt-*
+logs/
+freebuff-chat-*.md
+
+# Python bytecode from tools/meter.py
+__pycache__/
+*.pyc
