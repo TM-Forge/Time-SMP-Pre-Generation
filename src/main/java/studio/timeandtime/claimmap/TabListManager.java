@@ -118,6 +118,9 @@ public final class TabListManager {
 		for (ServerLevel lvl : server.getAllLevels()) {
 			if (lvl == overworld) continue;
 			if (studio.timeandtime.claimmap.world.WorldManager.isLobby(lvl)) continue;
+			// The End is disabled on this server and its line was only noise.
+			if (studio.timeandtime.claimmap.world.DimensionLabel.isEnd(
+					studio.timeandtime.claimmap.world.WorldLabels.label(lvl))) continue;
 			others.add(lvl);
 		}
 		others.sort(java.util.Comparator.comparingInt(
@@ -196,9 +199,8 @@ public final class TabListManager {
 	/** Tab list name for one player; used by the ServerPlayer mixin. */
 	public static Component displayNameFor(ServerPlayer player) {
 		if (player == null || player.level() == null) return null;
-		String world = worldName(player);
-		String color = studio.timeandtime.claimmap.world.WorldLabels.color(player.level());
-		return Component.literal(color + "[" + world + "] §f" + player.getScoreboardName());
+		return Component.literal(studio.timeandtime.claimmap.world.WorldLabels.prefix(player.level())
+				+ player.getScoreboardName());
 	}
 
 	/** Tab list sort order for one player; used by the ServerPlayer mixin. */
