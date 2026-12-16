@@ -50,6 +50,12 @@ jobs:
           name: timesmp-openworld
           path: build/libs/timesmp.jar
 
+      - name: Upload resource pack
+        uses: actions/upload-artifact@v4
+        with:
+          name: resourcepack-openworld
+          path: build/resourcepack/resourcepack.zip
+
   release:
     needs: build
     runs-on: ubuntu-latest
@@ -63,6 +69,12 @@ jobs:
         uses: actions/download-artifact@v4
         with:
           name: timesmp-openworld
+          path: dist
+
+      - name: Download resource pack
+        uses: actions/download-artifact@v4
+        with:
+          name: resourcepack-openworld
           path: dist
 
       - name: Publish to the openworld-latest release
@@ -81,5 +93,8 @@ jobs:
           else
             gh release create openworld-latest --repo "$REPO" --title "Open World build" --notes "$NOTES" --prerelease
           fi
-          gh release upload openworld-latest timesmp-openworld.jar --repo "$REPO" --clobber
+          # Keep the two brands' resource packs apart: both used to be served
+          # from the same "latest" tag, so an open-world client could be pushed
+          # the claim-build pack (and the other way round).
+          gh release upload openworld-latest timesmp-openworld.jar resourcepack.zip --repo "$REPO" --clobber
           echo "Published: $(gh release view openworld-latest --repo "$REPO" --json url --jq .url)"
