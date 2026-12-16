@@ -96,43 +96,44 @@
 
 ## ของตกพื้น
 
-สองชั้นทำงานเสริมกัน: ชั้นแรกไล่ลบของใน chunk ที่โหลดอยู่ ชั้นที่สองกันของใน chunk ที่ไม่มีคนอยู่ไม่ให้กลับมา
+ปล่อยเป็นพฤติกรรม vanilla ล้วน ไม่มีตัวล้างของของม็อดแล้ว
 
-| ระบบ | main | openworld | ที่ใช้ |
+| ระบบ | main | openworld | หมายเหตุ |
 |---|:---:|:---:|---|
-| ล้างของบนพื้นทุก 30 นาที (เฉพาะ chunk ที่โหลดอยู่) | ✓ | ✓ | `itemClear*` / `GroundItemCleaner.tick` |
-| ล้างของทั้งโลกตอนปิดเซิร์ฟเวอร์ | ✓ | ✓ | `itemClearOnShutdown` / `GroundItemCleaner.sweepOnShutdown` |
-| ของที่หมด chunk หายเมื่อ chunk กลับมาโหลด | ✓ | ✓ | `itemVanishOnReturn` / `GroundItemVanisher` |
+| ของตกพื้นหายเอง | ✓ | ✓ | vanilla despawn 5 นาที (`ItemEntity.age`) |
+| ล้างของเป็นรอบ | ✗ | ✗ | ถอดออกแล้ว — ไม่มี `GroundItemCleaner` |
+| ของที่หมด chunk หายตอนโหลดกลับ | ✗ | ✗ | ถอดออกแล้ว — ไม่มี `GroundItemVanisher` |
+| ล้างของตอนปิดเซิร์ฟเวอร์ | ✗ | ✗ | ถอดออกแล้ว — ไม่มี `sweepOnShutdown` |
 
-### ล้างของตอนปิดเซิร์ฟเวอร์
+### สิ่งที่ถอดออกไป
 
-เรียกจาก `ClaimMap` ใน `ServerLifecycleEvents.SERVER_STOPPING` ก่อน `worldBackup` — จุดนี้สำคัญเพราะ backup จะได้เก็บโลกที่ล้างแล้ว ไม่ใช่เก็บของที่พรุ่งนี้จะหาย
+คลาส `GroundItemCleaner` และ `GroundItemVanisher` ถูกลบทั้งไฟล์ รวมถึงจุดที่เรียกใช้ใน `ClaimMap` (field, `END_SERVER_TICK`, `SERVER_STOPPING`) และบรรทัดนับถอยหลังใน tab list ของ `TabListManager`
 
-```properties
-itemClearOnShutdown=true
+config ที่เลิกใช้จะถูกตัดออกจากไฟล์ของเจ้าของเซิร์ฟเวอร์อัตโนมัติตอน `load()`:
+
+```
+itemClearEnabled itemClearSeconds itemClearWarnings itemClearMessage
+itemVanishOnReturn itemClearOnShutdown
 ```
 
-ตั้ง `false` ได้ถ้าไม่อยากให้ของบนพื้นหายตอนรีสตาร์ท
+### ยังเหลืออะไรที่แตะของอยู่
 
-**ขอบเขตที่ทำได้จริง** — เก็บได้เท่าที่ `level.getAllEntities()` เห็น คือ chunk ที่ยังโหลดอยู่ เท่านั้น chunk ที่หลุดจาก memory ไปแล้วเรียกคืนไม่ได้ เพราะทุก query สาธารณะวิ่งผ่าน `EntitySectionStorage.forEachAccessibleNonEmptySection` ซึ่งข้าม section ที่ `Visibility.isAccessible()` เป็น false — ไม่มีทางลิสต์ได้ถ้าไม่บังคับโหลด
-
-ของใน chunk ที่หลุด memory ไปแล้วจึงเป็นหน้าที่ `GroundItemVanisher` (ติด tag ตอน demote, ปฏิเสธตอนโหลดกลับ)
-
-### ลำดับการทำงานของ `GroundItemVanisher`
-
-ไม่มีการบังคับโหลด chunk เลย — อาศัยจุดที่ของ *ออกจาก* และ *กลับเข้า* หน่วยความจำ
-
-| ขั้น | จุดในโค้ด | เกิดอะไร |
+| ระบบ | คลาส | ขอบเขต |
 |---|---|---|
-| 1 | `ServerLevel$EntityCallbacks.onTrackingEnd` → `PersistentEntitySectionManager.stopTracking` | Fabric ยิง `ServerEntityEvents.ENTITY_UNLOAD` (inject ที่ `TAIL`) |
-| 2 | `GroundItemVanisher.onUnload` → `mark` → `Entity.addTag` | ติด tag `timesmp_stale_drop` ให้ `Tag` set ของ entity |
-| 3 | `PersistentEntitySectionManager.processChunkUnload` → `EntityStorage.storeEntities` | serialize NBT — **tag ติดไปกับดิสก์** เพราะ `Entity.save` เขียน `Tags` |
-| 4 | `processPendingLoads` → `addEntity(entity, loadedFromDisk=true)` | Fabric ยิง `SERVEREntityEvents.ALLOW_LOAD` (inject ที่ `HEAD`) |
-| 5 | `GroundItemVanisher.onAllowLoad` คืน `false` | `CallbackInfoReturnable.cancel()` → entity ไม่ถูกเพิ่มเข้าโลก |
+| ของรางวัลดูเอล | `DuelManager.removeTaggedDrops` | ลบเฉพาะของที่ติด `timesmp_duel_drop` ในสนามดูเอลตอนจบแมตช์ |
 
-จุดที่ต้องระวัง: `storeChunkSections` เรียก `storeEntities` **ก่อน** `unloadEntity` แต่ `stopTracking` (จุดที่ยิง `ENTITY_UNLOAD`) มาจาก `updateChunkStatus(..., HIDDEN)` ซึ่งเกิดตอน `demoteFullChunk` — คนละจังหวะกับการเซฟ ของที่อยู่ใน chunk ที่กำลังจะเซฟจึงติด tag ทันก่อนเขียน NBT ในรอบถัดไป ไม่ใช่หลังเซฟ
+นี่เป็นกติกาของโหมดดูเอล ไม่ใช่ระบบล้างของทั้งเซิร์ฟเวอร์ — ไม่แตะของของผู้เล่นนอกสนาม
 
-ยืนยันกับโลกจริง: chunk ใน `world/dimensions/minecraft/overworld/entities` 24 chunk มี `Tags: ["timesmp_stale_drop"]` อยู่บนดิสก์แล้ว (เส้นทาง `Entities → Tags → Item → id`)
+### ผลที่ผู้เล่นจะเห็น
+
+| สถานการณ์ | ผล |
+|---|---|
+| ของตกในที่ที่มีคนอยู่ | หายหลัง 5 นาที ตาม vanilla |
+| ของตกแล้วคนออกไป | อยู่บนดิสก์จนกว่าจะมีคนโหลด chunk นั้นอีกครั้ง |
+| กลับมาแล้วของยังอยู่ | ยังอยู่ — เก็บได้ตามปกติ |
+| เซิร์ฟเวอร์ปิด | ของบนพื้นยังอยู่หลังเปิดใหม่ |
+
+ข้อควรรู้: ของใน chunk ที่ไม่มีใครไปจะค้างบนดิสก์เรื่อย ๆ เพราะ vanilla ไม่มีกลไกลบของที่ไม่มีคนโหลด ถ้าต้องการคืนพื้นที่ต้องลบเองหรือใช้เครื่องมือภายนอก
 
 ## โลกและสภาพแวดล้อม
 

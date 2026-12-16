@@ -161,14 +161,11 @@ comm -13 /tmp/c1.txt /tmp/c2.txt   # openworld only
 | จุดตายล่าสุด | `ClaimMap.registerLastDeathCommand` | `/d` |
 | หลายโลก `/main` `/lobby` | `world/WorldManager` | |
 
-### ของตกพื้น (เหมือนกันทุกบรรทัด)
+### ของตกพื้น
 
-| ระบบ | คลาส | จุดสำคัญ |
-|---|---|---|
-| ล้างของทุก 30 นาที | `GroundItemCleaner.tick` | เฉพาะ chunk ที่โหลดอยู่ |
-| ของหมด chunk หายเมื่อกลับมา | `GroundItemVanisher` | tag + `ALLOW_LOAD` |
+ทั้งสองแบรนด์ไม่มีระบบล้างของของม็อด — ใช้ vanilla despawn 5 นาที เฉพาะของรางวัลดูเอลที่ `DuelManager.removeTaggedDrops` ลบตอนจบแมตช์
 
-รายละเอียดลำดับ 5 ขั้นอยู่ใน [`SYSTEMS.md`](SYSTEMS.md)
+รายละเอียดอยู่ใน [`SYSTEMS.md`](SYSTEMS.md)
 
 ### การต่อสู้ / ประสิทธิภาพ / โลก
 

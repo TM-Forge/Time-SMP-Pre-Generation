@@ -233,7 +233,7 @@ discordChatChannelId=
 - **บ้าน**: ฟรี `homeFreeCount=5` หลัง จากนั้นราคาเพิ่มขั้น `homePriceStep=1000` สูงสุด `homePriceMax=10000`
 - **โลกที่ไม่ใช่ lobby** จะถูก unload เมื่อว่าง `worldIdleUnloadSeconds=300`
 - **สแกนโลก** ทุก `worldScanSeconds=30`
-- **ล้างไอเท็มบนพื้น** ทุก `itemClearSeconds=600` พร้อมเตือนที่ 60/30/10/5 วินาที
+- **ของตกพื้น**: ไม่มีระบบล้างของของม็อด — ใช้ vanilla despawn 5 นาที
 
 ---
 

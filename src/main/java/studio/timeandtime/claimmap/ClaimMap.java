@@ -250,7 +250,6 @@ public class ClaimMap implements ModInitializer {
 	private TeleportManager teleports;
 	private HomeManager homeManager;
 	private studio.timeandtime.claimmap.world.WorldManager worldManager;
-	private GroundItemCleaner groundItemCleaner;
 	private TabListManager tabListManager;
 	private HeldItemPriceTicker heldPriceTicker;
 	private PlayerActivityTracker statusActivity;
@@ -444,7 +443,6 @@ public class ClaimMap implements ModInitializer {
 			if (lobbyDecorationGuard != null) lobbyDecorationGuard.tick(srv);
 			if (tabListManager != null) tabListManager.tick(srv);
 			if (worldManager != null) worldManager.tick();
-			if (groundItemCleaner != null) groundItemCleaner.tick(srv);
 			if (heldPriceTicker != null) heldPriceTicker.tick(srv);
 			// History pruning walks every closed order; once an hour is plenty
 			// and the sweep is pure overhead on every other tick.
@@ -502,8 +500,6 @@ public class ClaimMap implements ModInitializer {
 		noticeDelivery.register();
 		spawnProtection = new WorldSpawnProtection(config.dataDir());
 		spawnProtection.register();
-		groundItemCleaner = new GroundItemCleaner(config);
-		new GroundItemVanisher(config).register();
 		authGate.registerHooks();
 
 		statusActivity = new PlayerActivityTracker(config);
@@ -571,9 +567,6 @@ public class ClaimMap implements ModInitializer {
 			if (statusHttpServer != null) statusHttpServer.stop();
 			if (modrinthUpdater != null) modrinthUpdater.shutdown();
 			if (statusCollector != null) statusCollector.shutdown();
-			// Sweep before the world backup below, so the zip holds the cleaned
-			// world rather than items that will be gone on the next start.
-			if (groundItemCleaner != null) groundItemCleaner.sweepOnShutdown(server);
 			if (homeManager != null) homeManager.save();
 			if (worldManager != null) worldManager.shutdown();
 			economy.backupNow();

@@ -141,18 +141,6 @@ public final class TabListManager {
 			if (inside > 0) baseFooter.append(" §7(").append(inside).append(')');
 		}
 
-		long clearSec = GroundItemCleaner.secondsLeft();
-		if (clearSec > 0) {
-			// Minutes-only until the final minute, so the footer text (and thus the
-			// tab packet) does not change every single second.
-			baseFooter.append("\n\n§7ล้างไอเท็มในอีก §6");
-			if (clearSec >= 60) {
-				baseFooter.append(clearSec / 60).append(" §7นาที");
-			} else {
-				baseFooter.append(clearSec).append(" §7วิ");
-			}
-		}
-
 		String headerStr = "§6§lTime SMP §7(" + players.size() + " ออนไลน์)";
 		String baseStr = baseFooter.toString();
 		ClaimMap cm = ClaimMap.instance();
