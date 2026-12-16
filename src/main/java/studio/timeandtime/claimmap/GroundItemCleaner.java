@@ -68,21 +68,10 @@ public final class GroundItemCleaner {
 	}
 
 	private void clear(MinecraftServer server) {
-		List<ItemEntity> items = new ArrayList<>();
+		int count = sweep(server);
 		int worlds = 0;
-		for (ServerLevel level : server.getAllLevels()) {
-			worlds++;
-			for (Entity entity : level.getAllEntities()) {
-				if (entity instanceof ItemEntity item && item.isAlive() && !item.isRemoved()) {
-					items.add(item);
-				}
-			}
-		}
-		for (ItemEntity item : items) {
-			item.discard();
-		}
+		for (ServerLevel ignored : server.getAllLevels()) worlds++;
 
-		int count = items.size();
 		if (count > 0) {
 			ClaimMap.LOGGER.info("[timesmp] Cleared {} dropped items across {} worlds", count, worlds);
 			Component message = Component.literal("§c[ล้างไอเท็ม] ล้างไอเท็มบนพื้นแล้ว " + count + " ชิ้น");
@@ -93,6 +82,56 @@ public final class GroundItemCleaner {
 		} else {
 			ClaimMap.LOGGER.debug("[timesmp] Item clear found no dropped items across {} worlds", worlds);
 		}
+	}
+
+	/**
+	 * Deletes every dropped item still reachable, without messaging anyone —
+	 * meant to run from {@code SERVER_STOPPING}.
+	 *
+	 * <p>Separate from the timed sweep because nobody is left to warn, so the
+	 * countdown has no meaning, and because it runs before the world backup: the
+	 * zip then holds the cleaned world instead of items that will be gone on the
+	 * next start.</p>
+	 *
+	 * <p>Scope, stated plainly: this reaches exactly what
+	 * {@code level.getAllEntities()} reaches, i.e. chunks that are still loaded.
+	 * It does <em>not</em> reach chunks that already dropped out of memory —
+	 * every public entity query goes through
+	 * {@code EntitySectionStorage.forEachAccessibleNonEmptySection}, which skips
+	 * sections whose visibility is no longer {@code isAccessible()}, so there is
+	 * no supported way to list them without force-loading. Those are
+	 * {@link GroundItemVanisher}'s job: they get the tag when the chunk demotes
+	 * and are refused when it loads again.</p>
+	 *
+	 * @return how many items were discarded
+	 */
+	public int sweepOnShutdown(MinecraftServer server) {
+		if (server == null || !cfg.itemClearOnShutdown) return 0;
+		int count = sweep(server);
+		if (count > 0) {
+			ClaimMap.LOGGER.info("[timesmp] Shutdown clear removed {} dropped items", count);
+		} else {
+			ClaimMap.LOGGER.debug("[timesmp] Shutdown clear found no dropped items");
+		}
+		return count;
+	}
+
+	/**
+	 * Discards every live {@link ItemEntity} the server can currently see.
+	 */
+	private static int sweep(MinecraftServer server) {
+		Set<ItemEntity> items = new HashSet<>();
+		for (ServerLevel level : server.getAllLevels()) {
+			for (Entity entity : level.getAllEntities()) {
+				if (!(entity instanceof ItemEntity item)) continue;
+				if (!item.isAlive() || item.isRemoved()) continue;
+				items.add(item);
+			}
+		}
+		for (ItemEntity item : items) {
+			item.discard();
+		}
+		return items.size();
 	}
 
 	private int[] warnings() {

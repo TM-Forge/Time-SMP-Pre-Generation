@@ -571,6 +571,9 @@ public class ClaimMap implements ModInitializer {
 			if (statusHttpServer != null) statusHttpServer.stop();
 			if (modrinthUpdater != null) modrinthUpdater.shutdown();
 			if (statusCollector != null) statusCollector.shutdown();
+			// Sweep before the world backup below, so the zip holds the cleaned
+			// world rather than items that will be gone on the next start.
+			if (groundItemCleaner != null) groundItemCleaner.sweepOnShutdown(server);
 			if (homeManager != null) homeManager.save();
 			if (worldManager != null) worldManager.shutdown();
 			economy.backupNow();

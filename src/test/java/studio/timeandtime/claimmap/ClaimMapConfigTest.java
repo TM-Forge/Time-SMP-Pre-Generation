@@ -121,6 +121,21 @@ class ClaimMapConfigTest {
 	}
 
 	@Test
+	void shutdownItemClearDefaultsOnAndRoundTrips(@TempDir Path tmp) throws Exception {
+		Path file = tmp.resolve("timesmp.properties");
+		ClaimMapConfig c = new ClaimMapConfig(file);
+		c.load();
+		assertTrue(c.itemClearOnShutdown);
+
+		c.itemClearOnShutdown = false;
+		c.save();
+
+		ClaimMapConfig reloaded = new ClaimMapConfig(file);
+		reloaded.load();
+		assertFalse(reloaded.itemClearOnShutdown);
+	}
+
+	@Test
 	void discordLinksAddReplaceAndRemoveRoundTrip(@TempDir Path tmp) throws Exception {
 		Path file = tmp.resolve("timesmp.properties");
 		ClaimMapConfig c = new ClaimMapConfig(file);

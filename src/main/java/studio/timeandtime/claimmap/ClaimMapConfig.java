@@ -157,6 +157,15 @@ public final class ClaimMapConfig {
 	 */
 	public boolean itemVanishOnReturn = true;
 	/**
+	 * Also clear dropped items when the server shuts down.
+	 *
+	 * <p>Reaches what is still loaded (chunks can be listed only while their
+	 * sections stay accessible), and runs before the shutdown world backup so
+	 * the zip holds the cleaned world. Chunks already gone from memory stay
+	 * {@link GroundItemVanisher}'s job.</p>
+	 */
+	public boolean itemClearOnShutdown = true;
+	/**
 	 * How long after listing or bidding the owner is still allowed to cancel.
 	 * Guards the "list it, pull it back into /mail" round trip: an auction that
 	 * can be cancelled immediately is a free way to park items in the mailbox.
@@ -594,6 +603,7 @@ public final class ClaimMapConfig {
 		itemClearEnabled = getBool("itemClearEnabled", itemClearEnabled);
 		itemClearSeconds = getInt("itemClearSeconds", itemClearSeconds, 10, 86_400);
 		itemVanishOnReturn = getBool("itemVanishOnReturn", itemVanishOnReturn);
+		itemClearOnShutdown = getBool("itemClearOnShutdown", itemClearOnShutdown);
 		marketCancelLockSeconds = getInt("marketCancelLockSeconds", marketCancelLockSeconds, 0, 604_800);
 		handPriceActionbarEnabled = getBool("handPriceActionbarEnabled", handPriceActionbarEnabled);
 		handPriceActionbarSeconds = getInt("handPriceActionbarSeconds", handPriceActionbarSeconds, 1, 60);
@@ -745,7 +755,7 @@ public final class ClaimMapConfig {
 				"resourcePackAutoPush",
 				"resourcePackUrl", "resourcePackHash", "resourcePackPrompt",
 				"itemClearEnabled", "itemClearSeconds", "itemClearWarnings", "itemClearMessage",
-				"itemVanishOnReturn", "marketCancelLockSeconds",
+				"itemVanishOnReturn", "itemClearOnShutdown", "marketCancelLockSeconds",
 				"notifySoundsEnabled", "teleportCountdownSound", "combatCountdownSound",
 				"handPriceActionbarEnabled", "handPriceActionbarSeconds", "handPriceActionbarShowSeconds",
 				"combatTagEnabled", "combatTagPvpOnly", "combatTagSeconds",
@@ -834,6 +844,7 @@ public final class ClaimMapConfig {
 					case "homePriceMax" -> Long.toString(homePriceMax);
 					case "itemClearEnabled" -> Boolean.toString(itemClearEnabled);
 					case "itemVanishOnReturn" -> Boolean.toString(itemVanishOnReturn);
+					case "itemClearOnShutdown" -> Boolean.toString(itemClearOnShutdown);
 					case "marketCancelLockSeconds" -> Integer.toString(marketCancelLockSeconds);
 					case "itemClearSeconds" -> Integer.toString(itemClearSeconds);
 					case "itemClearWarnings" -> itemClearWarnings;
@@ -1002,6 +1013,7 @@ public final class ClaimMapConfig {
 		props.setProperty("itemClearWarnings", itemClearWarnings);
 		props.setProperty("itemClearMessage", itemClearMessage);
 		props.setProperty("itemVanishOnReturn", Boolean.toString(itemVanishOnReturn));
+		props.setProperty("itemClearOnShutdown", Boolean.toString(itemClearOnShutdown));
 		props.setProperty("marketCancelLockSeconds", Integer.toString(marketCancelLockSeconds));
 		props.setProperty("notifySoundsEnabled", Boolean.toString(notifySoundsEnabled));
 		props.setProperty("teleportCountdownSound", Boolean.toString(teleportCountdownSound));
