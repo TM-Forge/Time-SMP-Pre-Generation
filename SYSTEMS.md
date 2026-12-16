@@ -96,10 +96,28 @@
 
 ## ของตกพื้น
 
+สองชั้นทำงานเสริมกัน: ชั้นแรกไล่ลบของใน chunk ที่โหลดอยู่ ชั้นที่สองกันของใน chunk ที่ไม่มีคนอยู่ไม่ให้กลับมา
+
 | ระบบ | main | openworld | ที่ใช้ |
 |---|:---:|:---:|---|
-| ล้างของบนพื้นทุก 30 นาที | ✓ | ✓ | `itemClear*` / `GroundItemCleaner` |
-| ของหายเมื่อ chunk ถูกโหลดใหม่ | ✓ | ✓ | `itemVanishOnReturn` / `GroundItemVanisher` |
+| ล้างของบนพื้นทุก 30 นาที (เฉพาะ chunk ที่โหลดอยู่) | ✓ | ✓ | `itemClear*` / `GroundItemCleaner.tick` |
+| ของที่หมด chunk หายเมื่อ chunk กลับมาโหลด | ✓ | ✓ | `itemVanishOnReturn` / `GroundItemVanisher` |
+
+### ลำดับการทำงานของ `GroundItemVanisher`
+
+ไม่มีการบังคับโหลด chunk เลย — อาศัยจุดที่ของ *ออกจาก* และ *กลับเข้า* หน่วยความจำ
+
+| ขั้น | จุดในโค้ด | เกิดอะไร |
+|---|---|---|
+| 1 | `ServerLevel$EntityCallbacks.onTrackingEnd` → `PersistentEntitySectionManager.stopTracking` | Fabric ยิง `ServerEntityEvents.ENTITY_UNLOAD` (inject ที่ `TAIL`) |
+| 2 | `GroundItemVanisher.onUnload` → `mark` → `Entity.addTag` | ติด tag `timesmp_stale_drop` ให้ `Tag` set ของ entity |
+| 3 | `PersistentEntitySectionManager.processChunkUnload` → `EntityStorage.storeEntities` | serialize NBT — **tag ติดไปกับดิสก์** เพราะ `Entity.save` เขียน `Tags` |
+| 4 | `processPendingLoads` → `addEntity(entity, loadedFromDisk=true)` | Fabric ยิง `SERVEREntityEvents.ALLOW_LOAD` (inject ที่ `HEAD`) |
+| 5 | `GroundItemVanisher.onAllowLoad` คืน `false` | `CallbackInfoReturnable.cancel()` → entity ไม่ถูกเพิ่มเข้าโลก |
+
+จุดที่ต้องระวัง: `storeChunkSections` เรียก `storeEntities` **ก่อน** `unloadEntity` แต่ `stopTracking` (จุดที่ยิง `ENTITY_UNLOAD`) มาจาก `updateChunkStatus(..., HIDDEN)` ซึ่งเกิดตอน `demoteFullChunk` — คนละจังหวะกับการเซฟ ของที่อยู่ใน chunk ที่กำลังจะเซฟจึงติด tag ทันก่อนเขียน NBT ในรอบถัดไป ไม่ใช่หลังเซฟ
+
+ยืนยันกับโลกจริง: chunk ใน `world/dimensions/minecraft/overworld/entities` 24 chunk มี `Tags: ["timesmp_stale_drop"]` อยู่บนดิสก์แล้ว (เส้นทาง `Entities → Tags → Item → id`)
 
 ## โลกและสภาพแวดล้อม
 
