@@ -18,7 +18,6 @@ public final class TpaGui {
 		SimpleContainer container = new SimpleContainer(54);
 		var srv = ClaimMap.getServer();
 		List<TeleportManager.Request> incomingReqs = teleports != null ? teleports.getIncomingRequests(player.getUUID()) : Collections.emptyList();
-		TeleportManager.Request outgoingReq = teleports != null ? teleports.getOutgoingRequest(player.getUUID()) : null;
 
 		// Slot 4: Brand Header
 		ItemStack header = GuiButtons.button(
@@ -27,7 +26,8 @@ public final class TpaGui {
 				List.of(
 						Component.literal("§7จัดการคำขอวาร์ปและเลือกผู้เล่นที่ต้องการวาร์ปไปหา"),
 						Component.literal("§7--------------------------------"),
-						Component.literal("§b[คลิกที่ผู้เล่น] §7ส่งคำขอวาร์ปไปหาผู้เล่นนั้น"),
+						Component.literal("§b[คลิกซ้ายที่ผู้เล่น] §7ส่งคำขอวาร์ปไปหาผู้เล่นนั้น"),
+						Component.literal("§c[คลิกขวาที่ผู้เล่นที่ขอมือไปแล้ว] §7ยกเลิกคำขอ"),
 						Component.literal("§e[คลิกปุ่มกล่องจดหมาย] §7เปิดหน้ารายการคำขอวาร์ปที่ส่งมาหาคุณ")
 				)
 		);
@@ -36,6 +36,14 @@ public final class TpaGui {
 		// Map slots to click actions
 		Map<Integer, Runnable> leftClicks = new HashMap<>();
 		Map<Integer, Runnable> rightClicks = new HashMap<>();
+
+		// Every request this player has sent and that has not expired yet. The
+		// GUI needs the whole set, not just one, so right-clicking a head can
+		// cancel exactly that request instead of an unrelated one.
+		List<TeleportManager.Request> outgoingReqs = teleports != null
+				? teleports.outgoingRequests(player.getUUID()) : Collections.emptyList();
+		Map<UUID, TeleportManager.Request> outgoingByTarget = new HashMap<>();
+		for (TeleportManager.Request r : outgoingReqs) outgoingByTarget.put(r.targetUuid(), r);
 
 		// Slot 0: Button to go to Incoming Requests GUI
 		int reqCount = incomingReqs.size();
@@ -83,16 +91,25 @@ public final class TpaGui {
 				int slot = playerSlots[i];
 				ServerPlayer target = otherPlayers.get(i);
 				String worldName = target.level().dimension().identifier().toString().replace("minecraft:", "");
+				boolean pending = outgoingByTarget.containsKey(target.getUUID());
 
 				ItemStack targetStack = new ItemStack(Items.PLAYER_HEAD);
 				targetStack.set(DataComponents.PROFILE, ResolvableProfile.createResolved(target.getGameProfile()));
-				targetStack.set(DataComponents.CUSTOM_NAME, Component.literal("§a§lผู้เล่น: §f" + target.getScoreboardName()));
-				targetStack.set(DataComponents.LORE, new ItemLore(List.of(
-						Component.literal("§7โลกปัจจุบัน: §e" + worldName),
-						Component.literal("§7--------------------------------"),
-						Component.literal("§b[คลิกซ้าย หรือคลิกขวา] §7ส่งคำขอวาร์ปไปหาผู้เล่นนี้"),
-						Component.literal("§7(คำสั่ง: /tpa " + target.getScoreboardName() + ")")
-				)));
+				targetStack.set(DataComponents.CUSTOM_NAME, Component.literal(
+						"§a§lผู้เล่น: §f" + target.getScoreboardName()
+								+ (pending ? " §e(รอตอบรับ)" : "")));
+				List<Component> lore = new ArrayList<>();
+				lore.add(Component.literal("§7โลกปัจจุบัน: §e" + worldName));
+				lore.add(Component.literal("§7--------------------------------"));
+				if (pending) {
+					lore.add(Component.literal("§7คุณส่งคำขอไปแล้ว กำลังรอผู้เล่นนี้กดยอมรับ"));
+					lore.add(Component.literal("§e[คลิกซ้าย] §7ส่งคำขอใหม่ / เปิดหน้าเดียวกัน"));
+					lore.add(Component.literal("§c[คลิกขวา] §7ยกเลิกคำขอที่ส่งไปหาผู้เล่นนี้"));
+				} else {
+					lore.add(Component.literal("§b[คลิกซ้าย] §7ส่งคำขอวาร์ปไปหาผู้เล่นนี้"));
+					lore.add(Component.literal("§7(คำสั่ง: /tpa " + target.getScoreboardName() + ")"));
+				}
+				targetStack.set(DataComponents.LORE, new ItemLore(lore));
 				container.setItem(slot, targetStack);
 
 				Runnable reqAction = () -> {
@@ -100,28 +117,47 @@ public final class TpaGui {
 					teleports.request(player, target);
 				};
 				leftClicks.put(slot, reqAction);
-				rightClicks.put(slot, reqAction);
+				// Right-click on a head you already asked means "take it back".
+				// Without a pending request there is nothing to cancel, so the
+				// right click falls through to the same action as the left one.
+				if (pending) {
+					rightClicks.put(slot, () -> {
+						teleports.cancelTo(player, target.getUUID());
+						open(player, teleports);
+					});
+				} else {
+					rightClicks.put(slot, reqAction);
+				}
 			}
 		}
 
-		// Slot 49: Outgoing request status or Help Tip
-		if (outgoingReq != null) {
+		// Slot 49: every request this player still has out, plus a "cancel all".
+		if (!outgoingReqs.isEmpty()) {
+			List<Component> outLore = new ArrayList<>();
+			outLore.add(Component.literal("§7รอผู้เล่นปลายทางกดยอมรับ — มีอายุ 10 นาที"));
+			outLore.add(Component.literal("§7--------------------------------"));
+			for (TeleportManager.Request r : outgoingReqs) {
+				long left = Math.max(0L, (TeleportManager.TIMEOUT_MS
+						- (System.currentTimeMillis() - r.createdAt())) / 1000L);
+				String leftStr = left >= 60 ? (left / 60) + " นาที " + (left % 60) + " วิ" : left + " วิ";
+				outLore.add(Component.literal("§e• §f" + r.targetName() + " §8(เหลือ " + leftStr + ")"));
+			}
+			outLore.add(Component.literal("§7--------------------------------"));
+			outLore.add(Component.literal("§c[คลิกขวาที่หัวผู้เล่น] §7ยกเลิกเฉพาะคนนั้น"));
+			outLore.add(Component.literal("§c[คลิกซ้ายที่นี่] §7ยกเลิกคำขอทั้งหมด"));
+
 			ItemStack outStack = GuiButtons.button(
 					GuiButtons.ABANDON,
-					Component.literal("§6คำขอที่คุณส่งไปหา: §e" + outgoingReq.targetName()),
-					List.of(
-							Component.literal("§7กำลังรอผู้เล่นปลายทางกดยอมรับ..."),
-							Component.literal("§7--------------------------------"),
-							Component.literal("§c[คลิกซ้าย หรือคลิกขวา] §7ยกเลิกคำขอนี้")
-					)
+					Component.literal("§6คำขอที่คุณส่งไป: §e" + outgoingReqs.size() + " รายการ"),
+					outLore
 			);
 			container.setItem(49, outStack);
-			Runnable cancelAction = () -> {
-				teleports.cancel(player);
+			Runnable cancelAll = () -> {
+				teleports.cancelAll(player);
 				open(player, teleports);
 			};
-			leftClicks.put(49, cancelAction);
-			rightClicks.put(49, cancelAction);
+			leftClicks.put(49, cancelAll);
+			rightClicks.put(49, cancelAll);
 		}
 
 		VirtualChestMenu.open(

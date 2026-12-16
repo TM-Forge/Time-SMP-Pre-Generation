@@ -263,21 +263,127 @@ public class TeleportManager {
 	}
 
 	public void cancel(ServerPlayer sender) {
-		UUID sUuid = sender.getUUID();
-		Request found = null;
-		for (Map<UUID, Request> map : incoming.values()) {
-			Request r = map.remove(sUuid);
-			if (r != null) {
-				found = r;
-				break;
-			}
-		}
+		Request found = takeOutgoing(sender.getUUID());
 
 		if (found != null) {
 			sender.sendSystemMessage(Component.literal("§6[Teleport] §eยกเลิกคำขอวาร์ปไปยัง §f" + found.targetName() + " §eแล้ว"));
 		} else {
 			sender.sendSystemMessage(Component.literal("§c[Teleport] คุณไม่มีคำขอวาร์ปที่ค้างอยู่"));
 		}
+	}
+
+	/**
+	 * Cancels only the request this sender sent to exactly this target.
+	 *
+	 * <p>A player may hold several outgoing requests at once, so the GUI cannot
+	 * use {@link #cancel(ServerPlayer)}: right-clicking one head would drop a
+	 * request aimed at somebody else.
+	 *
+	 * @return {@code true} when a request was actually removed
+	 */
+	public boolean cancelTo(ServerPlayer sender, UUID targetUuid) {
+		TeleportManager.Request removed = outgoingTo(sender.getUUID(), targetUuid);
+		if (removed == null) {
+			sender.sendSystemMessage(Component.literal(
+					"§c[Teleport] ไม่มีคำขอวาร์ปที่ค้างอยู่กับผู้เล่นคนนี้"));
+			return false;
+		}
+		Map<UUID, Request> map = incoming.get(targetUuid);
+		if (map != null) map.remove(sender.getUUID());
+		sender.sendSystemMessage(Component.literal(
+				"§6[Teleport] §eยกเลิกคำขอวาร์ปไปยัง §f" + removed.targetName() + " §eแล้ว"));
+		var srv = ClaimMap.getServer();
+		if (srv != null) {
+			ServerPlayer target = srv.getPlayerList().getPlayer(targetUuid);
+			if (target != null) {
+				target.sendSystemMessage(Component.literal(
+						"§6[Teleport] §7" + sender.getScoreboardName()
+								+ " §7ยกเลิกคำขอวาร์ปที่ส่งมาหาคุณ"));
+			}
+		}
+		return true;
+	}
+
+	/** The live outgoing request sent to this exact player, or {@code null}. */
+	public Request outgoingTo(UUID senderUuid, UUID targetUuid) {		if (targetUuid == null) return null;
+		Map<UUID, Request> map = incoming.get(targetUuid);
+		if (map == null) return null;
+		Request r = map.get(senderUuid);
+		if (r == null) return null;
+		if (r.isExpired(System.currentTimeMillis())) {
+			map.remove(senderUuid);
+			return null;
+		}
+		return r;
+	}
+
+	/** Every live outgoing request this player has, oldest first. */
+	public List<Request> outgoingRequests(UUID senderUuid) {
+		long now = System.currentTimeMillis();
+		List<Request> out = new ArrayList<>();
+		for (Map<UUID, Request> map : incoming.values()) {
+			Request r = map.get(senderUuid);
+			if (r == null) continue;
+			if (r.isExpired(now)) {
+				map.remove(senderUuid);
+				continue;
+			}
+			out.add(r);
+		}
+		out.sort(Comparator.comparingLong(Request::createdAt));
+		return out;
+	}
+
+	/** Cancels every outgoing request; returns how many were removed. */
+	public int cancelAll(ServerPlayer sender) {
+		List<Request> all = outgoingRequests(sender.getUUID());
+		for (Request r : all) {
+			Map<UUID, Request> map = incoming.get(r.targetUuid());
+			if (map != null) map.remove(sender.getUUID());
+			var srv = ClaimMap.getServer();
+			if (srv != null) {
+				ServerPlayer target = srv.getPlayerList().getPlayer(r.targetUuid());
+				if (target != null) {
+					target.sendSystemMessage(Component.literal(
+							"§6[Teleport] §7" + sender.getScoreboardName()
+									+ " §7ยกเลิกคำขอวาร์ปที่ส่งมาหาคุณ"));
+				}
+			}
+		}
+		if (all.isEmpty()) {
+			sender.sendSystemMessage(Component.literal("§c[Teleport] คุณไม่มีคำขอวาร์ปที่ค้างอยู่"));
+		} else {
+			sender.sendSystemMessage(Component.literal(
+					"§6[Teleport] §eยกเลิกคำขอวาร์ปทั้งหมด §f" + all.size() + " §eรายการแล้ว"));
+		}
+		return all.size();
+	}
+
+	/**
+	 * Test-only seam: inserts a request without a live server. Package-private so
+	 * production code cannot create a request-shaped object that never reaches
+	 * {@link #request(ServerPlayer, ServerPlayer)}.
+	 */
+	void putForTest(Request r) {
+		incoming.computeIfAbsent(r.targetUuid(), k -> new ConcurrentHashMap<>()).put(r.senderUuid(), r);
+	}
+
+	/** Test-only seam: removes one outstanding request by target. */
+	boolean removeForTest(UUID senderUuid, UUID targetUuid) {
+		Map<UUID, Request> map = incoming.get(targetUuid);
+		return map != null && map.remove(senderUuid) != null;
+	}
+
+	/** Removes and returns the oldest pending outgoing request, or {@code null}. */
+	Request takeOutgoing(UUID senderUuid) {
+		long now = System.currentTimeMillis();
+		for (Map<UUID, Request> map : incoming.values()) {
+			Request r = map.get(senderUuid);
+			if (r == null) continue;
+			map.remove(senderUuid);
+			return r.isExpired(now) ? null : r;
+		}
+		return null;
 	}
 
 	public void teleportDirect(ServerPlayer sender, ServerPlayer target) {
