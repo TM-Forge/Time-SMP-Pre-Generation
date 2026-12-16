@@ -117,7 +117,6 @@ public final class PlayerACData {
 	public float lastPitch;
 	public boolean hasLastRot;
 	public long lastAimAlertMs;
-	public int trackTicks;
 
 	// Auto-totem / auto-armor (see SwapPolicy). Monitor only.
 	public float lastHealth = 20.0f;

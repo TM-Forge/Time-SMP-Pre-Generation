@@ -52,12 +52,4 @@ class AimPolicyTest {
 		double[] deltas = {0.0079, 0.0158, 0.0237};
 		assertEquals(0.0, AimPolicy.quantum(deltas), 1e-12);
 	}
-
-	@Test
-	void trackingOnlyCountsAgainstAMovingTarget() {
-		assertTrue(AimPolicy.isTracking(30, 0.5, 0.4));
-		assertFalse(AimPolicy.isTracking(30, 0.01, 0.4));
-		assertFalse(AimPolicy.isTracking(30, 0.5, 2.0));
-		assertFalse(AimPolicy.isTracking(10, 0.5, 0.4));
-	}
 }

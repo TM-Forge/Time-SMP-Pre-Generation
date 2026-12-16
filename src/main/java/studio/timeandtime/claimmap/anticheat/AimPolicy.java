@@ -17,9 +17,6 @@ package studio.timeandtime.claimmap.anticheat;
  *       number. A person's mouse deltas are noisy and share no common divisor.
  *       This is the strongest signal because it does not depend on how the
  *       player plays.</li>
- *   <li>{@code AimTrack} — keeping the crosshair inside one degree of a moving
- *       target for thirty ticks is not something hands do; the signal is only
- *       taken while the target is actually moving.</li>
  *   <li>{@code AimSnap} — a large yaw change in one tick immediately followed
  *       by a hit. This is <b>off by default</b>: dragging a finger across a
  *       phone screen turns the view faster than any mouse, so on a mobile
@@ -43,13 +40,6 @@ public final class AimPolicy {
 	public static final double GCD_MIN_STEP = 0.0015;
 	/** Relative error allowed when checking that every delta is a multiple. */
 	public static final double GCD_EPSILON = 0.0005;
-	/** Distance from the target's centre that still counts as "on target". */
-	public static final double TRACK_MAX_ERROR_DEGREES = 1.0;
-	/** Consecutive on-target ticks that no hand keeps up. */
-	public static final int TRACK_TICKS = 30;
-	/** The target must be moving at least this fast for tracking to mean anything. */
-	public static final double TRACK_MIN_TARGET_SPEED = 0.1;
-
 	/** True when the view jumped further than a hand can turn and a hit followed. */
 	public static boolean isSnap(double degrees, int ticksToHit) {
 		return Math.abs(degrees) > SNAP_DEGREES && ticksToHit <= HIT_WINDOW_TICKS;
@@ -87,13 +77,6 @@ public final class AimPolicy {
 	/** True when the deltas all share a rotation quantum. */
 	public static boolean isQuantized(double quantum) {
 		return quantum >= GCD_MIN_STEP && quantum <= 1.0;
-	}
-
-	/** True when the crosshair stayed on a moving target long enough. */
-	public static boolean isTracking(int onTargetTicks, double targetSpeed, double errorDegrees) {
-		if (targetSpeed < TRACK_MIN_TARGET_SPEED) return false;
-		if (errorDegrees > TRACK_MAX_ERROR_DEGREES) return false;
-		return onTargetTicks >= TRACK_TICKS;
 	}
 
 	/**
