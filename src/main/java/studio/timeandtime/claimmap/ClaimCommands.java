@@ -137,8 +137,6 @@ public final class ClaimCommands {
 					.executes(ctx -> runScoreboard(ctx.getSource(), ScoreboardGui.PAGE_DEATHS))
 					.then(Commands.literal("deaths")
 							.executes(ctx -> runScoreboard(ctx.getSource(), ScoreboardGui.PAGE_DEATHS)))
-					.then(Commands.literal("death")
-							.executes(ctx -> runScoreboard(ctx.getSource(), ScoreboardGui.PAGE_DEATHS)))
 					.then(Commands.literal("money")
 							.executes(ctx -> runScoreboard(ctx.getSource(), ScoreboardGui.PAGE_MONEY)))
 					.then(Commands.literal("sales")
