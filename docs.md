@@ -38,8 +38,8 @@ cd /home/server/mod-src
 `setup.sh` จะทําให้อัตโนมัติ:
 - ติดตั้ง Java 25+ (ผ่าน dnf เมื่อยังไม่มี)
 - ดาวน์โหลด Fabric server + Fabric API + `timesmp.jar` (latest)
-- ดาวน์โหลดม็อดสร้างโลก (lithostitched + tectonic) และม็อดเสริม (otterlib)
-- วางโลก `lobby` และล้างข้อมูลผู้เล่นเก่าของ lobby
+- ดาวน์โหลดม็อดสร้างโลก (lithostitched + tectonic) ส่วนม็อดประสิทธิภาพฝังใน `timesmp.jar` แล้ว
+- วางโลก `lobby` และล้างข้อมูลผู้เล่นเก่าของ lobby (แบรนด์นี้ไม่มีโลก `find` — ถ้ามีจะถูกลบ)
 - สร้าง `run.sh` (Aikar G1 flags + heap split) และ `stop.sh`
 - เขียน `server.properties` (`sync-chunk-writes=false` ฯลฯ)
 

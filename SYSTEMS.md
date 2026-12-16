@@ -36,6 +36,7 @@
 | วาร์ปหาผู้เล่น | `/tpa` `/tpaccept` `/tpdeny` `/tpacancel` | `TeleportManager` `TpaGui` |
 | สถานที่ตายครั้งล่าสุด | `/death` `/deaths` | `LastDeathStore` |
 | หลายโลก / หลายมิติ + ป้ายชื่อโลก | — | `WorldManager` `WorldDefinition` `WorldLabels` |
+| โลก `find` (โหลดโดย `setup.sh` จากรีลีส `findmap`) | มี | ไม่มี (ถ้ามีจะถูกลบ) |
 
 ### ผู้เล่นและสังคม
 | ระบบ | คำสั่ง / ที่ใช้ | คลาสหลัก |
