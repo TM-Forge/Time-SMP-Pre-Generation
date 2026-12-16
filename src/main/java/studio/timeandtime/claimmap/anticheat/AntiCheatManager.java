@@ -1183,8 +1183,6 @@ public final class AntiCheatManager {
 	static final double SUPPORT_RADIUS = 0.35;
 	/** How deep the body centre must sit inside a collision box (standing). */
 	static final double STAND_CENTER_DEPTH = 0.08;
-	/** Sneaking: the shorter box hugs ledges it ducks under, so demand more. */
-	static final double CROUCH_CENTER_DEPTH = 0.18;
 
 	private void freecamTick(ServerPlayer p, long now) {
 		if (!config.antiCheatFreecamEnabled || isExempt(p)) return;

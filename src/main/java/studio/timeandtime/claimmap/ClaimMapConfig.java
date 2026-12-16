@@ -271,12 +271,6 @@ public final class ClaimMapConfig {
 	/** The weight of one FreecamReach flag. */
 	public int antiCheatFreecamReachVl = 6;
 	/**
-	 * Ticks a crouching body must sit inside a collision box before it counts.
-	 * Sneaking no longer exempts the check (that made it free to bypass); it
-	 * only raises the bar, because a short box legitimately hugs ledges.
-	 */
-	public int antiCheatFreecamCrouchInsideTicks = 16;
-	/**
 	 * Tolerance for the fast-break check while airborne. Mining in the air is
 	 * legal and its start/stop timestamps straddle a fall, so it is measured
 	 * with a wider margin than a grounded swing.
@@ -612,6 +606,9 @@ public final class ClaimMapConfig {
 		props.remove("admins");
 		// Drop the fake-ore density key (Mode 2 was removed; the engine only hides ores).
 		props.remove("antiXrayFakeDensity");
+		// Retired: only a standing body is measured for FreecamInside now, so
+		// there is no crouch-specific threshold to configure.
+		props.remove("antiCheatFreecamCrouchInsideTicks");
 		cellSize = getInt("cellSize", cellSize, 16, 10000);
 		freeCellsPerPlayer = getInt("freeCellsPerPlayer", freeCellsPerPlayer, 0, 100000);
 		maxCellsPerPlayer = getInt("maxCellsPerPlayer", maxCellsPerPlayer, 0, 100000);
@@ -706,8 +703,6 @@ public final class ClaimMapConfig {
 		antiCheatFreecamUnloadedVl = getInt("antiCheatFreecamUnloadedVl", antiCheatFreecamUnloadedVl, 0, 20);
 		antiCheatFreecamReachEnabled = getBool("antiCheatFreecamReachEnabled", antiCheatFreecamReachEnabled);
 		antiCheatFreecamReachVl = getInt("antiCheatFreecamReachVl", antiCheatFreecamReachVl, 0, 20);
-		antiCheatFreecamCrouchInsideTicks = getInt("antiCheatFreecamCrouchInsideTicks",
-				antiCheatFreecamCrouchInsideTicks, 12, 60);
 		antiCheatFastBreakAirborneTolerance = getDouble("antiCheatFastBreakAirborneTolerance",
 				antiCheatFastBreakAirborneTolerance, 0.30, 1.0);
 		antiCheatVehicleEnabled = getBool("antiCheatVehicleEnabled", antiCheatVehicleEnabled);
@@ -877,7 +872,7 @@ public final class ClaimMapConfig {
 				"antiCheatFreecamInsideVl", "antiCheatFreecamFalseGroundVl",
 				"antiCheatFreecamUnloadedVl",
 				"antiCheatFreecamReachEnabled", "antiCheatFreecamReachVl",
-				"antiCheatFreecamCrouchInsideTicks", "antiCheatFastBreakAirborneTolerance",
+				"antiCheatFastBreakAirborneTolerance",
 				"antiCheatVehicleEnabled", "antiCheatVehicleEnforce", "antiCheatVehicleMaxStep",
 				"antiCheatFastPlaceEnabled",
 				"antiCheatAimEnabled", "antiCheatAimGcdEnabled", "antiCheatAimSnapEnabled",
@@ -1004,7 +999,6 @@ public final class ClaimMapConfig {
 					case "antiCheatFreecamUnloadedVl" -> Integer.toString(antiCheatFreecamUnloadedVl);
 					case "antiCheatFreecamReachEnabled" -> Boolean.toString(antiCheatFreecamReachEnabled);
 					case "antiCheatFreecamReachVl" -> Integer.toString(antiCheatFreecamReachVl);
-					case "antiCheatFreecamCrouchInsideTicks" -> Integer.toString(antiCheatFreecamCrouchInsideTicks);
 					case "antiCheatFastBreakAirborneTolerance" -> Double.toString(antiCheatFastBreakAirborneTolerance);
 					case "antiCheatVehicleEnabled" -> Boolean.toString(antiCheatVehicleEnabled);
 					case "antiCheatVehicleEnforce" -> Boolean.toString(antiCheatVehicleEnforce);
@@ -1205,7 +1199,6 @@ public final class ClaimMapConfig {
 		props.setProperty("antiCheatFreecamUnloadedVl", Integer.toString(antiCheatFreecamUnloadedVl));
 		props.setProperty("antiCheatFreecamReachEnabled", Boolean.toString(antiCheatFreecamReachEnabled));
 		props.setProperty("antiCheatFreecamReachVl", Integer.toString(antiCheatFreecamReachVl));
-		props.setProperty("antiCheatFreecamCrouchInsideTicks", Integer.toString(antiCheatFreecamCrouchInsideTicks));
 		props.setProperty("antiCheatFastBreakAirborneTolerance", Double.toString(antiCheatFastBreakAirborneTolerance));
 		props.setProperty("antiCheatVehicleEnabled", Boolean.toString(antiCheatVehicleEnabled));
 		props.setProperty("antiCheatVehicleEnforce", Boolean.toString(antiCheatVehicleEnforce));
