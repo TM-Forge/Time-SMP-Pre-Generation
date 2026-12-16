@@ -97,3 +97,18 @@
 - [docs/PLAYER_GUIDE.md](docs/PLAYER_GUIDE.md): คู่มือแนะนําการเล่นสําหรับผู้เล่นใหม่
 - [docs/OWNER_NOTES.md](docs/OWNER_NOTES.md): แนวทางการดูแลและปรับแต่งระบบสําหรับเจ้าของเซิร์ฟเวอร์
 - [docs/WORLD_TIME_AND_MOBS.md](docs/WORLD_TIME_AND_MOBS.md): เวลาโลกและพฤติกรรมมอนสเตอร์
+
+## Open World branch
+
+`timesmp-openworld` is the second server brand: one survival overworld plus
+the lobby, no claims, no `/duel`, no `/wo`, no per-world Nether/End. The
+economy is unchanged.
+
+* Build: the `Build Open World` workflow (`.github/workflows/openworld.yml`)
+  runs on pushes to this branch, publishes the jar as
+  `timesmp-openworld.jar` on the `openworld-latest` release. The live
+  server's `latest` release is never touched.
+* Install: `./setup-openworld.sh [server-dir]` (default
+  `$HOME/mcserver-openworld`) downloads that release and writes a
+  `server.properties` tuned for a public open world (40 slots, view 8,
+  simulation 5, no whitelist).

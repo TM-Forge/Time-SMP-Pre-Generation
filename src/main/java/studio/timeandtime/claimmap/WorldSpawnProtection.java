@@ -314,7 +314,9 @@ public final class WorldSpawnProtection {
 				NotifySounds.teleportCountdown(sp, secondsLeft);
 			}
 		}
-		if (server != null) {
+		// The lobby sweep only uses the player list and a Y check; 4x a second is
+		// plenty and keeps it off the tick path for every online player.
+		if (server != null && server.getTickCount() % 5 == 0) {
 			long serverTick = ClaimMap.getServer().getTickCount();
 			for (ServerPlayer player : java.util.List.copyOf(ClaimMap.getServer().getPlayerList().getPlayers())) {
 				if (studio.timeandtime.claimmap.world.WorldManager.isLobby(player.level())) {

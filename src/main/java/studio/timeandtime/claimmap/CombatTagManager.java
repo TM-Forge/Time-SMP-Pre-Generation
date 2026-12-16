@@ -72,6 +72,11 @@ public final class CombatTagManager {
 			}
 			return;
 		}
+		// Nobody tagged: no list copy, no loop. The common case on a calm server.
+		if (combatUntil.isEmpty()) {
+			lastShown.clear();
+			return;
+		}
 		long now = System.currentTimeMillis();
 		for (ServerPlayer player : java.util.List.copyOf(server.getPlayerList().getPlayers())) {
 			UUID id = player.getUUID();

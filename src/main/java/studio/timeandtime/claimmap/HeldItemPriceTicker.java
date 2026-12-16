@@ -46,7 +46,15 @@ public final class HeldItemPriceTicker {
 		this.shop = shop;
 	}
 
+	/**
+	 * Runs at 10 Hz. Item switching is visible on the next refresh, which is
+	 * 100 ms - faster than a player can read - and this halves the per-player
+	 * inventory/price work on a busy server.
+	 */
+	private static final int TICK_STRIDE = 2;
+
 	public void tick(MinecraftServer server) {
+		if (server.getTickCount() % TICK_STRIDE != 0) return;
 		long now = System.currentTimeMillis();
 
 		Map<UUID, ShowState> next = new HashMap<>();

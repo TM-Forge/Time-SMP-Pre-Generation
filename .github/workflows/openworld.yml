@@ -1,0 +1,85 @@
+name: Build Open World
+
+# CI for the timesmp-openworld branch only.
+#
+# It builds the same mod as the main branch but publishes it to its own
+# release tag ("openworld-latest") with its own asset name
+# ("timesmp-openworld.jar"). That keeps the live server's "latest" release
+# untouched: setup.sh (main) and setup-openworld.sh (this branch) each pull
+# their own jar.
+on:
+  push:
+    branches: [ timesmp-openworld ]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    outputs:
+      sha: ${{ github.sha }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up JDK 25
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 25
+          cache: gradle
+
+      - name: Grant execute permission to gradlew
+        run: chmod +x gradlew
+
+      - name: Test
+        run: ./gradlew --no-daemon --no-configuration-cache test
+
+      - name: Build for Minecraft 26.3
+        # Retry: Maven Central occasionally answers 429 (Too Many Requests).
+        run: |
+          for attempt in 1 2 3 4; do
+            ./gradlew build -Pminecraft_version=26.3 -Pfabric_api_version=0.165.2+26.3 \
+              --no-daemon --no-configuration-cache && exit 0
+            echo "Build attempt $attempt failed; retrying in $((attempt*30))s"
+            sleep $((attempt*30))
+          done
+          exit 1
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: timesmp-openworld
+          path: build/libs/timesmp.jar
+
+  release:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    concurrency:
+      group: publish-openworld
+      cancel-in-progress: false
+    steps:
+      - name: Download built jar
+        uses: actions/download-artifact@v4
+        with:
+          name: timesmp-openworld
+          path: dist
+
+      - name: Publish to the openworld-latest release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          cd dist
+          # setup-openworld.sh downloads exactly this name from this tag.
+          mv timesmp.jar timesmp-openworld.jar
+          ls -lh
+          NOTES="Open World build of ${GITHUB_SHA::7} on $(date -u +%Y-%m-%dT%H:%M:%SZ)"
+          if gh release view openworld-latest --repo "$REPO" >/dev/null 2>&1; then
+            gh release edit openworld-latest --repo "$REPO" --title "Open World build" --notes "$NOTES"
+          else
+            gh release create openworld-latest --repo "$REPO" --title "Open World build" --notes "$NOTES" --prerelease
+          fi
+          gh release upload openworld-latest timesmp-openworld.jar --repo "$REPO" --clobber
+          echo "Published: $(gh release view openworld-latest --repo "$REPO" --json url --jq .url)"
