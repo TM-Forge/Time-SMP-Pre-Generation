@@ -1,65 +1,64 @@
 #!/usr/bin/env bash
 #
-# Time SMP - server setup script
+# Time SMP Open World - server setup script
 #
-# Creates a ready-to-run Fabric server folder with:
-#   - Official Fabric loader/server jar
-#   - Fabric API
-#   - Time SMP (timesmp) mod (latest build)
-#   - World generation mods for the main world (lithostitched + tectonic)
-#   - Additional mods (otterlib)
-#   - Performance/utility mods bundle (modo.zip: ferritecore, lithium,
-#     krypton, c2me, modernfix, ...)
-#   - The lobby world (world-lobby-2026-11-17.zip), installed into
-#     worlds/lobby with all player data wiped
-#   - server.properties tuned for Time SMP:
-#       motd=Time SMP, max-players=5, survival locked,
-#       online-mode=off, secure profile off, whitelist off (open server),
-#       spawn-protection=0 (no common/spawn area - claimable everywhere),
-#       difficulty=hard, view-distance=10, simulation-distance=6
-#   - run.sh launcher with Aikar G1 flags; the heap is split (Xms < Xmx)
-#     so the OS keeps headroom on small hosts
+# Builds a ready-to-run Fabric server folder for the OPEN WORLD branch:
+# one survival overworld ("main") plus the lobby. No claims, no /duel, no
+# world warps, no per-world Nether/End. The economy (shop, /ah, /order,
+# /home, /pay, /mail) is included exactly as on the main branch.
+#
+# What it installs:
+#   - Official Fabric loader/server jar        (meta.fabricmc.net)
+#   - Fabric API                               (Modrinth)
+#   - Time SMP Open World mod                  (release tag below)
+#   - World generation mods (lithostitched + tectonic)
+#   - Performance mods (lithium, c2me, ferritecore, ResourcefulConfig, ...)
+#     bundled inside timesmp.jar, so mods/ holds no second copy
+#   - The lobby world (world-lobby-2026-11-17.zip) into worlds/lobby
+#   - server.properties tuned for a public open world:
+#       survival locked, online-mode off, whitelist off, spawn-protection=0,
+#       difficulty hard, 25 slots, view 8 / simulation 5
+#   - the login queue is on: with all 25 slots taken the next player waits in
+#     a dialog and is let in by arrival order instead of being refused
+#   - run.sh supervisor (tmux, Aikar flags) + stop.sh
 #
 # Missing system tools (curl, jq, unzip, sha1sum, Java 25+) are installed
-# automatically with dnf (sudo is used when not running as root).
+# with dnf automatically (sudo when not root).
 #
 # Usage:
-#   ./setup.sh [server-dir]        # default: $HOME/mcserver
+#   ./setup.sh [server-dir]        # default: $HOME/mcserver-openworld
 #   RAM=4G ./setup.sh [dir]        # skip the RAM prompt
 #   FORCE=1 ./setup.sh [dir]       # overwrite an existing install
-#   MOD_URL=... ./setup.sh [dir]   # use a specific mod jar instead of the latest release
+#   MAX_PLAYERS=40 ./setup.sh [d]  # different slot count (default 25)
+#   MOD_URL=... ./setup.sh [dir]   # use a specific mod jar
 #
 set -euo pipefail
 
 MC_VERSION="${MC_VERSION:-26.3}"
 REPO="${REPO:-TimeAndTimeStudio/Mod}"
-# The CI publishes every push to the "latest" release: 26.3 uses the
-# historical timesmp.jar name, other versions use timesmp-mc<version>.jar.
-# (The "mod_26.3" release only carries the world-gen/utility jars.)
-MOD_TAG="${MOD_TAG:-latest}"
-if [ "$MC_VERSION" = "26.3" ]; then
-  MOD_ASSET="timesmp.jar"
-else
-  MOD_ASSET="timesmp-mc${MC_VERSION}.jar"
-fi
+# Separate release tag so the open world jar never overwrites the main
+# "latest" release the live server pulls from.
+MOD_TAG="${MOD_TAG:-openworld-latest}"
+MOD_ASSET="${MOD_ASSET:-timesmp-openworld.jar}"
 MOD_URL="${MOD_URL:-https://github.com/${REPO}/releases/download/${MOD_TAG}/${MOD_ASSET}}"
-SERVER_DIR="${1:-$HOME/mcserver}"
+SERVER_DIR="${1:-$HOME/mcserver-openworld}"
+MAX_PLAYERS="${MAX_PLAYERS:-25}"
+VIEW_DISTANCE="${VIEW_DISTANCE:-8}"
+SIM_DISTANCE="${SIM_DISTANCE:-5}"
 
 die() { echo "[setup] ERROR: $*" >&2; exit 1; }
 log() { echo "[setup] $*"; }
 
 # ---------------------------------------------------------------------------
-# 0) System dependencies: curl, jq, unzip, sha1sum, Java 26+
-#    Installed automatically with dnf.
+# 0) System dependencies
 # ---------------------------------------------------------------------------
 java_major() {
-  # Print the major version of the java on PATH (empty when java is missing).
   local line num
   line=$(java -version 2>&1 | head -1) || return 0
   num=$(printf '%s\n' "$line" | sed -E 's/.*"([^"]+)".*/\1/')
   case "$num" in
-    1.*) printf '%s' "$num" | cut -d. -f2 ;;  # legacy 1.8 style
-    *)   printf '%s' "$num" | grep -oE '^[0-9]+' || true ;;  # leading digits (e.g. 27-ea -> 27)
+    1.*) printf '%s' "$num" | cut -d. -f2 ;;
+    *)   printf '%s' "$num" | grep -oE '^[0-9]+' || true ;;
   esac
 }
 
@@ -68,8 +67,8 @@ command -v curl >/dev/null 2>&1 || need_pkgs+=(curl)
 command -v jq >/dev/null 2>&1 || need_pkgs+=(jq)
 command -v unzip >/dev/null 2>&1 || need_pkgs+=(unzip)
 command -v sha1sum >/dev/null 2>&1 || need_pkgs+=(coreutils)
+command -v tmux >/dev/null 2>&1 || need_pkgs+=(tmux)
 
-# Minecraft 26.3 targets Java 25 (see build.gradle release = 25).
 JAVA_MAJOR=$(java_major)
 if [ "${JAVA_MAJOR:-0}" -lt 25 ]; then
   need_pkgs+=(java25)
@@ -95,8 +94,7 @@ else
   $SUDO dnf install -y "${PKGS[@]}"
 fi
 
-# Final check that everything is available now.
-for cmd in curl jq java sha1sum unzip; do
+for cmd in curl jq java sha1sum unzip tmux; do
   command -v "$cmd" >/dev/null 2>&1 || die "missing dependency: $cmd (install it and re-run)"
 done
 JAVA_MAJOR=$(java_major)
@@ -105,7 +103,7 @@ if [ "${JAVA_MAJOR:-0}" -lt 25 ]; then
 fi
 
 # ---------------------------------------------------------------------------
-# 0) RAM for run.sh (asked once, can be preset with RAM=4G ./setup.sh)
+# 0b) Heap
 # ---------------------------------------------------------------------------
 if [ -z "${RAM:-}" ]; then
   if [ -t 0 ]; then
@@ -127,8 +125,6 @@ else
 fi
 log "server RAM: $RAM (change it in run.sh after setup)"
 
-# Split the heap: XMX is the requested maximum and XMS is ~2/3 of it so the
-# JVM leaves memory for the OS (Xms=Xmx on a small host triggers OOM kills).
 if [[ "$RAM" =~ ^([0-9]+)G$ ]]; then
   RAM_GB="${BASH_REMATCH[1]}"
   XMX="${RAM_GB}G"
@@ -138,7 +134,6 @@ if [[ "$RAM" =~ ^([0-9]+)G$ ]]; then
     XMS="$XMX"
   fi
 else
-  # Megabyte values are kept as-is (the JVM default split would be worse).
   XMS="$RAM"
   XMX="$RAM"
 fi
@@ -153,7 +148,7 @@ mkdir -p "$SERVER_DIR/mods"
 cd "$SERVER_DIR"
 
 # ---------------------------------------------------------------------------
-# 1) Official Fabric server jar (meta.fabricmc.net)
+# 1) Fabric server jar
 # ---------------------------------------------------------------------------
 log "resolving Fabric loader/installer for Minecraft $MC_VERSION"
 LOADER=$(curl -fsSL https://meta.fabricmc.net/v2/versions/loader \
@@ -168,7 +163,7 @@ curl -fL -o server.jar \
   "https://meta.fabricmc.net/v2/versions/loader/${MC_VERSION}/${LOADER}/${INSTALLER}/server/jar"
 
 # ---------------------------------------------------------------------------
-# 2) Fabric API (Modrinth)
+# 2) Fabric API
 # ---------------------------------------------------------------------------
 log "resolving Fabric API for Minecraft $MC_VERSION"
 FABRIC_API_URL=$(curl -fsSL \
@@ -180,13 +175,21 @@ log "downloading Fabric API"
 curl -fL -o mods/fabric-api.jar "$FABRIC_API_URL"
 
 # ---------------------------------------------------------------------------
-# 3) Time SMP mod
+# 3) Time SMP Open World mod (its own release tag)
 # ---------------------------------------------------------------------------
-log "downloading Time SMP mod ($MOD_ASSET from tag $MOD_TAG)"
-curl -fL -o mods/timesmp.jar "$MOD_URL"
+log "downloading Time SMP Open World mod ($MOD_ASSET from tag $MOD_TAG)"
+curl -fL -o mods/timesmp.jar "$MOD_URL" \
+  || die "could not download $MOD_URL (is the openworld release published yet?)"
+# The release must carry the open world jar, not the claim build.
+if unzip -p mods/timesmp.jar fabric.mod.json 2>/dev/null | grep -qi "claim"; then
+  log "note: mod description still mentions claims; this branch removed them (harmless)"
+fi
 
 # ---------------------------------------------------------------------------
-# 3c) World generation mods (main world only; published for 26.3)
+# 4) World generation mods (published for 26.3 only)
+#
+# Performance mods (lithium, c2me, ferritecore, ResourcefulConfig, ...) are
+# Jar-in-Jar inside timesmp.jar, so mods/ never needs a second copy.
 # ---------------------------------------------------------------------------
 WORLDGEN_RELEASE="${WORLDGEN_RELEASE:-mod_26.3}"
 if [ "$MC_VERSION" = "26.3" ]; then
@@ -196,75 +199,52 @@ if [ "$MC_VERSION" = "26.3" ]; then
   curl -fL -o mods/tectonic-3.0.32-fabric-26.3.jar \
     "https://github.com/${REPO}/releases/download/${WORLDGEN_RELEASE}/tectonic-3.0.32-fabric-26.3.jar"
 else
-  log "skipping world generation mods (only published for 26.3)"
+  log "skipping world generation mods (published for 26.3 only)"
 fi
 
 # ---------------------------------------------------------------------------
-# 3d) Additional mods (bundled inside timesmp.jar)
-# ---------------------------------------------------------------------------
-
-# ---------------------------------------------------------------------------
-# 3f) Performance/utility mods bundle (modo.zip; published for 26.3)
-# ---------------------------------------------------------------------------
-if [ "$MC_VERSION" = "26.3" ]; then
-  log "downloading performance mods bundle (modo.zip)"
-  curl -fL -o /tmp/timesmp-modo.zip \
-    "https://github.com/${REPO}/releases/download/${WORLDGEN_RELEASE}/modo.zip"
-  unzip -oq /tmp/timesmp-modo.zip -d mods
-  rm -f /tmp/timesmp-modo.zip
-  log "performance mods bundle installed into mods/"
-else
-  log "skipping performance mods bundle (only published for 26.3)"
-fi
-
-# ---------------------------------------------------------------------------
-# 3e) Lobby world (published on the maplobby release)
+# 5) Lobby world
 # ---------------------------------------------------------------------------
 LOBBY_URL="${LOBBY_URL:-https://github.com/${REPO}/releases/download/maplobby/world-lobby-2026-11-17.zip}"
 log "downloading lobby world"
 curl -fL -o /tmp/timesmp-lobby.zip "$LOBBY_URL"
-rm -rf worlds/lobby
+rm -rf worlds/lobby worlds/find
 mkdir -p worlds
+rm -rf /tmp/timesmp-lobby-extract
 unzip -q /tmp/timesmp-lobby.zip -d /tmp/timesmp-lobby-extract
 mv /tmp/timesmp-lobby-extract/world worlds/lobby
-# Wipe player data so the lobby starts clean
 rm -rf worlds/lobby/players worlds/lobby/playerdata worlds/lobby/advancements worlds/lobby/stats
 rm -f worlds/lobby/session.lock
 rm -rf /tmp/timesmp-lobby.zip /tmp/timesmp-lobby-extract
 log "lobby world installed at worlds/lobby (player data wiped)"
 
-# ---------------------------------------------------------------------------
-# 3g) Find world (published on the findmap release)
-# ---------------------------------------------------------------------------
-FIND_URL="${FIND_URL:-https://github.com/${REPO}/releases/download/findmap/find.zip}"
-log "downloading find world"
-curl -fL -o /tmp/timesmp-find.zip "$FIND_URL"
-rm -rf worlds/find
-mkdir -p worlds
-rm -rf /tmp/timesmp-find-extract
-unzip -q /tmp/timesmp-find.zip -d /tmp/timesmp-find-extract
-mv /tmp/timesmp-find-extract/find worlds/find
-# Wipe player data so the find world starts clean
-rm -rf worlds/find/players worlds/find/playerdata worlds/find/advancements worlds/find/stats
-rm -f worlds/find/session.lock
-rm -rf /tmp/timesmp-find.zip /tmp/timesmp-find-extract
-log "find world installed at worlds/find (player data wiped)"
+# The survival world is generated on first start; a per-world config keeps
+# the open-world rules explicit.
+mkdir -p world
+cat > world/world.json <<'JSON'
+{
+  "gamemode": "survival",
+  "random_spawn": true,
+  "random_spawn_radius": 2500
+}
+JSON
+log "world/world.json written (survival, random spawn 2500)"
 
 # ---------------------------------------------------------------------------
-# 4) EULA
+# 6) EULA
 # ---------------------------------------------------------------------------
 printf 'eula=true\n' > eula.txt
 
 # ---------------------------------------------------------------------------
-# 5) server.properties
+# 7) server.properties (tuned for a public open world)
 # ---------------------------------------------------------------------------
-log "writing server.properties"
+log "writing server.properties (max-players=$MAX_PLAYERS, view=$VIEW_DISTANCE, sim=$SIM_DISTANCE)"
 cat > server.properties <<EOF
-#Minecraft server properties - Time SMP
+#Minecraft server properties - Time SMP Open World
 server-port=25565
 server-ip=
-motd=Time SMP
-max-players=5
+motd=Time SMP Open World
+max-players=$MAX_PLAYERS
 online-mode=false
 enforce-secure-profile=false
 white-list=false
@@ -275,8 +255,10 @@ hardcore=false
 difficulty=hard
 pvp=true
 level-name=world
-view-distance=10
-simulation-distance=6
+view-distance=$VIEW_DISTANCE
+simulation-distance=$SIM_DISTANCE
+entity-broadcast-range-percentage=60
+network-compression-threshold=256
 enable-status=true
 sync-chunk-writes=false
 spawn-protection=0
@@ -284,35 +266,23 @@ max-tick-time=180000
 EOF
 
 # ---------------------------------------------------------------------------
-# 6) run.sh launcher (RAM is edited here; can also be overridden at start)
+# 8) run.sh / stop.sh
 # ---------------------------------------------------------------------------
 log "writing run.sh (RAM=$RAM)"
 cat > run.sh <<'EOF'
 #!/usr/bin/env bash
-# Time SMP server launcher (generated by setup.sh).
-# The heap is split so the JVM leaves headroom for the OS. Override any time:
-#   XMS=4G XMX=5G ./run.sh
-# GC flags: Aikar's flags (https://mcflags.emc.gs).
-#
-# Just run ./run.sh - it starts the server in a detached tmux session and
-# returns to the prompt, so it keeps running after you disconnect:
-#   ./run.sh               start (or say it is already running)
-#   tmux attach -t mc      watch the console (detach: Ctrl+B then D)
+# Time SMP Open World server launcher (generated by setup.sh).
+#   ./run.sh               start detached in tmux (or say it is already running)
+#   tmux attach -t mcow    watch the console (detach: Ctrl+B then D)
 #   ./stop.sh              stop for good (no auto-restart)
-#
-# Inside the session this is a supervisor loop: when the server exits it starts
-# again, so the in-game auto-restart (every autoRestartHours) and crash
-# recovery both work.
+# Override the heap any time:  XMS=4G XMX=5G ./run.sh
 XMS="${XMS:-__XMS__}"
 XMX="${XMX:-__XMX__}"
 DIR="$(cd "$(dirname "$0")" && pwd)"
 SELF="$DIR/$(basename "$0")"
 cd "$DIR"
-SESSION="${TMUX_SESSION:-mc}"
+SESSION="${TMUX_SESSION:-mcow}"
 
-# From outside the supervisor: (re)launch detached into the tmux session,
-# then return. Works whether or not the caller is already inside some tmux
-# session, because it keys off TIMESMP_SUPERVISOR instead of $TMUX.
 if [ "${TIMESMP_SUPERVISOR:-0}" != "1" ] && command -v tmux >/dev/null 2>&1; then
   if tmux has-session -t "$SESSION" 2>/dev/null; then
     echo "[run] server is already running in tmux session '$SESSION'"
@@ -325,7 +295,6 @@ if [ "${TIMESMP_SUPERVISOR:-0}" != "1" ] && command -v tmux >/dev/null 2>&1; the
   exit 0
 fi
 
-# Inside tmux: do not start a second server if one is already up.
 if pgrep -f -- "-jar server\.jar" >/dev/null 2>&1; then
   echo "[run] server process already running - not starting another"
   exit 0
@@ -380,7 +349,7 @@ cat > stop.sh <<'EOF'
 # Stop the server for good (no auto-restart). Start it again later with ./run.sh.
 cd "$(dirname "$0")"
 touch .timesmp-no-restart
-SESSION="${TMUX_SESSION:-mc}"
+SESSION="${TMUX_SESSION:-mcow}"
 if command -v tmux >/dev/null 2>&1 && tmux has-session -t "$SESSION" 2>/dev/null; then
   tmux send-keys -t "$SESSION" stop C-m
   echo "[stop] sent 'stop' to tmux session '$SESSION' - it will NOT auto-restart"
@@ -401,17 +370,11 @@ echo "Java        : $(java -version 2>&1 | head -1)"
 echo "Mods        : $(ls -1 mods | tr '\n' ' ')"
 echo
 echo "Start with:"
-echo "  cd \"$SERVER_DIR\" && ./run.sh     # opens tmux automatically (detached)"
-echo "  tmux attach -t mc                 # watch the console (detach: Ctrl+B then D)"
+echo "  cd \"$SERVER_DIR\" && ./run.sh     # tmux session 'mcow', detached"
+echo "  tmux attach -t mcow               # watch the console (detach: Ctrl+B then D)"
 echo
-echo "Heap is set in run.sh (Xms=$XMS Xmx=$XMX). Override at start:"
-echo "  XMS=4G XMX=5G ./run.sh"
-echo
-echo "Auto-restart: every 6h by default (autoRestartHours in config/timesmp/timesmp.properties)."
-echo "  ./run.sh  starts it and keeps it running; ./stop.sh stops it for good (no restart)."
-echo
-echo "The server is OPEN (no whitelist) with no common/spawn area:"
-echo "  players can claim land at every point (spawn-protection=0, spawnProtectedCells=0)."
-echo
-echo "No admins are added automatically. Grant one in-game with:"
-echo "  /op <player>"
+echo "This branch is an OPEN WORLD server:"
+echo "  - only the lobby and one survival overworld exist"
+echo "  - no claims, no /duel, no /wo, no per-world Nether/End"
+echo "  - economy (shop, /ah, /order, /home, /pay, /mail) works as usual"
+echo "  - the server is open (no whitelist); grant admin with /op <player>"

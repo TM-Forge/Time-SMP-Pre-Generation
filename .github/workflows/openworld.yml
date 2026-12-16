@@ -5,7 +5,7 @@ name: Build Open World
 # It builds the same mod as the main branch but publishes it to its own
 # release tag ("openworld-latest") with its own asset name
 # ("timesmp-openworld.jar"). That keeps the live server's "latest" release
-# untouched: setup.sh (main) and setup-openworld.sh (this branch) each pull
+# untouched: setup.sh (main) and setup.sh (this branch) each pull
 # their own jar.
 on:
   push:
@@ -84,7 +84,7 @@ jobs:
         run: |
           set -euo pipefail
           cd dist
-          # setup-openworld.sh downloads exactly this name from this tag.
+          # setup.sh downloads exactly this name from this tag.
           mv timesmp.jar timesmp-openworld.jar
           ls -lh
           NOTES="Open World build of ${GITHUB_SHA::7} on $(date -u +%Y-%m-%dT%H:%M:%SZ)"

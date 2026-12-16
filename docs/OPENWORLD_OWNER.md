@@ -12,9 +12,9 @@
 ```bash
 git clone https://github.com/TimeAndTimeStudio/Mod && cd Mod
 git checkout timesmp-openworld
-./setup-openworld.sh                 # ติดตั้งที่ $HOME/mcserver-openworld
+./setup.sh                 # ติดตั้งที่ $HOME/mcserver-openworld
 # หรือ
-./setup-openworld.sh /srv/mcow       # กำหนดโฟลเดอร์เอง
+./setup.sh /srv/mcow       # กำหนดโฟลเดอร์เอง
 ```
 
 ตัวแปรที่ปรับได้:
@@ -29,7 +29,7 @@ git checkout timesmp-openworld
 | `FORCE` | `0` | `1` = เขียนทับของเดิม |
 | `MOD_URL` | release `openworld-latest` | แหล่งไฟล์ม็อด |
 
-`setup-openworld.sh` จะติดตั้งให้:
+`setup.sh` จะติดตั้งให้:
 
 - Fabric server + Fabric API
 - ม็อด Time SMP Open World (`timesmp-openworld.jar`)
@@ -237,5 +237,5 @@ tar czf backup-$(date +%F).tar.gz world worlds config mods server.properties
 2. กด "อัปเดตม็อด" ที่หน้า `/integrations` (ตั้ง `statusModUpdateUrl` ให้ชี้แบรนด์นี้)
 3. รีสตาร์ทเซิร์ฟเวอร์ (`stop` ในคอนโซล)
 
-หรือติดตั้งใหม่ทั้งหมดด้วย `FORCE=1 ./setup-openworld.sh /path`
+หรือติดตั้งใหม่ทั้งหมดด้วย `FORCE=1 ./setup.sh /path`
 (ระวัง: เขียนทับ `server.properties` และ `world/` — ควรสำรองก่อน)

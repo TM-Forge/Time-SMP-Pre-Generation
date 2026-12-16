@@ -93,10 +93,10 @@ JAVA_HOME=/path/to/jdk-25 ./gradlew build
 ```bash
 git clone https://github.com/TimeAndTimeStudio/Mod && cd Mod
 git checkout timesmp-openworld
-./setup-openworld.sh                 # ติดตั้งที่ $HOME/mcserver-openworld
+./setup.sh                 # ติดตั้งที่ $HOME/mcserver-openworld
 ```
 
-`setup-openworld.sh` จัดการให้:
+`setup.sh` จัดการให้:
 
 - Fabric server + Fabric API (ดึงเวอร์ชันล่าสุดที่เข้ากัน)
 - ม็อด `timesmp-openworld.jar` จาก release `openworld-latest`
