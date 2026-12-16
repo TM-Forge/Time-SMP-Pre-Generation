@@ -56,9 +56,8 @@ public final class StatusHttpServer {
 	private final StatusHistoryStore history;
 	private final MarketWebApi market;
 	private final AuditLog audit;
-	private final IpAllowList allowList;
-	private final WriteAuth writeAuth;
-	private final IncomeReport income;
+	private volatile IpAllowList allowList;
+	private final WriteAuth writeAuth;	private final IncomeReport income;
 	private final PlayerLedgerReport ledger;
 	private final OrdersReport orders;
 	private final ModrinthUpdater modrinth;
@@ -70,6 +69,9 @@ public final class StatusHttpServer {
 
 	private HttpServer http;
 	private ExecutorService executor;
+	/** The socket the running dashboard actually holds, for restartIfChanged(). */
+	private String appliedBind = "";
+	private int appliedPort = -1;
 
 	public StatusHttpServer(ClaimMapConfig config, StatusCollector collector, StatusHistoryStore history,
 	                        MarketWebApi market, AuditLog audit) {
@@ -142,6 +144,8 @@ public final class StatusHttpServer {
 			http.setExecutor(executor);
 			http.createContext("/", this::handle);
 			http.start();
+			appliedBind = bind;
+			appliedPort = config.statusWebPort;
 			ClaimMap.LOGGER.info("[status] web dashboard listening on http://{}:{}/ (Java HttpServer)",
 					bind.isEmpty() ? "0.0.0.0" : bind, config.statusWebPort);
 		} catch (IOException | RuntimeException e) {
@@ -163,6 +167,35 @@ public final class StatusHttpServer {
 			executor.shutdownNow();
 			executor = null;
 		}
+	}
+
+	/**
+	 * Re-reads the allow list and, when the bind address, port or enabled flag
+	 * changed, moves the dashboard to the new socket. {@code /timesmp reload}
+	 * only reloads the config object, so without this the operator edits
+	 * {@code statusWebPort} and sees no change until a full restart.
+	 */
+	public void restartIfChanged() {
+		String bind = config.statusWebBind == null ? "" : config.statusWebBind.trim();
+		boolean sameSocket = http != null
+				&& bind.equals(appliedBind)
+				&& config.statusWebPort == appliedPort;
+		allowList = IpAllowList.parse(config.statusWebAllowCidrs);
+		if (!config.statusWebEnabled) {
+			if (http != null) {
+				ClaimMap.LOGGER.info("[status] web dashboard disabled in config, closing it");
+				stop();
+			}
+			return;
+		}
+		if (sameSocket) return;
+		if (http != null) {
+			ClaimMap.LOGGER.info("[status] web dashboard moving from {}:{} to {}:{}",
+					appliedBind.isEmpty() ? "0.0.0.0" : appliedBind, appliedPort,
+					bind.isEmpty() ? "0.0.0.0" : bind, config.statusWebPort);
+			stop();
+		}
+		start();
 	}
 
 	private void handle(HttpExchange exchange) throws IOException {
