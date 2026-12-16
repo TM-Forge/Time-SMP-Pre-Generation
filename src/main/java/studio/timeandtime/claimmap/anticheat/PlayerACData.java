@@ -105,6 +105,13 @@ public final class PlayerACData {
 	public long freecamReachWindowStartMs;
 	public boolean freecamReachFlaggedThisWindow;
 
+	// Fullbright suspicion (monitor only: this counter is never added to `vl`
+	// and can never kick). One sample per second of "standing in the dark with
+	// no light source"; an op is told after 8 inside a 3-minute window.
+	public final FullbrightPolicy.Track fullbright = new FullbrightPolicy.Track();
+	public long fullbrightNextSampleMs;
+	public long fullbrightLastAlertMs;
+
 	// Sign translation probe (volatile/queue: written from the network thread
 	// when replies arrive, consumed on the server thread in tick)
 	public long signJoinMs;

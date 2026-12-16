@@ -119,8 +119,12 @@ public final class AntiCheatCommands {
 								.executes(ctx -> {
 									ServerPlayer p = EntityArgument.getPlayer(ctx, "player");
 									int vl = ac.vlOf(p.getUUID());
+									int dark = ac.fullbrightSuspicions(p.getUUID());
 									ctx.getSource().sendSuccess(() -> Component.literal(
-											"§6[Anti-Cheat] §f" + p.getScoreboardName() + " §7VL = §e" + vl), false);
+											"§6[Anti-Cheat] §f" + p.getScoreboardName() + " §7VL = §e" + vl
+													+ " §8| §7Fullbright suspect = §e" + dark
+													+ "§8/§e" + FullbrightPolicy.SUSPICIONS_TO_ALERT
+													+ " §7(monitor only, never kicks)"), false);
 									return 1;
 								})))
 				.then(Commands.literal("clear")

@@ -9,7 +9,10 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.util.Mth;
 import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.item.BlockItem;
+import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.ClipContext;
+import net.minecraft.world.level.LightLayer;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
@@ -108,8 +111,79 @@ public final class AntiCheatManager {
 				d.lastDecayMs = now;
 			}
 			freecamTick(p, now);
+			fullbrightTick(p, now);
 			signProbeTick(p, now);
 		}
+	}
+
+	// ---- Fullbright suspicion (monitor only, never kicks) ------------------
+
+	/**
+	 * One {@link FullbrightPolicy} sample per second: is the body standing in
+	 * unlit deep ground with no light source, for long enough that an op should
+	 * take a look?
+	 *
+	 * <p>This check deliberately shares nothing with {@link #flag}: it adds no
+	 * VL, it cannot cancel an action and it never disconnects. Fullbright mods
+	 * write brightness into the client's render state, which the server cannot
+	 * see at all; the only observable consequence is a player moving through
+	 * pitch-dark ground without carrying light. That is a hint for a human, not
+	 * proof, so the output is an alert to ops and nothing else.
+	 */
+	private void fullbrightTick(ServerPlayer p, long now) {
+		if (!config.antiCheatEnabled || "off".equalsIgnoreCase(config.antiCheatMode)) return;
+		if (p.isCreative() || p.isSpectator() || p.isDeadOrDying()) return;
+		PlayerACData d = data(p.getUUID());
+		if (now < d.fullbrightNextSampleMs) return;
+		d.fullbrightNextSampleMs = now + FullbrightPolicy.SAMPLE_INTERVAL_MS;
+
+		var level = p.level();
+		BlockPos feet = p.blockPosition();
+		int blockLight = level.getBrightness(LightLayer.BLOCK, feet);
+		boolean survival = p.gameMode.getGameModeForPlayer().isSurvival();
+		boolean nightVision = p.hasEffect(MobEffects.NIGHT_VISION);
+		boolean glowing = p.hasEffect(MobEffects.GLOWING);
+		boolean holdingLight = emitsLight(p.getMainHandItem()) || emitsLight(p.getOffhandItem());
+
+		boolean dark = FullbrightPolicy.isDarkDeepSample(blockLight, feet.getY(), survival,
+				nightVision, glowing, holdingLight);
+		int count = d.fullbright.record(dark, now);
+		if (!FullbrightPolicy.shouldAlert(count, now - d.fullbrightLastAlertMs)) return;
+
+		d.fullbrightLastAlertMs = now;
+		d.fullbright.reset();
+		String detail = String.format("blockLight=%d y=%d %d samples/3min",
+				blockLight, feet.getY(), count);
+		// Recorded for ops, never with a VL and never as a kick.
+		store.append(new ViolationStore.Record(now, p.getUUID().toString(),
+				p.getScoreboardName(), "FullbrightSuspect", 0, "monitor", detail));
+		var ev = ClaimMap.events();
+		if (ev != null) {
+			ev.log("anticheat", "SUSPECT", p.getScoreboardName(), p.getUUID().toString(),
+					level.dimension().toString(), p.getBlockX(), p.getBlockY(), p.getBlockZ(),
+					"FullbrightSuspect " + detail);
+		}
+		ClaimMap.LOGGER.warn("[anticheat] {} suspect FullbrightSuspect (monitor only): {}",
+				p.getScoreboardName(), detail);
+		DiscordBridge dc = this.discord;
+		if (dc != null) {
+			dc.sendAnticheat("👁 **[Fullbright?]** `" + p.getScoreboardName()
+					+ "` เดินในที่มืดสนิทติดกัน " + count + " ครั้งใน 3 นาที (" + detail
+					+ ") — เฝ้าดูเท่านั้น ไม่ได้ลงโทษ");
+		}
+	}
+
+	/** Whether a stack would light the ground next to the player. */
+	private static boolean emitsLight(net.minecraft.world.item.ItemStack variety) {
+		if (variety == null || variety.isEmpty()) return false;
+		return variety.getItem() instanceof BlockItem block
+				&& block.getBlock().defaultBlockState().getLightEmission() > 0;
+	}
+
+	/** Suspicions inside the current window, for `/ac vl`. */
+	public int fullbrightSuspicions(UUID uuid) {
+		PlayerACData d = players.get(uuid);
+		return d == null ? 0 : d.fullbright.count();
 	}
 
 	// ---- Sign translation probe (MC-265322) --------------------------------
