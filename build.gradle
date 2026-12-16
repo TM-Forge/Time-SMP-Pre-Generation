@@ -110,16 +110,24 @@ jar {
 //
 // All button textures live in icons/*.png so swapping one is a single-file
 // edit. At build time they are layered onto the committed resource-pack
-// template (src/main/resources/resourcepack.zip, which holds the font, models,
-// item definitions and the 1.20.5 overlay) to produce
+// template (src/main/resources/resourcepack.zip, which holds the font, item
+// definitions and the 1.20.5 font overlay) to produce
 // build/resourcepack/resourcepack.zip. CI uploads that generated file as the
 // release asset that clients download.
+//
+// The client only needs the font and the icons the mod actually renders, so the
+// pack is trimmed before zipping: duplicate overlay copies and unused buttons
+// are dropped (see tools/trim-resourcepack.py). `resourcepack_buttons` in
+// gradle.properties lists the icons a brand ships.
 // ---------------------------------------------------------------------------
 def resourcePackStage = layout.buildDirectory.dir('resourcepack-stage')
+def resourcePackStageTrim = layout.buildDirectory.dir('resourcepack-stage-trim')
+def resourcePackButtons = (project.findProperty('resourcepack_buttons') ?: '').toString()
 
 tasks.register('stageResourcePack', Sync) {
 	into resourcePackStage
 	from(zipTree('src/main/resources/resourcepack.zip')) {
+		// Icons come from icons/ below; the template's copies are stale.
 		exclude 'assets/minecraft/textures/item/*.png'
 		exclude 'overlay_1_20_5/assets/minecraft/textures/item/*.png'
 	}
@@ -131,22 +139,49 @@ tasks.register('stageResourcePack', Sync) {
 		include '*.png'
 		into 'assets/minecraft/textures/item'
 	}
-	from('icons') {
-		include '*.png'
-		into 'overlay_1_20_5/assets/minecraft/textures/item'
-	}
 }
 
-tasks.register('buildResourcePack', Zip) {
+// Drops everything a vanilla client never reads: the overlay copies that merely
+// duplicate the base directory, the buttons this brand does not render, and the
+// dispatch entries in items/paper.json that point at them.
+tasks.register('packTemplate', Zip) {
 	dependsOn 'stageResourcePack'
 	from resourcePackStage
-	archiveFileName = 'resourcepack.zip'
-	destinationDirectory = layout.buildDirectory.dir('resourcepack')
+	archiveFileName = 'resourcepack-template.zip'
+	destinationDirectory = layout.buildDirectory.dir('resourcepack-template')
+}
+
+tasks.register('trimResourcePack', Exec) {
+	dependsOn 'packTemplate'
+	def template = layout.buildDirectory.dir('resourcepack-template').get()
+			.file('resourcepack-template.zip').asFile
+	def target = resourcePackStageTrim.get().asFile.toPath().resolve('resourcepack.zip').toFile()
+	inputs.file template
+	inputs.property 'buttons', resourcePackButtons
+	outputs.file target
+	commandLine(['python3', 'tools/trim-resourcepack.py',
+			template.toString(), target.toString()] +
+			(resourcePackButtons.isBlank() ? [] : ['--buttons', resourcePackButtons]))
+}
+
+// The trimmed output is already a finished zip, so publishing is a plain copy —
+// a Zip task would nest one archive inside another.
+tasks.register('buildResourcePack', Copy) {
+	dependsOn 'trimResourcePack'
+	from resourcePackStageTrim
+	include 'resourcepack.zip'
+	into layout.buildDirectory.dir('resourcepack')
 }
 
 // Make sure a normal `build` also produces the resource pack that CI publishes.
 tasks.named('build') {
 	dependsOn 'buildResourcePack'
+}
+
+// The trimmed pack is a plain zip produced by a script, not by Gradle, so it has
+// no cache entry of its own: run the script whenever its inputs move on.
+tasks.named('trimResourcePack') {
+	outputs.cacheIf { false }
 }
 
 // configure the maven publication
