@@ -368,19 +368,34 @@ public final class AntiCheatManager {
 			return true;
 		}
 
-		// 2. Timer check (rolling 2s window; normal = 40 pkt/2s. The threshold is
-		//    75 here (generous for lag bursts and modem jitter — a genuine
-		//    1.5x+ timer is still caught);
-		//    flag at most ONCE per 2s window so a single burst never snowballs into an instant kick).
-		if (d.moveWindowStartMs == 0 || now - d.moveWindowStartMs >= 2_000L) {
+		// 2. Timer check — a RATE over 5 s, not a packet count. A vanilla client
+		//    that splits position and rotation sends ~40 pkt/s, which the old
+		//    "> 75 per 2 s" rule read as cheating (every flag in the log was the
+		//    exact same 76). At 20 packets per second a vanilla client peaks at
+		//    20 and a split client at 40+23 = 63 (position + rotation + the
+		//    periodic sprint/onGround packet), well under the 60/s ceiling below.
+		//    Two packets per tick are 38-40/s, so the ceiling has to sit above
+		//    that, not below it. Nothing is sent to the split client at 20 b/s,
+		//    so 60 is only reachable by a timer.
+		if (d.moveWindowStartMs == 0) {
 			d.moveWindowStartMs = now;
 			d.movePacketsInWindow = 1;
-			d.timerFlaggedThisWindow = false;
 		} else {
 			d.movePacketsInWindow++;
-			if (d.movePacketsInWindow > 75 && !d.timerFlaggedThisWindow && !d.inGrace(now)) {
-				d.timerFlaggedThisWindow = true;
-				flag(player, "Timer", 4, d.movePacketsInWindow + " pkt/2s", false);
+			long windowMs = now - d.moveWindowStartMs;
+			double rate = TimerPolicy.rate(d.movePacketsInWindow, windowMs);
+			if (rate > 0 && !d.inGrace(now)) {
+				if (TimerPolicy.overLimit(rate, ping)) {
+					d.timerOverWindows++;
+					if (d.timerOverWindows >= TimerPolicy.OVER_WINDOWS_TO_FLAG) {
+						d.timerOverWindows = 0;
+						flag(player, "Timer", 4, String.format("%.0f pkt/s", rate), false);
+					}
+				} else {
+					d.timerOverWindows = 0;
+				}
+				d.moveWindowStartMs = now;
+				d.movePacketsInWindow = 0;
 			}
 		}
 
@@ -486,7 +501,8 @@ public final class AntiCheatManager {
 			boolean slickFloor = under == Blocks.ICE || under == Blocks.PACKED_ICE
 					|| under == Blocks.BLUE_ICE || under == Blocks.SOUL_SAND
 					|| under == Blocks.SOUL_SOIL;
-			double maxRate = SpeedPolicy.maxBlocksPerSecond(ping, speedAmplifier, slickFloor);
+			double maxRate = SpeedPolicy.maxBlocksPerSecond(ping, speedAmplifier, slickFloor,
+					!onGround || d.airTicks > 0);
 			if (d.speedWindowStartMs == 0L) {
 				d.speedWindowStartMs = now;
 				d.speedWindowDistance = 0.0;
@@ -949,11 +965,15 @@ public final class AntiCheatManager {
 	 * nothing. The 1 mm margin absorbs float error in exact top-face poses.
 	 */
 	public static boolean anySupport(double x, double y, double z, java.util.function.Predicate<BlockPos> solid) {
+		// A wider footprint than the body. A player standing on the very edge of
+		// a block, a stair or a fence post has their centre over the next block
+		// over, so a footprint equal to the body reads "onGround with no support"
+		// on every step along a ledge.
 		int yb = (int) Math.floor(y - 0.001);
-		int x0 = (int) Math.floor(x - 0.3);
-		int x1 = (int) Math.floor(x + 0.3);
-		int z0 = (int) Math.floor(z - 0.3);
-		int z1 = (int) Math.floor(z + 0.3);
+		int x0 = (int) Math.floor(x - SUPPORT_RADIUS);
+		int x1 = (int) Math.floor(x + SUPPORT_RADIUS);
+		int z0 = (int) Math.floor(z - SUPPORT_RADIUS);
+		int z1 = (int) Math.floor(z + SUPPORT_RADIUS);
 		for (int xx = x0; xx <= x1; xx++) {
 			for (int zz = z0; zz <= z1; zz++) {
 				if (solid.test(new BlockPos(xx, yb, zz))) return true;
@@ -961,6 +981,9 @@ public final class AntiCheatManager {
 		}
 		return false;
 	}
+
+	/** Footprint radius used by {@link #anySupport}: covers a body on a ledge. */
+	static final double SUPPORT_RADIUS = 0.35;
 
 	private void freecamTick(ServerPlayer p, long now) {
 		if (!config.antiCheatFreecamEnabled || isExempt(p)) return;
@@ -1039,10 +1062,15 @@ public final class AntiCheatManager {
 		}
 		d.ticksUnloaded = 0;
 
+		var supportContext = net.minecraft.world.phys.shapes.CollisionContext.of(p);
 		boolean supported = anySupport(x, y, z, pos -> {
 			var level = p.level();
 			var state = level.getBlockState(pos);
-			return !state.isAir() && !state.getCollisionShape(level, pos).isEmpty();
+			if (state.isAir()) return false;
+			// Context-sensitive shapes (scaffolding, trapdoors) answer for the
+			// entity asking: without the context they report collision for a body
+			// that is really resting on top, which read as "no support".
+			return !state.getCollisionShape(level, pos, supportContext).isEmpty();
 		});
 
 			// ---- 1. The body is inside a full collision block -------------------
@@ -1118,22 +1146,38 @@ public final class AntiCheatManager {
 	}
 
 	/**
-	 * True when the body's own box overlaps a block that has collision. A body
-	 * resting on a floor is above it, not inside it, so this only sees states
-	 * that vanilla physics does not leave a player in.
+	 * True when the body's own box overlaps the <em>solid interior</em> of a
+	 * block, using the collision shape the server would report for <em>this
+	 * player</em>.
 	 *
-	 * <p>Every individual collision box of the block is tested, not the block's
-	 * overall bounding box. A staircase, a fence, a wall, a chest or a slab has
-	 * a bounding box that covers the whole block even though most of that space
-	 * is empty, so the old test flagged a player standing on the lower half of
-	 * any stairs, hugging a fence, or walking over a chest — the
-	 * "FreecamInside ... inside for 4 ticks ping=5ms" false positives that
-	 * kicked innocent players. Only a body actually intersecting the solid part
-	 * of a shape is impossible.
+	 * <p>Two things used to make this fire on innocent players — the log is full
+	 * of "FreecamInside ... inside for 4 ticks ping=20ms" for four different
+	 * people:
+	 * <ul>
+	 *   <li>{@code getCollisionShape(level, pos)} was called without a
+	 *   {@link CollisionContext}, so shapes that depend on where the entity is
+	 *   (scaffolding!) returned the wrong one. Scaffolding's default branch
+	 *   returns a 2/16-wide centre column; a player standing on it, climbing it
+	 *   or hugging it overlapped that sliver, and the 0.08 deflate was smaller
+	 *   than the sliver's own width. Asking for the shape "as this entity sees
+	 *   it" makes scaffolding return nothing for a body on top of it.</li>
+	 *   <li>An intersection test is satisfied by a single corner touching a
+	 *   fence post, stair, slab, chest lid or gate. Only a body whose
+	 *   <em>centre</em> sits inside solid geometry is a state vanilla physics
+	 *   never leaves alone.</li>
+	 * </ul>
+	 *
+	 * <p>A crouching player is skipped as well: sneaking under a ledge pushes
+	 * the eye box into blocks legitimately on a laggy link.
 	 */
 	private static boolean insideCollisionBlock(ServerPlayer p) {
+		if (p.isCrouching()) return false;
 		var level = p.level();
-		AABB box = p.getBoundingBox().deflate(0.08);
+		var context = net.minecraft.world.phys.shapes.CollisionContext.of(p);
+		AABB box = p.getBoundingBox();
+		double cx = box.getCenter().x;
+		double cy = box.minY + box.getYsize() * 0.5;
+		double cz = box.getCenter().z;
 		int x0 = Mth.floor(box.minX), x1 = Mth.floor(box.maxX - 1.0E-4);
 		int y0 = Mth.floor(box.minY), y1 = Mth.floor(box.maxY - 1.0E-4);
 		int z0 = Mth.floor(box.minZ), z1 = Mth.floor(box.maxZ - 1.0E-4);
@@ -1144,10 +1188,14 @@ public final class AntiCheatManager {
 					pos.set(xx, yy, zz);
 					var state = level.getBlockState(pos);
 					if (state.isAir()) continue;
-					var shape = state.getCollisionShape(level, pos);
+					// Ask how <em>this</em> entity collides: scaffolding, trapdoors
+					// and similar context-sensitive shapes must answer for a body
+					// standing on them, not for an abstract one.
+					var shape = state.getEntityInsideCollisionShape(level, pos, p);
+					if (shape.isEmpty()) shape = state.getCollisionShape(level, pos, context);
 					if (shape.isEmpty()) continue;
 					for (AABB part : shape.toAabbs()) {
-						if (part.move(xx, yy, zz).intersects(box)) return true;
+						if (part.move(xx, yy, zz).contains(cx, cy, cz)) return true;
 					}
 				}
 			}

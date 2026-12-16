@@ -33,10 +33,20 @@ public final class FreecamPolicy {
 	public static final double HOVER_RADIUS = 0.6;
 	/** Milliseconds a look packet keeps the client counted as "alive". */
 	public static final long ROTATION_ALIVE_MS = 3_000L;
-	/** Consecutive ticks inside a solid block before that state is impossible. */
-	public static final int INSIDE_BLOCK_TICKS = 4;
+	/**
+	 * Consecutive ticks inside a solid block before that state is impossible.
+	 *
+	 * <p>Twelve ticks (0.6 s), not four. In a server log every player on the
+	 * server tripped this within minutes — "inside for 4 ticks ping=20ms" —
+	 * because a body clipping the narrow part of a shape while climbing
+	 * scaffolding, stepping onto a fence or squeezing past a fence gate really
+	 * is inside a collision box for a few ticks and vanilla pushes it out.
+	 * A freecam parked in rock stays for whole seconds, so the longer window
+	 * loses nothing that matters.
+	 */
+	public static final int INSIDE_BLOCK_TICKS = 12;
 	/** Consecutive ticks of `onGround` with no ground before it is impossible. */
-	public static final int FALSE_GROUND_TICKS = 8;
+	public static final int FALSE_GROUND_TICKS = 12;
 	/**
 	 * Consecutive ticks a body may stay in a chunk the server never sent before
 	 * the position is impossible. Vanilla physics needs a loaded chunk, so a

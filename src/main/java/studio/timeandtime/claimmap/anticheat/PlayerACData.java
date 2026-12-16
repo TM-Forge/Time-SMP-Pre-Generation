@@ -26,10 +26,10 @@ public final class PlayerACData {
 	public boolean hasAirStartY;
 	public long graceUntilMs;
 
-	// Timer check (rolling 2s window)
+	// Timer check (rolling window, judged as a rate: see TimerPolicy)
 	public long moveWindowStartMs;
 	public int movePacketsInWindow;
-	public boolean timerFlaggedThisWindow;
+	public int timerOverWindows;
 	public int speedStreak;
 	public int hoverStreak;
 	// Speed dedup: one flag per window so a single desync burst cannot stack

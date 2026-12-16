@@ -24,23 +24,44 @@ public final class SpeedPolicy {
 	public static final long WINDOW_MS = 2_000L;
 	/** A window shorter than this has too little data to judge. */
 	public static final long MIN_WINDOW_MS = 250L;
-	/** Vanilla sprinting is 5.6 b/s; the cap below is generous on purpose. */
-	public static final double SPRINT_BLOCKS_PER_SECOND = 5.6;
+	/**
+	 * Vanilla sprinting is 5.6 b/s, but a sprint-jump chain reaches ~8.4 b/s at
+	 * the moment of landing, which is where "8.1 b/s > 8.1" came from: honest
+	 * players were flagging on every jump. The base is 5.8 to leave that peak
+	 * inside the cap instead of on its edge.
+	 */
+	public static final double SPRINT_BLOCKS_PER_SECOND = 5.8;
 	/**
 	 * Headroom on the cap for batching: within a window the server may receive
 	 * more movement packets than wall-clock ticks if the client stalled first.
 	 * A real cheat is a multiple of vanilla speed, a burst is tens of percent.
 	 */
 	public static final double BATCH_TOLERANCE = 1.15;
+	/** Extra room while airborne: a sprint-jump's horizontal peak lands here. */
+	public static final double AIRBORNE_ALLOWANCE = 0.9;
 	/** Consecutive over-limit windows before a flag, so one burst never counts. */
-	public static final int OVER_WINDOWS_TO_FLAG = 3;
+	public static final int OVER_WINDOWS_TO_FLAG = 4;
 
 	/** Blocks per second a survival player may reach at this ping. */
 	public static double maxBlocksPerSecond(int pingMs, int speedAmplifier, boolean slickFloor) {
-		// Sprint 5.6 b/s, jumping while sprinting peaks higher, plus a ping
-		// allowance that covers batching without ever letting a cheater through:
-		// any cheat worth having is twice vanilla speed.
-		double max = SPRINT_BLOCKS_PER_SECOND + 2.4 + speedAllowance(pingMs);
+		return maxBlocksPerSecond(pingMs, speedAmplifier, slickFloor, false);
+	}
+
+	/**
+	 * Blocks per second a survival player may reach at this ping.
+	 *
+	 * @param airborne the body was not standing on the ground for the whole
+	 *                 window: a sprint-jump or a knockback arc adds
+	 *                 {@link #AIRBORNE_ALLOWANCE}
+	 */
+	public static double maxBlocksPerSecond(int pingMs, int speedAmplifier, boolean slickFloor,
+			boolean airborne) {
+		// Sprint, plus a ping allowance that covers batching without ever letting
+		// a cheater through: any cheat worth having is twice vanilla speed.
+		double max = SPRINT_BLOCKS_PER_SECOND + 3.0 + speedAllowance(pingMs);
+		if (airborne) {
+			max += AIRBORNE_ALLOWANCE;
+		}
 		if (speedAmplifier >= 0) {
 			max += 1.4 * (speedAmplifier + 1);
 		}

@@ -81,9 +81,13 @@ class SpeedPolicyTest {
 		assertTrue(SpeedPolicy.overLimit(SpeedPolicy.rate(31.0, 1_000L), widest));
 	}
 
-	/** One bad window is a burst; three in a row is a cheat. */
+	/**
+	 * One bad window is a burst; four in a row is a cheat. Four, not three:
+	 * a player chaining sprint-jumps trips two or three windows while they land
+	 * and re-jump, and that must not add up to a flag.
+	 */
 	@Test
 	void onlySustainedExcessFlags() {
-		assertEquals(3, SpeedPolicy.OVER_WINDOWS_TO_FLAG);
+		assertEquals(4, SpeedPolicy.OVER_WINDOWS_TO_FLAG);
 	}
 }

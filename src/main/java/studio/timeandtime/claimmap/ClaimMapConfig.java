@@ -248,11 +248,13 @@ public final class ClaimMapConfig {
 	public int antiCheatFreecamFrozenLookVl = 3;
 	/**
 	 * The weight of the "body inside a collision block" check: a state vanilla
-	 * physics never leaves a player in for more than a tick.
+	 * physics pushes a player out of within a few ticks. Four, not eight, because
+	 * this check ran against every player on the server: scaffolding, fences,
+	 * stairs and trapdoors all produced "inside for 4 ticks" on honest clients.
 	 */
-	public int antiCheatFreecamInsideVl = 8;
+	public int antiCheatFreecamInsideVl = 4;
 	/** The weight of the "claims the ground with nothing under it" check. */
-	public int antiCheatFreecamFalseGroundVl = 6;
+	public int antiCheatFreecamFalseGroundVl = 4;
 	/**
 	 * The weight of the "body parked in a chunk the server never sent" check:
 	 * the case a freecam flying past the load distance produces.
@@ -281,7 +283,12 @@ public final class ClaimMapConfig {
 	 * only ever matches clients that registered it, so a wrong key is simply
 	 * never a hit.
 	 */
-	public String antiCheatSignProbeKeys = "key.easy-freecam.toggle_freecam,"
+	public String antiCheatSignProbeKeys = "key.gammautils.gammaToggle,key.gammautils.increaseGamma,"
+			+ "key.gammautils.maxGamma,key.gammautils.nightVisionToggle,"
+			+ "key.category.gammautils.gamma,key.category.gammautils.nightvision,"
+			+ "key.fullbright.toggle,key.category.fullbright.general,"
+			+ "key.nightvision.toggle,key.night-vision.toggle,key.biggs-nightvision.toggle,"
+			+ "key.easy-freecam.toggle_freecam,"
 			+ "key.category.easy-freecam.controls,key.categories.easy-freecam.controls,"
 			+ "key.freecam.toggle,key.freecam.config.open,"
 			+ "key.freecam.controlPlayer.toggle,key.freecam.tripodReset,"
