@@ -489,6 +489,7 @@ public final class AuctionGui {
 			case CLOSED -> "รายการประมูลปิดแล้ว";
 			case NOT_FOUND -> "ไม่พบรายการประมูลนี้";
 			case DISABLED -> "ระบบตลาดปิดปรับปรุง";
+			case CANCEL_TOO_EARLY -> "เพิ่งลงประมูล ต้องรอให้ครบเวลาก่อนจึงจะยกเลิกได้";
 			case FORBIDDEN -> "ไม่มีสิทธิ์จัดการรายการนี้";
 			case BAD_REQUEST -> "ข้อมูลไม่ถูกต้อง";
 			case IO_ERROR -> "เกิดข้อผิดพลาดในการบันทึกข้อมูล";

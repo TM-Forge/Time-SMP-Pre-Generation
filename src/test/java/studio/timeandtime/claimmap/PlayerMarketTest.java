@@ -91,9 +91,37 @@ class PlayerMarketTest {
 	void ownerCannotBuyAndCancelReturnsTheItem() {
 		String id = list(alice, 100);
 		assertEquals(PlayerMarket.Result.OWN_LISTING, market.buy(alice, "Alice", id));
+		clock += 3_600_000L;   // past the cancel lock
 		assertEquals(PlayerMarket.Result.OK, market.cancel(alice, false, id));
 		assertEquals(1, mailbox.count(alice));
 		assertEquals(PlayerMarket.CANCELLED, market.find(id).status);
+	}
+
+	@Test
+	void ownerCannotCancelBeforeTheOneHourLockExpires() {
+		String id = list(alice, 100);
+		assertEquals(PlayerMarket.Result.CANCEL_TOO_EARLY, market.cancel(alice, false, id));
+		assertEquals(PlayerMarket.ACTIVE, market.find(id).status);
+		assertEquals(0, mailbox.count(alice), "nothing reaches the mailbox while locked");
+
+		clock += 3_599_000L;
+		assertEquals(PlayerMarket.Result.CANCEL_TOO_EARLY, market.cancel(alice, false, id));
+
+		clock += 1_000L;
+		assertEquals(PlayerMarket.Result.OK, market.cancel(alice, false, id));
+	}
+
+	@Test
+	void adminCanCancelInsideTheLockWindow() {
+		String id = list(alice, 100);
+		assertEquals(PlayerMarket.Result.OK, market.cancel(alice, true, id));
+	}
+
+	@Test
+	void lockOfZeroDisablesTheWait() {
+		cfg.marketCancelLockSeconds = 0;
+		String id = list(alice, 100);
+		assertEquals(PlayerMarket.Result.OK, market.cancel(alice, false, id));
 	}
 
 	@Test

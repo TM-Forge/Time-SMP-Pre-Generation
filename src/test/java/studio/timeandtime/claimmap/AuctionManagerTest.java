@@ -180,9 +180,41 @@ class AuctionManagerTest {
 		assertEquals(0L, invariant());
 
 		String id2 = list(alice, 20, 24);
+		clock += 3_600_000L;   // past the cancel lock
 		assertEquals(AuctionManager.Result.OK, auctions.cancel(alice, false, id2));
 		assertTrue(mailbox.exists(alice, "mb_au_" + id2 + "_return"));
 		assertEquals(0L, econ.escrowBalance(id2));
+	}
+
+	@Test
+	void ownerCannotCancelBeforeTheOneHourLockExpires() {
+		String id = list(alice, 100, 24);
+		assertEquals(AuctionManager.Result.CANCEL_TOO_EARLY, auctions.cancel(alice, false, id));
+		assertTrue(auctions.find(id).isActive());
+		assertFalse(mailbox.exists(alice, "mb_au_" + id + "_return"));
+
+		clock += 3_599_000L;
+		assertEquals(AuctionManager.Result.CANCEL_TOO_EARLY, auctions.cancel(alice, false, id));
+
+		clock += 1_000L;
+		assertEquals(AuctionManager.Result.OK, auctions.cancel(alice, false, id));
+	}
+
+	@Test
+	void lockingTheCancelAlsoBlocksClosingWithoutABid() {
+		String id = list(alice, 100, 24);
+		assertEquals(AuctionManager.Result.CANCEL_TOO_EARLY, auctions.closeByOwner(alice, id));
+		assertTrue(auctions.find(id).isActive());
+
+		// A real sale is not blocked: once somebody bids, closing is a sale.
+		auctions.bid(bob, "Bob", id, 100);
+		assertEquals(AuctionManager.Result.OK, auctions.closeByOwner(alice, id));
+	}
+
+	@Test
+	void adminCancelIgnoresTheLock() {
+		String id = list(alice, 100, 24);
+		assertEquals(AuctionManager.Result.OK, auctions.cancel(alice, true, id));
 	}
 
 	@Test

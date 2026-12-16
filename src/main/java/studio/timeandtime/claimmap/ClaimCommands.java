@@ -928,6 +928,7 @@ public final class ClaimCommands {
 			case FORBIDDEN -> "คุณไม่มีสิทธิ์จัดการรายการนี้";
 			case IO_ERROR -> "กล่องรับของปลายทางเต็ม หรือเกิดข้อผิดพลาดในการส่งไอเท็ม";
 			case BAD_REQUEST -> "ข้อมูลไม่ถูกต้อง";
+			case CANCEL_TOO_EARLY -> "เพิ่งลงขาย ต้องรอให้ครบเวลาก่อนจึงจะยกเลิกได้";
 			default -> "เกิดข้อผิดพลาด (" + r + ")";
 		};
 	}
@@ -1214,6 +1215,7 @@ public final class ClaimCommands {
 			case FORBIDDEN -> "ไม่มีสิทธิ์กับรายการนี้";
 			case ALREADY_LISTED -> "เขตนี้มีรายการประมูลเปิดอยู่แล้ว";
 			case ALREADY_OWNER -> "คุณเป็นเจ้าของเขตนี้อยู่แล้ว";
+			case CANCEL_TOO_EARLY -> "เพิ่งลงประมูล ต้องรอให้ครบเวลาก่อนจึงจะยกเลิกได้";
 			case BAD_REQUEST -> "ข้อมูลไม่ถูกต้อง";
 			default -> "เกิดข้อผิดพลาดภายใน กรุณาลองใหม่";
 		};

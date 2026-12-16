@@ -150,6 +150,20 @@ public final class ClaimMapConfig {
 	public String itemClearWarnings = "60,30,10,5";
 	public String itemClearMessage = "§e[ล้างไอเท็ม] อีก %s วินาที...";
 	/**
+	 * Mark dropped items living in a chunk that goes out of memory, and delete
+	 * them the moment that chunk is loaded again. Items in chunks nobody ever
+	 * loads are never touched (they cost nothing while unloaded), so the sweep
+	 * above and this flag together cover both cases.
+	 */
+	public boolean itemVanishOnReturn = true;
+	/**
+	 * How long after listing or bidding the owner is still allowed to cancel.
+	 * Guards the "list it, pull it back into /mail" round trip: an auction that
+	 * can be cancelled immediately is a free way to park items in the mailbox.
+	 * Set to 0 to allow cancelling at any time again.
+	 */
+	public int marketCancelLockSeconds = 3600;
+	/**
 	 * Play short vanilla note-block sounds for countdowns and notifications
 	 * (teleport warmup, item clear, auto-restart, protection). Vanilla sounds
 	 * only — no resource-pack edits required.
@@ -579,6 +593,8 @@ public final class ClaimMapConfig {
 		homePriceMax = getLong("homePriceMax", homePriceMax, 0L, 1_000_000_000_000L);
 		itemClearEnabled = getBool("itemClearEnabled", itemClearEnabled);
 		itemClearSeconds = getInt("itemClearSeconds", itemClearSeconds, 10, 86_400);
+		itemVanishOnReturn = getBool("itemVanishOnReturn", itemVanishOnReturn);
+		marketCancelLockSeconds = getInt("marketCancelLockSeconds", marketCancelLockSeconds, 0, 604_800);
 		handPriceActionbarEnabled = getBool("handPriceActionbarEnabled", handPriceActionbarEnabled);
 		handPriceActionbarSeconds = getInt("handPriceActionbarSeconds", handPriceActionbarSeconds, 1, 60);
 		handPriceActionbarShowSeconds = getInt("handPriceActionbarShowSeconds", handPriceActionbarShowSeconds, 1, 60);
@@ -729,6 +745,7 @@ public final class ClaimMapConfig {
 				"resourcePackAutoPush",
 				"resourcePackUrl", "resourcePackHash", "resourcePackPrompt",
 				"itemClearEnabled", "itemClearSeconds", "itemClearWarnings", "itemClearMessage",
+				"itemVanishOnReturn", "marketCancelLockSeconds",
 				"notifySoundsEnabled", "teleportCountdownSound", "combatCountdownSound",
 				"handPriceActionbarEnabled", "handPriceActionbarSeconds", "handPriceActionbarShowSeconds",
 				"combatTagEnabled", "combatTagPvpOnly", "combatTagSeconds",
@@ -816,6 +833,8 @@ public final class ClaimMapConfig {
 					case "homePriceStep" -> Long.toString(homePriceStep);
 					case "homePriceMax" -> Long.toString(homePriceMax);
 					case "itemClearEnabled" -> Boolean.toString(itemClearEnabled);
+					case "itemVanishOnReturn" -> Boolean.toString(itemVanishOnReturn);
+					case "marketCancelLockSeconds" -> Integer.toString(marketCancelLockSeconds);
 					case "itemClearSeconds" -> Integer.toString(itemClearSeconds);
 					case "itemClearWarnings" -> itemClearWarnings;
 					case "itemClearMessage" -> itemClearMessage;
@@ -982,6 +1001,8 @@ public final class ClaimMapConfig {
 		props.setProperty("itemClearSeconds", Integer.toString(itemClearSeconds));
 		props.setProperty("itemClearWarnings", itemClearWarnings);
 		props.setProperty("itemClearMessage", itemClearMessage);
+		props.setProperty("itemVanishOnReturn", Boolean.toString(itemVanishOnReturn));
+		props.setProperty("marketCancelLockSeconds", Integer.toString(marketCancelLockSeconds));
 		props.setProperty("notifySoundsEnabled", Boolean.toString(notifySoundsEnabled));
 		props.setProperty("teleportCountdownSound", Boolean.toString(teleportCountdownSound));
 		props.setProperty("combatCountdownSound", Boolean.toString(combatCountdownSound));
