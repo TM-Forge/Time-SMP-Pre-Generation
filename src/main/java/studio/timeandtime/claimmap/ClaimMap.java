@@ -352,6 +352,7 @@ public class ClaimMap implements ModInitializer {
 						return;
 					}
 					if (damage <= 0.0F || victim.isCreative() || victim.isSpectator()) return;
+					if (!staticCombatTag.shouldTag(source)) return;
 					net.minecraft.world.entity.Entity attacker = source == null ? null : source.getEntity();
 					java.util.UUID attackerId = attacker instanceof net.minecraft.server.level.ServerPlayer ap
 							? ap.getUUID() : null;

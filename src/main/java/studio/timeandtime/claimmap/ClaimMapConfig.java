@@ -167,6 +167,11 @@ public final class ClaimMapConfig {
 	public int handPriceActionbarShowSeconds = 3;
 	/** Combat tagging: leaving a fight (disconnect or any dimension change) kills the player. */
 	public boolean combatTagEnabled = true;
+	/**
+	 * Tag on player-vs-player damage only. Off would also tag a victim hit by a
+	 * mob, lava or a fall, which turns every accident into a combat-log trap.
+	 */
+	public boolean combatTagPvpOnly = true;
 	public int combatTagSeconds = 30;
 
 	/**
@@ -554,6 +559,7 @@ public final class ClaimMapConfig {
 		handPriceActionbarSeconds = getInt("handPriceActionbarSeconds", handPriceActionbarSeconds, 1, 60);
 		handPriceActionbarShowSeconds = getInt("handPriceActionbarShowSeconds", handPriceActionbarShowSeconds, 1, 60);
 		combatTagEnabled = getBool("combatTagEnabled", combatTagEnabled);
+		combatTagPvpOnly = getBool("combatTagPvpOnly", combatTagPvpOnly);
 		combatTagSeconds = getInt("combatTagSeconds", combatTagSeconds, 1, 600);
 		loginQueueEnabled = getBool("loginQueueEnabled", loginQueueEnabled);
 		loginQueueMaxPlayers = getInt("loginQueueMaxPlayers", loginQueueMaxPlayers, 0, 10_000);
@@ -694,7 +700,7 @@ public final class ClaimMapConfig {
 				"itemClearEnabled", "itemClearSeconds", "itemClearWarnings", "itemClearMessage",
 				"notifySoundsEnabled", "teleportCountdownSound", "combatCountdownSound",
 				"handPriceActionbarEnabled", "handPriceActionbarSeconds", "handPriceActionbarShowSeconds",
-				"combatTagEnabled", "combatTagSeconds",
+				"combatTagEnabled", "combatTagPvpOnly", "combatTagSeconds",
 				"loginQueueEnabled", "loginQueueMaxPlayers", "loginQueueNoticeSeconds", "loginQueueWaitMinutes",
 				"statusWebEnabled", "statusWebBind", "statusWebPort", "statusWebToken",
 				"statusWebWriteRatePerSec",
@@ -787,6 +793,7 @@ public final class ClaimMapConfig {
 					case "handPriceActionbarSeconds" -> Integer.toString(handPriceActionbarSeconds);
 					case "handPriceActionbarShowSeconds" -> Integer.toString(handPriceActionbarShowSeconds);
 					case "combatTagEnabled" -> Boolean.toString(combatTagEnabled);
+					case "combatTagPvpOnly" -> Boolean.toString(combatTagPvpOnly);
 					case "combatTagSeconds" -> Integer.toString(combatTagSeconds);
 					case "loginQueueEnabled" -> Boolean.toString(loginQueueEnabled);
 					case "loginQueueMaxPlayers" -> Integer.toString(loginQueueMaxPlayers);
@@ -943,6 +950,7 @@ public final class ClaimMapConfig {
 		props.setProperty("handPriceActionbarSeconds", Integer.toString(handPriceActionbarSeconds));
 		props.setProperty("handPriceActionbarShowSeconds", Integer.toString(handPriceActionbarShowSeconds));
 		props.setProperty("combatTagEnabled", Boolean.toString(combatTagEnabled));
+		props.setProperty("combatTagPvpOnly", Boolean.toString(combatTagPvpOnly));
 		props.setProperty("combatTagSeconds", Integer.toString(combatTagSeconds));
 		props.setProperty("statusWebEnabled", Boolean.toString(statusWebEnabled));
 		props.setProperty("statusWebBind", statusWebBind);
