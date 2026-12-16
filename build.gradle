@@ -53,6 +53,64 @@ test {
 	useJUnitPlatform()
 }
 
+// libs/perf/MANIFEST.json records every bundled performance mod with its
+// version and sha256. Regenerate it with tools/perf-manifest.py; this task
+// fails the build when a jar was added, removed or swapped without it.
+def perfManifestFile = file('libs/perf/MANIFEST.json')
+def perfJars = fileTree(dir: 'libs/perf', include: '*.jar').files.sort { it.name }
+def verifyPerfManifest = tasks.register('verifyPerfManifest') {
+	group = 'verification'
+	description = 'Checks libs/perf/MANIFEST.json against the jars in libs/perf.'
+	inputs.file(perfManifestFile)
+	inputs.files(perfJars)
+	doLast {
+		def manifestFile = perfManifestFile
+		def jars = perfJars
+		if (jars.isEmpty()) {
+			throw new GradleException('libs/perf has no jars; the bundled perf mods are missing')
+		}
+		if (!manifestFile.exists()) {
+			throw new GradleException('libs/perf/MANIFEST.json is missing; run: python3 tools/perf-manifest.py')
+		}
+		def root = new groovy.json.JsonSlurper().parse(manifestFile)
+		def listed = [:]
+		root.mods.each { listed[it.file] = it }
+		def problems = []
+		jars.each { jarFile ->
+			def entry = listed[jarFile.name]
+			if (entry == null) {
+				problems << "${jarFile.name} is bundled but not listed in MANIFEST.json"
+				return
+			}
+			def actual = java.security.MessageDigest.getInstance('SHA-256')
+				.digest(jarFile.bytes).encodeHex().toString()
+			if (entry.sha256 != actual) {
+				problems << "${jarFile.name}: sha256 in MANIFEST.json is ${entry.sha256}, jar is ${actual}"
+			}
+			def zipFile = new java.util.zip.ZipFile(jarFile)
+			try {
+				def meta = new groovy.json.JsonSlurper().parseText(
+					zipFile.getInputStream(zipFile.getEntry('fabric.mod.json')).text)
+				if (meta.version.toString() != entry.version.toString()) {
+					problems << "${jarFile.name}: MANIFEST.json says ${entry.id} ${entry.version}, jar says ${meta.version}"
+				}
+			} finally {
+				zipFile.close()
+			}
+		}
+		listed.keySet().findAll { name -> jars.every { it.name != name } }.each { name ->
+			problems << "${name} is listed in MANIFEST.json but not bundled"
+		}
+		if (!problems.isEmpty()) {
+			throw new GradleException(
+				'libs/perf/MANIFEST.json is out of date (run: python3 tools/perf-manifest.py):\n  '
+					+ problems.join('\n  '))
+		}
+	}
+}
+
+tasks.named('jar') { dependsOn verifyPerfManifest }
+
 processResources {
 	def version = project.version
 	def bundleJars = mcVersion == '26.3'
