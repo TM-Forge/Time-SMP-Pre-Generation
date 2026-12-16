@@ -37,9 +37,9 @@
 | ราคาบ้านแยกตามมิติ (overworld/nether/end) | ✓ | ✓ | `HomeManager.costsFor` |
 | วาร์ปหาผู้เล่น | ✓ | ✓ | `/tpa` `/tpaccept` `/tpdeny` `/tpacancel` |
 | จุดตายครั้งล่าสุด | ✓ | ✓ | `/death` `/deaths` |
-| หลายโลก / หลายมิติ + ป้ายชื่อโลก | ✓ | ✓ | `/main` `/travel` |
+| หลายโลก / หลายมิติ + ป้ายชื่อโลก | ✓ | ✓ | `/main` + `/lobby` (ลงทะเบียนตามชื่อโลกอัตโนมัติ) |
 | เลือกโลกผ่าน GUI | ✓ | — | `/wo` |
-| โลก `find` (โหลดโดย `setup.sh` จากรีลีส `findmap`) | ✓ | — | `/wo` → find |
+| โลก `find` (โหลดโดย `setup.sh` จากรีลีส `findmap`) | ✓ | — | `/find` หรือ `/wo` |
 | สนาม End (EndArena) | ✓ | — | `world/EndArenaManager` |
 
 ## ผู้เล่นและสังคม
@@ -49,6 +49,7 @@
 | อันดับ/ป้ายชื่อ/แท็บลิสต์ | ✓ | ✓ | `/sb` |
 | เวลาเล่นและกิจกรรม | ✓ | ✓ | `/playtime` |
 | สถิติ ขุด/วาง/คราฟต์/ตกปลา/ค้า | ✓ | ✓ | `/mined` `/placed` `/crafted` `/fish` `/traded` |
+| สถิติการเดินทาง (เดิน/วิ่ง/ว่าย/เรือ/บิน/ขี่สัตว์) | ✓ | ✓ | `/sb travel` (เหมือน `/walked` `/walk` `/distance`) |
 | สกิน | ✓ | ✓ | `/skin` |
 | เมนูช่วยเหลือ | ✓ | ✓ | `/help` `/timesmp` |
 | แจ้งเตือนแบบ dialog | ✓ | ✓ | `KickNotices` |
