@@ -133,7 +133,12 @@ public final class TabListManager {
 					|| studio.timeandtime.claimmap.world.DimensionLabel.END.equals(label);
 			if (inside == 0 && !shared) continue;
 			baseFooter.append('\n').append(color).append(label).append(": §f");
-			boolean hasClock = lvl.dimensionType().defaultClock().isPresent();
+			// Dimensions with a fixed time (the Nether at 18000, the End at 6000)
+			// carry a clock holder like any other level, so `defaultClock()` is
+			// true for them and the footer printed a time that never moves. Only
+			// a level with a real day/night cycle gets a clock here; the rest
+			// show how many players are inside.
+			boolean hasClock = !lvl.dimensionType().hasFixedTime();
 			if (hasClock) {
 				baseFooter.append(formatMcTime(lvl.getDefaultClockTime()));
 				if (inside > 0) baseFooter.append(" §7(").append(inside).append(')');

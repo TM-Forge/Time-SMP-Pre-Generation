@@ -74,18 +74,6 @@ public final class WorldSpawnProtection {
 	private record PendingLobbyTeleport(long dueTick, boolean firstTime) {
 	}
 
-	/**
-	 * A login that should land back in the dimension the player logged out in
-	 * instead of the lobby. Kept separate from
-	 * {@link #pendingLobbyTeleports}: the lobby teleport has already run by the
-	 * time this fires, so the two can never fight over the same player.
-	 */
-	private record PendingRestore(long dueTick, String dimension, double x, double y, double z,
-			float yaw, float pitch) {
-	}
-
-	private final Map<UUID, PendingRestore> pendingRestores = new java.util.concurrent.ConcurrentHashMap<>();
-
 	public WorldSpawnProtection(Path dataDir) {
 		this.file = dataDir.resolve("spawned-players.json");
 		load();
@@ -134,10 +122,6 @@ public final class WorldSpawnProtection {
 						// the player is added creates a duplicate player entity and
 						// leaves VMP's player-section map out of sync.
 						scheduleLobbyTeleport(server, player.getUUID(), firstTime, LOBBY_TELEPORT_DELAY_TICKS);
-						// Then put them back where they actually logged out (the
-						// Nether, the End, a managed world) unless that dimension is
-						// gone. Scheduled after the lobby teleport on purpose.
-						scheduleReturnToLastDimension(server, wm, player);
 						return;
 					}
 				}
@@ -363,7 +347,6 @@ public final class WorldSpawnProtection {
 		}
 		if (server != null) {
 			processPendingLobbyTeleports(server);
-			processPendingRestores(server);
 			long tick = server.getTickCount();
 			for (var it = lobbyTeleportRetryUntil.entrySet().iterator(); it.hasNext(); ) {
 				var entry = it.next();
@@ -376,6 +359,11 @@ public final class WorldSpawnProtection {
 				// A deferred teleport for this player is already queued; do not
 				// race it with a second level change.
 				if (pendingLobbyTeleports.containsKey(uuid)) continue;
+				// A level change closes whatever container the client has open, so
+				// retrying the spawn teleport under an open menu shuts the world
+				// picker (/wo) in the player's face. Let them finish reading it and
+				// retry on a later tick instead; the retry window still bounds it.
+				if (player.hasContainerOpen()) continue;
 				var wm = ClaimMap.instance() != null ? ClaimMap.instance().worldManager() : null;
 				if (wm == null || !wm.hasLobbyWorld()) {
 					it.remove();
@@ -436,26 +424,6 @@ public final class WorldSpawnProtection {
 		studio.timeandtime.claimmap.world.WorldSelectGui.open(player, wm, config, "", 0);
 	}
 
-	/**
-	 * Queues the "back to where you logged out" move for a joining player.
-	 *
-	 * <p>Janitor work only: the decision is in {@link LastDimensionPolicy}, and
-	 * the actual level lookup happens when the task runs, so a world that is
-	 * still loading at login time can finish first.
-	 */
-	private void scheduleReturnToLastDimension(net.minecraft.server.MinecraftServer server,
-			studio.timeandtime.claimmap.world.WorldManager wm, ServerPlayer player) {
-		if (server == null || wm == null || player == null) return;
-		var mod = ClaimMap.instance();
-		if (mod == null || mod.config() == null || !mod.config().returnToLastDimension) return;
-		var last = wm.lastDimension(player.getUUID());
-		if (last == null) return;
-		if (!studio.timeandtime.claimmap.world.LastDimensionPolicy.shouldRestore(true, true, true)) return;
-		pendingRestores.put(player.getUUID(), new PendingRestore(
-				server.getTickCount() + studio.timeandtime.claimmap.world.LastDimensionPolicy.restoreDelayTicks(),
-				last.dimension(), last.x(), last.y(), last.z(), last.yaw(), last.pitch()));
-	}
-
 	/** Queues a lobby teleport after the player has been fully added to the server. */
 	private void scheduleLobbyTeleport(net.minecraft.server.MinecraftServer server, UUID uuid,
 			boolean firstTime, long delayTicks) {		if (server == null || uuid == null) return;
@@ -498,47 +466,6 @@ public final class WorldSpawnProtection {
 			}
 			teleportToLobbySpawn(player, lobby, pending.firstTime());
 			lobbyTeleportRetryUntil.put(entry.getKey(), tick + 200L);
-		}
-	}
-
-	/**
-	 * Restores a joining player to the dimension they logged out in.
-	 *
-	 * <p>Runs ~1s after login, i.e. after the lobby teleport has settled, so the
-	 * player briefly lands in the lobby and is then moved to where they left.
-	 * The saved dimension is resolved through the world manager: a deleted or
-	 * unloaded world simply leaves them in the lobby (and says so) rather than
-	 * teleporting into nothing.
-	 */
-	private void processPendingRestores(net.minecraft.server.MinecraftServer server) {
-		if (pendingRestores.isEmpty()) return;
-		long tick = server.getTickCount();
-		var mod = ClaimMap.instance();
-		var wm = mod == null ? null : mod.worldManager();
-		var config = mod == null ? null : mod.config();
-		for (var it = pendingRestores.entrySet().iterator(); it.hasNext(); ) {
-			var entry = it.next();
-			PendingRestore pending = entry.getValue();
-			if (tick < pending.dueTick()) continue;
-			it.remove();
-			if (wm == null || config == null || !config.returnToLastDimension) continue;
-			ServerPlayer player = server.getPlayerList().getPlayer(entry.getKey());
-			if (player == null || player.isRemoved() || !player.isAlive()) continue;
-			// A player who already moved to a real world (a fast /main, a portal)
-			// made their own choice; do not yank them somewhere else.
-			if (!studio.timeandtime.claimmap.world.WorldManager.isLobby(player.level())) continue;
-			ServerLevel target = wm.levelForDimension(pending.dimension());
-			if (target == null) {
-				player.sendSystemMessage(Component.literal(
-						"§e[โลก] โลกที่คุณออกเกมไว้ไม่พร้อมใช้งาน — คุณอยู่ใน Lobby ก่อน"));
-				continue;
-			}
-			if (target == player.level()) continue;
-			wm.teleportToPosition(target, player, pending.x(), pending.y(), pending.z(),
-					pending.yaw(), pending.pitch(), false);
-			grantProtection(player);
-			player.sendSystemMessage(Component.literal(
-					"§a[โลก] กลับมาจุดที่คุณออกเกมใน §f" + target.dimension().identifier().getPath()));
 		}
 	}
 

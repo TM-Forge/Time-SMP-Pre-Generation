@@ -213,13 +213,6 @@ public final class ClaimMapConfig {
 	 * budget is what keeps packet serialization cheap on a busy chunk.
 	 */
 	public int antiXrayFillTunnelsBudget = 4096;
-	/**
-	 * Put a logging-in player back in the dimension they logged out in (the
-	 * Nether, the End or a managed world) at their last position, instead of
-	 * always landing in the lobby. A dimension that no longer exists falls back
-	 * to the lobby.
-	 */
-	public boolean returnToLastDimension = true;
 	/** Server-side Anti-Cheat (monitor | enforce | off). */
 	public boolean antiCheatEnabled = true;
 	public String antiCheatMode = "enforce";
@@ -609,6 +602,9 @@ public final class ClaimMapConfig {
 		// Retired: only a standing body is measured for FreecamInside now, so
 		// there is no crouch-specific threshold to configure.
 		props.remove("antiCheatFreecamCrouchInsideTicks");
+		// Retired: logging in always lands in the lobby now; the world picker is
+		// what moves a player on, so there is no automatic restore to configure.
+		props.remove("returnToLastDimension");
 		cellSize = getInt("cellSize", cellSize, 16, 10000);
 		freeCellsPerPlayer = getInt("freeCellsPerPlayer", freeCellsPerPlayer, 0, 100000);
 		maxCellsPerPlayer = getInt("maxCellsPerPlayer", maxCellsPerPlayer, 0, 100000);
@@ -687,7 +683,6 @@ public final class ClaimMapConfig {
 		antiXrayStrict = getBool("antiXrayStrict", antiXrayStrict);
 		antiXrayFillTunnels = getBool("antiXrayFillTunnels", antiXrayFillTunnels);
 		antiXrayFillTunnelsBudget = getInt("antiXrayFillTunnelsBudget", antiXrayFillTunnelsBudget, 256, 16384);
-		returnToLastDimension = getBool("returnToLastDimension", returnToLastDimension);
 		antiCheatEnabled = getBool("antiCheatEnabled", antiCheatEnabled);
 		antiCheatMode = props.getProperty("antiCheatMode", antiCheatMode).trim();
 		antiCheatKickVl = getInt("antiCheatKickVl", antiCheatKickVl, 5, 200);
@@ -864,7 +859,6 @@ public final class ClaimMapConfig {
 				"antiXrayEnabled", "antiXrayMode", "antiXrayMaxY", "antiXrayUpdateRadius",
 				"antiXrayHideChests", "antiXrayEdgeOpaque", "antiXrayStrict",
 				"antiXrayFillTunnels", "antiXrayFillTunnelsBudget",
-				"returnToLastDimension",
 				"antiCheatEnabled", "antiCheatMode", "antiCheatKickVl",
 				"antiCheatFreecamEnabled", "antiCheatFreecamHoverSeconds",
 				"antiCheatFreecamIdleLogSeconds",
@@ -985,7 +979,6 @@ public final class ClaimMapConfig {
 					case "antiXrayStrict" -> Boolean.toString(antiXrayStrict);
 					case "antiXrayFillTunnels" -> Boolean.toString(antiXrayFillTunnels);
 					case "antiXrayFillTunnelsBudget" -> Integer.toString(antiXrayFillTunnelsBudget);
-					case "returnToLastDimension" -> Boolean.toString(returnToLastDimension);
 					case "antiCheatEnabled" -> Boolean.toString(antiCheatEnabled);
 					case "antiCheatMode" -> antiCheatMode;
 					case "antiCheatKickVl" -> Integer.toString(antiCheatKickVl);
@@ -1185,7 +1178,6 @@ public final class ClaimMapConfig {
 		props.setProperty("antiXrayStrict", Boolean.toString(antiXrayStrict));
 		props.setProperty("antiXrayFillTunnels", Boolean.toString(antiXrayFillTunnels));
 		props.setProperty("antiXrayFillTunnelsBudget", Integer.toString(antiXrayFillTunnelsBudget));
-		props.setProperty("returnToLastDimension", Boolean.toString(returnToLastDimension));
 		props.setProperty("antiCheatEnabled", Boolean.toString(antiCheatEnabled));
 		props.setProperty("antiCheatMode", antiCheatMode);
 		props.setProperty("antiCheatKickVl", Integer.toString(antiCheatKickVl));
