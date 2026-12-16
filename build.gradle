@@ -113,19 +113,52 @@ tasks.named('jar') { dependsOn verifyPerfManifest }
 
 processResources {
 	def version = project.version
+	// The jar advertises the exact versions it was built against, so a build
+	// made with -Pminecraft_version=... cannot silently claim 26.3.
+	def mcParts = mcVersion.split('\\.')
+	def minecraftRange = ">=${mcVersion} <${mcParts[0]}.${(mcParts[1] as int) + 1}"
+	// Fabric's version predicate ignores the +build part of a Fabric API
+	// version, so the floor is the plain semver (0.165.2), not 0.165.2+26.3.
+	def fabricApiFloor = fabApiVersion.contains('+') ? fabApiVersion.substring(0, fabApiVersion.indexOf('+')) : fabApiVersion
 	def bundleJars = mcVersion == '26.3'
 		? fileTree(dir: 'libs/perf', include: '*.jar').files.sort { it.name }.collect { "{\"file\":\"META-INF/jars/${it.name}\"}" }.join(",\n    ")
 		: ""
+	def bundledModCount = mcVersion == '26.3'
+		? fileTree(dir: 'libs/perf', include: '*.jar').files.size()
+		: 0
 	inputs.property "version", version
-	inputs.property "bundleJars", bundleJars
+	inputs.property "mcVersion", mcVersion
+	inputs.property "loaderVersion", loaderVersion
+	inputs.property "fabricApiVersion", fabApiVersion
+	inputs.property "bundledModCount", bundledModCount
 
 	filesMatching("fabric.mod.json") {
-		expand "version": version
+		expand "version": version,
+			"minecraftVersion": mcVersion,
+			"minecraftRange": minecraftRange,
+			"loaderVersion": loaderVersion,
+			"fabricApiVersion": fabricApiFloor
 		if (bundleJars) {
 			filter { line ->
 				line.trim() == '"depends": {' ? "  \"jars\": [\n    ${bundleJars}\n  ],\n" + line : line
 			}
 		}
+	}
+
+	// build-info.json is the record of what this jar contains and how it was
+	// made. The perf mods are baked in at build time and never update
+	// themselves, so the only way to know their versions is what the build
+	// wrote down here.
+	//
+	// No timestamp on purpose: the configuration cache would freeze it and
+	// print a build time that does not match when the jar was actually made.
+	filesMatching("build-info.json") {
+		expand "version": version,
+			"minecraftVersion": mcVersion,
+			"minecraftRange": minecraftRange,
+			"loaderVersion": loaderVersion,
+			"fabricApiVersion": fabricApiFloor,
+			"bundledModCount": bundledModCount
 	}
 
 	// The resource pack is assembled from icons/ + the template zips by the
@@ -159,6 +192,13 @@ jar {
 		from("libs/perf") {
 			include "*.jar"
 			into "META-INF/jars"
+		}
+		// The manifest lists versions and hashes of the jars above. Copying it in
+		// means the shipped jar can answer "which lithium am I running?" without
+		// anyone unzipping it or trusting a separate file in the repo.
+		from("libs/perf/MANIFEST.json") {
+			into "META-INF/timesmp"
+			rename { "perf-manifest.json" }
 		}
 	}
 }

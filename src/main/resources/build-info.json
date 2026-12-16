@@ -1,0 +1,16 @@
+{
+  "mod": "timesmp",
+  "version": "${version}",
+  "builtFor": {
+    "minecraft": "${minecraftVersion}",
+    "minecraftRange": "${minecraftRange}",
+    "fabricLoader": "${loaderVersion}",
+    "fabricApi": "${fabricApiVersion}",
+    "java": "25"
+  },
+  "bundledMods": {
+    "count": ${bundledModCount},
+    "manifest": "META-INF/timesmp/perf-manifest.json",
+    "note": "Performance mods are Jar-in-Jar inside this file at build time and never update themselves. Replace the jar in libs/perf/, run tools/perf-manifest.py, then rebuild."
+  }
+}
