@@ -86,6 +86,7 @@ public final class AuthGate {
 	private static final Identifier QUIT_ACTION = Identifier.fromNamespaceAndPath(ClaimMap.MOD_ID, "auth/quit");
 	private static final Identifier SKIN_SAVE_ACTION = Identifier.fromNamespaceAndPath(ClaimMap.MOD_ID, "auth/skin_save");
 	private static final Identifier SKIN_SKIP_ACTION = Identifier.fromNamespaceAndPath(ClaimMap.MOD_ID, "auth/skin_skip");
+	private static final Identifier QUEUE_CHECK_ACTION = Identifier.fromNamespaceAndPath(ClaimMap.MOD_ID, "auth/queue_check");
 
 	/** Play-phase state, used by command/item hooks. */
 	static final class State {
@@ -108,6 +109,12 @@ public final class AuthGate {
 		boolean pending;
 		boolean resourcePackLoaded;
 		boolean resourcePackSent;
+		/** Joined the login queue because the world is full. */
+		boolean queued;
+		/** Last queue dialog shown (epoch ms) and what it said. */
+		long queuedAtMs;
+		long queuedNoticeMs;
+		int queuedPosition;
 
 		ConfigState(ServerConfigurationPacketListenerImpl listener, String name, UUID uuid, Phase phase, long startedAtMs) {
 			this.listener = listener;
@@ -125,12 +132,45 @@ public final class AuthGate {
 	private final Map<UUID, State> states = new ConcurrentHashMap<>();
 	private final Map<UUID, ConfigState> configStates = new ConcurrentHashMap<>();
 	private final ExecutorService worker = Executors.newSingleThreadExecutor(Threads.named("timesmp-auth"));
+	private final LoginQueue queue = new LoginQueue();
+	/** When each player last entered the world, for the wait estimate. */
+	private final java.util.ArrayDeque<Long> joinTimes = new java.util.ArrayDeque<>();
 
 	public AuthGate(ClaimMapConfig config, AccountManager accounts, LinkManager links, EconomyManager economy) {
 		this.config = config;
 		this.accounts = accounts;
 		this.links = links;
 		this.economy = economy;
+	}
+
+	/** Read by the join hook and the status page. */
+	public LoginQueue queue() {
+		return queue;
+	}
+
+	/** Players allowed in the world right now. */
+	public int queueCap() {
+		MinecraftServer server = ClaimMap.getServer();
+		int max = server == null ? 20 : server.getPlayerList().getMaxPlayers();
+		return LoginQueue.effectiveCap(config.loginQueueMaxPlayers, max);
+	}
+
+	private boolean queueEnabled() {
+		return config.loginQueueEnabled;
+	}
+
+	/** Average gap between recent joins, used for the "about N minutes" estimate. */
+	private long averageWaitMs() {
+		if (joinTimes.size() < 2) return 0L;
+		long first = joinTimes.peekFirst();
+		long last = joinTimes.peekLast();
+		long span = last - first;
+		return span <= 0L ? 0L : span / Math.max(1, joinTimes.size() - 1);
+	}
+
+	private void noteJoin(long nowMs) {
+		joinTimes.addLast(nowMs);
+		while (joinTimes.size() > 25) joinTimes.pollFirst();
 	}
 
 	// ---- pure state machine (unit tested) -----------------------------------
@@ -239,12 +279,16 @@ public final class AuthGate {
 	private void clearConfiguration(ServerConfigurationPacketListenerImpl listener) {
 		GameProfile profile = profileOf(listener);
 		if (profile != null && profile.id() != null) {
+			// Give the slot back: a queued player who closed the game must not
+			// keep other players waiting.
+			queue.remove(profile.id());
 			configStates.remove(profile.id());
 		}
 	}
 
 	private void tick(MinecraftServer server) {
 		long now = System.currentTimeMillis();
+		admitQueued(server, now);
 		for (ConfigState state : configStates.values()) {
 			if (state.phase == Phase.AUTHED) continue;
 			if (state.dialogStartedAtMs == 0L) {
@@ -261,15 +305,102 @@ public final class AuthGate {
 		}
 	}
 
+	/**
+	 * Hands free slots to the head of the line. Runs every tick so an admission
+	 * is instant when somebody leaves (the waiting player's own dialog would
+	 * only refresh once per {@code loginQueueNoticeSeconds}).
+	 */
+	private void admitQueued(MinecraftServer server, long now) {
+		if (queue.size() == 0) return;
+		List<UUID> promoted = queue.drain(server.getPlayerList().getPlayerCount(), queueCap());
+		for (UUID uuid : promoted) {
+			ConfigState state = configStates.get(uuid);
+			if (state == null) {
+				// They closed the game while waiting; give the slot back.
+				queue.remove(uuid);
+				continue;
+			}
+			state.queued = false;
+			state.queuedNoticeMs = 0L;
+			try {
+				state.listener.send(ClientboundClearDialogPacket.INSTANCE);
+				state.listener.send(ClientboundFinishConfigurationPacket.INSTANCE);
+			} catch (RuntimeException e) {
+				ClaimMap.LOGGER.warn("[timesmp] Could not admit {} from the queue: {}", state.name, e.getMessage());
+				queue.remove(uuid);
+			}
+		}
+	}
+
+	/** True while this player must keep waiting for a slot. */
+	private boolean holdInQueue(ConfigState state, long now, boolean force) {
+		LoginQueue.Result result = queue.request(state.uuid, state.name, queueEnabled(),
+				ClaimMap.getServer() == null ? 0 : ClaimMap.getServer().getPlayerList().getPlayerCount(),
+				queueCap(), now);
+		if (result.decision() == LoginQueue.Decision.DISABLED) return false;
+		if (result.decision() == LoginQueue.Decision.ADMIT) return false;
+
+		state.queued = true;
+		long waitedMs = Math.max(now - state.startedAtMs, result.waitMs());
+		long limitMs = Math.max(0, config.loginQueueWaitMinutes) * 60_000L;
+		if (limitMs > 0L && waitedMs >= limitMs) {
+			queue.remove(state.uuid);
+			disconnect(state, "รอคิวเกิน " + config.loginQueueWaitMinutes + " นาที กรุณาเข้าใหม่ภายหลัง");
+			return true;
+		}
+		long noticeMs = Math.max(3, config.loginQueueNoticeSeconds) * 1000L;
+		boolean changed = result.position() != state.queuedPosition;
+		if (force || changed || state.queuedPosition == 0 || now - state.queuedNoticeMs >= noticeMs) {
+			state.queuedPosition = result.position();
+			state.queuedNoticeMs = now;
+			showQueueDialog(state, result, waitedMs);
+		}
+		return true;
+	}
+
+	private void showQueueDialog(ConfigState state, LoginQueue.Result result, long waitedMs) {
+		int minutes = LoginQueue.estimateMinutes(result.position(), averageWaitMs());
+		String estimate = minutes > 0 ? "คาดว่ารอประมาณ " + minutes + " นาที" : "จะเข้าได้ทันทีที่ที่ว่าง";
+		String body = "เซิร์ฟเวอร์เต็ม (จำกัด " + queueCap() + " คน)\n"
+				+ LoginQueue.positionText(result.position(), result.waiting()) + "\n"
+				+ "รอมาแล้ว " + (waitedMs / 1000L) + " วินาที • " + estimate
+				+ "\n\nระบบจะพาเข้าเองทันทีเมื่อมีที่ว่าง ไม่ต้องเข้าห้องใหม่";
+		ActionButton check = button("ตรวจสอบอีกครั้ง", QUEUE_CHECK_ACTION);
+		ActionButton quit = button("ออกจากคิว", QUIT_ACTION);
+		CommonDialogData common = new CommonDialogData(
+				Component.literal("คิวเข้าเซิร์ฟเวอร์"),
+				Optional.empty(),
+				false,
+				true,
+				DialogAction.CLOSE,
+				List.of(new PlainMessage(Component.literal(body), 260)),
+				List.of());
+		try {
+			state.listener.send(new ClientboundShowDialogPacket(Holder.direct(
+					new MultiActionDialog(common, List.of(check), Optional.of(quit), 1))));
+		} catch (RuntimeException e) {
+			ClaimMap.LOGGER.warn("[timesmp] Could not send the queue dialog to {}: {}", state.name, e.getMessage());
+		}
+	}
+
 	private void onJoin(ServerPlayer player) {
 		UUID uuid = player.getUUID();
 		String name = player.getGameProfile().name();
+		// Vanilla was told to accept this connection because the queue owns the
+		// "server full" decision; a player without a reserved slot did not come
+		// through the queue and must not slip past the cap.
+		if (queueEnabled() && !queue.isAdmitted(uuid)) {
+			player.connection.disconnect(Component.literal("เซิร์ฟเวอร์เต็ม กรุณาเข้าใหม่เพื่อต่อคิว"));
+			return;
+		}
 		ConfigState configState = configStates.get(uuid);
 		if (configState == null || configState.phase != Phase.AUTHED) {
 			player.connection.disconnect(Component.literal("ต้องเข้าสู่ระบบก่อนเข้าเกม"));
 			return;
 		}
 		configStates.remove(uuid);
+		queue.joined(uuid);
+		noteJoin(System.currentTimeMillis());
 		State state = new State();
 		state.phase = Phase.AUTHED;
 		states.put(uuid, state);
@@ -402,7 +533,7 @@ public final class AuthGate {
 		if (profile == null || profile.id() == null) return false;
 		ConfigState state = configStates.get(profile.id());
 		if (state == null || state.listener != listener) return false;
-		if (state.phase == Phase.AUTHED) return true;
+		if (state.phase == Phase.AUTHED) return !holdInQueue(state, System.currentTimeMillis(), false);
 		// The mod, not server.properties, owns the pack: push it once and keep
 		// the client in configuration until it reports SUCCESSFULLY_LOADED.
 		if (resourcePackEnabled() && !state.resourcePackLoaded) {
@@ -509,7 +640,13 @@ public final class AuthGate {
 			return;
 		}
 		if (QUIT_ACTION.equals(id)) {
+			queue.remove(state.uuid);
 			disconnect(state, "ออกจากเกมตามคำขอ");
+			return;
+		}
+		if (QUEUE_CHECK_ACTION.equals(id)) {
+			if (!state.queued) return;
+			holdInQueue(state, System.currentTimeMillis(), true);
 			return;
 		}
 		if (state.phase == Phase.AUTHED || state.pending) return;

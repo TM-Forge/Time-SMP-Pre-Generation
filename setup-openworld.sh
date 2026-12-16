@@ -16,7 +16,9 @@
 #   - The lobby world (world-lobby-2026-11-17.zip) into worlds/lobby
 #   - server.properties tuned for a public open world:
 #       survival locked, online-mode off, whitelist off, spawn-protection=0,
-#       difficulty hard, 40 slots, view 8 / simulation 5
+#       difficulty hard, 25 slots, view 8 / simulation 5
+#   - the login queue is on: with all 25 slots taken the next player waits in
+#     a dialog and is let in by arrival order instead of being refused
 #   - run.sh supervisor (tmux, Aikar flags) + stop.sh
 #
 # Missing system tools (curl, jq, unzip, sha1sum, Java 25+) are installed
@@ -26,7 +28,7 @@
 #   ./setup-openworld.sh [server-dir]        # default: $HOME/mcserver-openworld
 #   RAM=4G ./setup-openworld.sh [dir]        # skip the RAM prompt
 #   FORCE=1 ./setup-openworld.sh [dir]       # overwrite an existing install
-#   MAX_PLAYERS=60 ./setup-openworld.sh [d]  # different slot count
+#   MAX_PLAYERS=40 ./setup-openworld.sh [d]  # different slot count (default 25)
 #   MOD_URL=... ./setup-openworld.sh [dir]   # use a specific mod jar
 #
 set -euo pipefail
@@ -39,7 +41,7 @@ MOD_TAG="${MOD_TAG:-openworld-latest}"
 MOD_ASSET="${MOD_ASSET:-timesmp-openworld.jar}"
 MOD_URL="${MOD_URL:-https://github.com/${REPO}/releases/download/${MOD_TAG}/${MOD_ASSET}}"
 SERVER_DIR="${1:-$HOME/mcserver-openworld}"
-MAX_PLAYERS="${MAX_PLAYERS:-40}"
+MAX_PLAYERS="${MAX_PLAYERS:-25}"
 VIEW_DISTANCE="${VIEW_DISTANCE:-8}"
 SIM_DISTANCE="${SIM_DISTANCE:-5}"
 

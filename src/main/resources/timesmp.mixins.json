@@ -27,7 +27,8 @@
 		"PlayerListVehicleMixin",
 		"FlyingKickNoticeMixin",
 		"JoinLeaveColorMixin",
-		"BlockPlaceCountMixin"
+		"BlockPlaceCountMixin",
+		"PlayerListFullRelayMixin"
 	],
 	"injectors": {
 		"defaultRequire": 1

@@ -387,6 +387,9 @@ public final class ClaimCommands {
 					.then(Commands.argument("url", StringArgumentType.greedyString())
 							.executes(ctx -> runSkinUrl(ctx.getSource(), StringArgumentType.getString(ctx, "url"), null))));
 
+			dispatcher.register(Commands.literal("queue").requires(src -> src.getPlayer() != null)
+					.executes(ctx -> runQueue(ctx.getSource())));
+
 			dispatcher.register(Commands.literal("help")
 					.executes(ctx -> runHelp(ctx.getSource(), null))
 					.then(Commands.argument("command", StringArgumentType.word())
@@ -1017,6 +1020,33 @@ public final class ClaimCommands {
 		ServerPlayer player = src.getPlayer();
 		if (player == null) return 0;
 		AuctionGui.open(player, auctions, economy, config.currencyName, 0);
+		return 1;
+	}
+
+	/** {@code /queue} - how full the server is and who is waiting. */
+	private int runQueue(CommandSourceStack src) {
+		ServerPlayer player = src.getPlayer();
+		if (player == null) {
+			src.sendSuccess(() -> Component.literal("§cใช้ได้ในเกมเท่านั้น"), false);
+			return 0;
+		}
+		if (authGate != null && !authGate.isAuthed(player.getUUID())) {
+			src.sendFailure(Component.literal("§cกรุณายืนยันตัวตนก่อน"));
+			return 0;
+		}
+		ServerPlayer current = player;
+		int cap = authGate == null ? 0 : authGate.queueCap();
+		studio.timeandtime.claimmap.LoginQueue queue = authGate == null ? null : authGate.queue();
+		int waiting = queue == null ? 0 : queue.size();
+		net.minecraft.server.MinecraftServer server = ClaimMap.getServer();
+		int online = server == null ? 0 : server.getPlayerList().getPlayerCount();
+		boolean enabled = config.loginQueueEnabled;
+		current.sendSystemMessage(Component.literal(
+				"§6[คิว] §fออนไลน์ §e" + online + "§f/§e" + cap
+						+ " §7| §fรอคิว §e" + waiting + " §fคน"));
+		current.sendSystemMessage(Component.literal(enabled
+				? "§7เมื่อเต็ม ระบบจะต่อคิวให้อัตโนมัติ ไม่ต้องเข้าห้องใหม่ ผู้เล่นเข้าตามลำดับที่มา"
+				: "§7ระบบคิวถูกปิดอยู่ (loginQueueEnabled=false) — เต็มแล้วจะเข้าไม่ได้"));
 		return 1;
 	}
 

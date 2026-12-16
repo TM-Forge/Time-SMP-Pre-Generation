@@ -36,7 +36,7 @@ public final class HelpGui {
 			"pay", "price", "sell", "buy", "ah", "order",
 			"home", "sethome", "delhome",
 			"mail", "tpa", "sb", "skin",
-			"worlds", "twhite", "timesmp");
+			"queue", "worlds", "twhite", "timesmp");
 
 	public static List<String> names() {
 		return NAMES;
@@ -127,6 +127,12 @@ public final class HelpGui {
 					List.of("/skin url <ลิงก์ PNG> [steve|alex]", "/skin model steve|alex"),
 					"เปลี่ยนสกินจากลิงก์รูป PNG (ใน Discord ใช้ /skin url ได้เช่นกัน)",
 					"ฟรี", "ตามที่แอดมินตั้ง (Discord)", "/skin url https://example.com/skin.png", List.of("help"));
+			case "queue" -> new CommandInfo("queue", "ระบบเซิร์ฟเวอร์",
+					List.of("/queue"),
+					"ดูสถานะเซิร์ฟเวอร์: คนออนไลน์เต็มหรือยัง และมีใครรอคิวอยู่กี่คน",
+					"เมื่อเซิร์ฟเวอร์เต็ม ผู้เล่นใหม่จะถูกต่อคิวอัตโนมัติและเข้าเองเมื่อมีที่ว่าง",
+					"ไม่มี", "/queue", List.of("help"));
+
 			case "worlds" -> new CommandInfo("worlds", "แอดมิน",
 					List.of("/worlds list", "/worlds scan", "/worlds spawncheck"),
 					"จัดการและตรวจสอบโลกของเซิร์ฟเวอร์ (เฉพาะแอดมิน)",
