@@ -19,9 +19,7 @@ import java.util.Locale;
 public record WorldConfig(
 		GameType gameMode,
 		boolean randomSpawn,
-		int randomSpawnRadius,
-		boolean netherEnabled,
-		boolean endEnabled
+		int randomSpawnRadius
 ) {
 	private static final Logger LOGGER = LoggerFactory.getLogger("timesmp-worlds");
 
@@ -32,18 +30,13 @@ public record WorldConfig(
 		// lobby -> Adventure, randomSpawn = false
 		// resource -> Survival, randomSpawn = true, radius = 2500
 		// other -> Survival, randomSpawn = false
-		// Nether and The End -> closed in EVERY world by default.
-		//   Open them for a specific world with "nether": true / "end": true
-		//   in that world's world.json (main world: world/world.json).
 		GameType defaultMode = "lobby".equalsIgnoreCase(worldName) ? GameType.ADVENTURE : GameType.SURVIVAL;
 		boolean defaultRandomSpawn = "resource".equalsIgnoreCase(worldName);
 		int defaultRadius = DEFAULT_RANDOM_SPAWN_RADIUS;
-		boolean defaultNether = false;
-		boolean defaultEnd = false;
 
 		Path configFile = findConfigFile(worldFolder, worldName);
 		if (configFile == null || !Files.exists(configFile)) {
-			return new WorldConfig(defaultMode, defaultRandomSpawn, defaultRadius, defaultNether, defaultEnd);
+			return new WorldConfig(defaultMode, defaultRandomSpawn, defaultRadius);
 		}
 
 		try {
@@ -72,32 +65,12 @@ public record WorldConfig(
 				radius = Math.max(10, el.getAsInt());
 			}
 
-			// Per-world dimension switches. Accept both the short and the
-			// long ("the_nether"/"the_end") spellings, mirroring setting.json.
-			boolean nether = defaultNether;
-			if (obj.has("nether")) {
-				nether = obj.get("nether").getAsBoolean();
-			} else if (obj.has("the_nether")) {
-				nether = obj.get("the_nether").getAsBoolean();
-			} else if (obj.has("allow_nether")) {
-				nether = obj.get("allow_nether").getAsBoolean();
-			}
-
-			boolean end = defaultEnd;
-			if (obj.has("end")) {
-				end = obj.get("end").getAsBoolean();
-			} else if (obj.has("the_end")) {
-				end = obj.get("the_end").getAsBoolean();
-			} else if (obj.has("allow_end")) {
-				end = obj.get("allow_end").getAsBoolean();
-			}
-
-			LOGGER.debug("[worlds] Loaded config for world '{}': gamemode={}, randomSpawn={}, radius={}, nether={}, end={}",
-					worldName, mode, randomSpawn, radius, nether, end);
-			return new WorldConfig(mode, randomSpawn, radius, nether, end);
+			LOGGER.debug("[worlds] Loaded config for world '{}': gamemode={}, randomSpawn={}, radius={}",
+					worldName, mode, randomSpawn, radius);
+			return new WorldConfig(mode, randomSpawn, radius);
 		} catch (Exception e) {
 			LOGGER.warn("[worlds] Failed to read config in {}: {}, using defaults", configFile, e.getMessage());
-			return new WorldConfig(defaultMode, defaultRandomSpawn, defaultRadius, defaultNether, defaultEnd);
+			return new WorldConfig(defaultMode, defaultRandomSpawn, defaultRadius);
 		}
 	}
 

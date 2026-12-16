@@ -32,11 +32,10 @@ public final class HelpGui {
 	}
 
 	private static final List<String> NAMES = List.of(
-			"help", "wo", "main", "lobby",
+			"help", "main", "lobby",
 			"pay", "price", "sell", "buy", "ah", "order",
-			"map", "claim", "home", "sethome", "delhome",
+			"home", "sethome", "delhome",
 			"mail", "tpa", "sb", "skin",
-			"duel", "pl",
 			"worlds", "twhite", "timesmp");
 
 	public static List<String> names() {
@@ -57,35 +56,22 @@ public final class HelpGui {
 		String name = clean(rawName);
 		String currency = config != null && config.currencyName != null ? config.currencyName : "Coin";
 		String sethomeCost = config == null
-				? "แยกชุดตามมิติ (main/nether/end)"
-				: "แยกชุดตามมิติ — main ฟรีหลังแรก, nether เริ่ม "
-						+ Money.format(Money.fromEria(HomeManager.HOME_COSTS_NETHER[0])) + " " + currency
-						+ ", end เริ่ม " + Money.format(Money.fromEria(HomeManager.HOME_COSTS_END[0])) + " " + currency;
+				? "แยกชุดตามโลก (ตอนนี้มี main โลกเดียว)"
+				: "หลังแรกฟรี หลังถัดไปเริ่ม "
+						+ Money.format(Money.fromEria(HomeManager.HOME_COSTS[1])) + " " + currency;
 		return switch (name) {
 			case "help" -> new CommandInfo("help", "พื้นฐาน",
 					List.of("/help", "/help <คำสั่ง>"),
 					"เปิดคู่มือคำสั่งทั้งหมด หรือดูรายละเอียดของคำสั่งเดียว",
-					"ฟรี", "ไม่มี", "/help sethome", List.of("wo", "main"));
-			case "wo" -> new CommandInfo("wo", "พื้นฐาน",
-					List.of("/wo", "/wo <คำค้น>"),
-					"เปิดเมนูเลือกโลกที่เปิดให้เล่น และวาร์ปไปโลกนั้น",
-					"ฟรี", "ไม่มี", "/wo lobby", List.of("main"));
+					"ฟรี", "ไม่มี", "/help sethome", List.of("main"));
 			case "main" -> new CommandInfo("main", "พื้นฐาน",
 					List.of("/main"),
 					"วาร์ปกลับโลกหลัก (main) ณ ตำแหน่งเดิมของคุณ",
-					"ฟรี", "รอวาร์ป 5 วินาที", "/main", List.of("wo"));
+					"ฟรี", "รอวาร์ป 5 วินาที", "/main", List.of("lobby"));
 			case "lobby" -> new CommandInfo("lobby", "พื้นฐาน",
 					List.of("/lobby"),
 					"วาร์ปกลับโลก Lobby (จุดเกิดหลัก)",
-					"ฟรี", "รอวาร์ป 5 วินาที", "/lobby", List.of("wo", "main"));
-			case "duel" -> new CommandInfo("duel", "สังคม & เดินทาง",
-					List.of("/duel", "/duel open", "/duel cancel"),
-					"ท้าประลอง: เปิดคำท้าให้ทุกคน แล้วเปิดหน้า /duel เลือกชื่อผู้ท้าเพื่อกดรับ (คนแรกที่กดรับได้เป็นคู่ต่อสู้) — วาร์ปไปโลก find จุดสุ่มเดียวกัน หันหน้า คุ้มครอง 30 วิ แล้วสู้กัน ผู้แพ้กลับ lobby ผู้ชนะมีเวลา 60 วิเก็บของ",
-					"ฟรี", "ไม่มี", "/duel", List.of("pl", "main"));
-			case "pl" -> new CommandInfo("pl", "สังคม & เดินทาง",
-					List.of("/pl"),
-					"หลังชนะการดวล: กลับสู่โลก/ตำแหน่งล่าสุดก่อนท้าทันที (ใช้ได้เฉพาะผู้ชนะ)",
-					"ฟรี", "ไม่มี", "/pl", List.of("duel"));
+					"ฟรี", "รอวาร์ป 5 วินาที", "/lobby", List.of("main"));
 			case "pay" -> new CommandInfo("pay", "เศรษฐกิจ",
 					List.of("/pay <ชื่อผู้เล่น> <จำนวน>"),
 					"โอนเงินให้ผู้เล่นคนอื่น (ใส่ทศนิยมได้ 2 ตำแหน่ง)",
@@ -104,24 +90,15 @@ public final class HelpGui {
 					"ตามราคาที่ผู้เล่นตั้ง", "ไม่มี", "/buy", List.of("sell", "mail"));
 			case "ah" -> new CommandInfo("ah", "เศรษฐกิจ",
 					List.of("/ah", "/ah list", "/ah sell <ราคาเริ่ม> [ชม.]", "/ah bid <รหัส> <ราคา>",
-							"/ah cell <cx,cz> <ราคาเริ่ม> [ชม.]", "/ah cancel <รหัส>"),
-					"ตลาดประมูลไอเท็มและโฉนดที่ดินระหว่างผู้เล่น — แข่งราคา ไม่มีซื้อทันที",
+							"/ah cancel <รหัส>"),
+					"ตลาดประมูลไอเท็มระหว่างผู้เล่น — แข่งราคา ไม่มีซื้อทันที",
 					"ลงประมูลฟรี; ขายได้หักค่าธรรมเนียม 5%", "ไม่มี", "/ah sell 100 24",
-					List.of("mail", "claim"));
+					List.of("mail"));
 			case "order" -> new CommandInfo("order", "เศรษฐกิจ",
 					List.of("/order", "/order list", "/order cancel <รหัส>"),
 					"ลงออเดอร์ว่าต้องการของอะไร จำนวนเท่าไร ราคาเท่าไร — ระบบกันเงินไว้ให้",
 					"กันเงิน price × count ไว้จนมีคนส่งของ (ไม่โดนหักถ้าไม่มีคนส่ง)", "ไม่มี",
 					"/order (ถือของในมือ)", List.of("ah", "mail", "price"));
-			case "map" -> new CommandInfo("map", "ที่ดิน & บ้าน",
-					List.of("/map", "/claim"),
-					"เปิดแผนที่เรดาร์เพื่อดูและซื้อ/จัดการที่ดินรอบตัว",
-					"ราคาที่ดินเปลี่ยนตามตลาด — ดูราคาปัจจุบันได้ที่ /map", "ไม่มี", "/map", List.of("claim"));
-			case "claim" -> new CommandInfo("claim", "ที่ดิน & บ้าน",
-					List.of("/claim add <ชื่อ>", "/claim remove <ชื่อ>", "/claim tf <ชื่อ>",
-							"/claim at <ราคา> [ชม.]", "/claim tp <cx,cz>"),
-					"ให้สิทธิ์เพื่อน โอนกรรมสิทธิ์ ประมูล หรือวาร์ปไปแปลงที่ดิน",
-					"ราคาที่ดินเปลี่ยนตามตลาด; การวาร์ปฟรี", "วาร์ปที่ดินรอ 5 วินาที", "/claim tp 0,0", List.of("map"));
 			case "home" -> new CommandInfo("home", "ที่ดิน & บ้าน",
 					List.of("/home", "/home <ชื่อ>"),
 					"เปิดเมนูบ้านหรือวาร์ปไปบ้านที่บันทึกไว้",
@@ -153,7 +130,7 @@ public final class HelpGui {
 			case "worlds" -> new CommandInfo("worlds", "แอดมิน",
 					List.of("/worlds list", "/worlds scan", "/worlds spawncheck"),
 					"จัดการและตรวจสอบโลกของเซิร์ฟเวอร์ (เฉพาะแอดมิน)",
-					"ฟรี", "ไม่มี", "/worlds list", List.of("wo", "main"));
+					"ฟรี", "ไม่มี", "/worlds list", List.of("main"));
 			case "twhite" -> new CommandInfo("twhite", "แอดมิน",
 					List.of("/twhite <ชื่อผู้เล่น>"),
 					"เพิ่ม/ถอดชื่อในรายการที่อนุญาตให้เข้าเซิร์ฟเวอร์ (เฉพาะแอดมิน)",
@@ -166,7 +143,7 @@ public final class HelpGui {
 		};
 	}
 
-	public static void open(ServerPlayer player, RegionManager regions, ClaimMapConfig config,
+	public static void open(ServerPlayer player, ClaimMapConfig config,
 			EconomyManager economy, PriceService prices, ShopManager shop,
 			AuctionManager auctions, MailboxManager mailbox) {
 		SimpleContainer container = new SimpleContainer(54);
@@ -238,36 +215,31 @@ public final class HelpGui {
 						Component.literal("§8[คลิก] เปิดตลาดประมูล"))));
 
 		// ---- zone 3: land & home ------------------------------------------
-		container.setItem(28, zoneButton(GuiButtons.MAP, "§a§lที่ดิน §f(/map, /claim)",
+		container.setItem(28, zoneButton(GuiButtons.CHAT, "§7§lกระซิบ §f(/msg)",
 				List.of(
-						Component.literal("§e/map §7- เปิดแผนที่เรดาร์ 7x5 แปลง"),
-						Component.literal("§e/claim add|remove|tf <ชื่อ> §7- จัดการสิทธิ์"),
-						Component.literal("§e/claim at <ราคา> [ชม.] §7- ประมูลโฉนด"),
-						Component.literal("§e/claim tp <cx,cz> §7- วาร์ปไปแปลง"),
-						Component.literal("§7ราคาที่ดิน: §6ดูได้ที่ /map"),
-						Component.literal("§8[คลิก] เปิดแผนที่ที่ดิน"))));
+						Component.literal("§e/msg <ชื่อ> <ข้อความ> §7- กระซิบหาเพื่อน"),
+						Component.literal("§7ผู้เล่นที่อยู่ใน Discord จะได้รับข้อความด้วย"),
+						Component.literal("§8[คลิก] ดูรายละเอียด /msg"))));
+
 		container.setItem(30, zoneButton(GuiButtons.WARP, "§6§lบ้าน §f(/home, /sethome)",
 				List.of(
 						Component.literal("§e/home §7- เปิดเมนูบ้าน"),
 						Component.literal("§e/home <ชื่อ> §7- วาร์ปไปบ้าน"),
 						Component.literal("§e/sethome [ชื่อ] §7- บันทึกบ้าน"),
-						Component.literal("§7บ้านแยกชุดตามมิติ: §fmain §7/ §fnether §7/ §fend"),
-						Component.literal("§7main หลังแรก§aฟรี §7• nether เริ่ม §65,000 §7• end เริ่ม §610,000"),
+						Component.literal("§7หลังแรก§aฟรี §7• หลังถัดไปเริ่ม §61,000"),
 						Component.literal("§8[คลิก] เปิดเมนูบ้าน"))));
 		container.setItem(32, zoneButton(GuiButtons.ABANDON, "§c§lลบบ้าน §f(/delhome)",
 				List.of(
 						Component.literal("§e/delhome <ชื่อ> §7- ลบจุดเซฟบ้าน"),
 						Component.literal("§7ค่าใช้จ่าย: §aฟรี"),
 						Component.literal("§8[คลิก] ดูรายละเอียด /delhome"))));
-		container.setItem(34, zoneButton(GuiButtons.SWORD, "§6§lท้าประลอง §f(/duel)",
+		container.setItem(34, zoneButton(GuiButtons.GEAR, "§b§lออเดอร์ตลาด §f(/order)",
 				List.of(
-						Component.literal("§e/duel §7- เปิดเมนูท้าประลอง แล้วเลือกชื่อเพื่อกดรับ"),
-						Component.literal("§e/duel open §7- เปิดคำท้าให้ทุกคน"),
-						Component.literal("§7สู้ในโลก §ffind §7จุดสุ่มเดียวกัน คุ้มครอง §f30 §7วิ"),
-						Component.literal("§7ผู้ชนะมีเวลา §f60 §7วิเก็บของ (§b/pl §7กลับก่อนได้)"),
-						Component.literal("§8[คลิก] เปิดเมนูท้าประลอง"))));
+						Component.literal("§e/order §7- เปิดหน้าออเดอร์ซื้อของ"),
+						Component.literal("§e/order cancel <รหัส> §7- ยกเลิกออเดอร์ รับเงินคืน"),
+						Component.literal("§7เงินถูกกันไว้จนมีคนส่งของ"),
+						Component.literal("§8[คลิก] เปิดหน้าออเดอร์"))));
 
-		// ---- zone 4: social & travel --------------------------------------
 		container.setItem(37, zoneButton(GuiButtons.PARCEL, "§d§lกล่องพัสดุ §f(/mail)",
 				List.of(
 						Component.literal("§e/mail §7- รับของที่ชนะประมูล/ขายไม่ออก"),
@@ -314,7 +286,6 @@ public final class HelpGui {
 			container.setItem(50, zoneButton(GuiButtons.GEAR, "§4§lจัดการเซิร์ฟเวอร์ §f(/timesmp)",
 					List.of(
 							Component.literal("§e/timesmp reload §7- โหลด config ใหม่"),
-							Component.literal("§e/timesmp here §7- ดูข้อมูลแปลง"),
 							Component.literal("§cเฉพาะแอดมิน"),
 							Component.literal("§8[คลิก] ดูรายละเอียด /timesmp"))));
 		}
@@ -335,17 +306,15 @@ public final class HelpGui {
 				(slotIndex, button, clickedStack, sp) -> {
 					switch (slotIndex) {
 						case 10 -> openDetail(sp, "help", config);
-						case 12 -> runCommand(sp, "wo");
 						case 14 -> openDetail(sp, "main", config);
 						case 18 -> openDetail(sp, "pay", config);
 						case 20 -> runCommand(sp, "price");
 						case 22 -> runCommand(sp, "sell");
 						case 24 -> runCommand(sp, "buy");
 						case 26 -> runCommand(sp, "ah");
-						case 28 -> runCommand(sp, "map");
 						case 30 -> runCommand(sp, "home");
 						case 32 -> openDetail(sp, "delhome", config);
-						case 34 -> runCommand(sp, "duel");
+						case 34 -> runCommand(sp, "order");
 						case 37 -> runCommand(sp, "mail");
 						case 39 -> runCommand(sp, "tpa");
 						case 41 -> {

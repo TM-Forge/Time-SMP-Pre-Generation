@@ -12,43 +12,46 @@ import static org.junit.jupiter.api.Assertions.*;
 
 class HomeManagerTest {
 
+	private static final String SECOND_WORLD = "timesmp:main";
+
 	@Test
-	void homesAreSeparatePerDimension(@TempDir Path tmp) {
+	void homesAreSeparatePerWorld(@TempDir Path tmp) {
 		HomeManager homes = new HomeManager(tmp.resolve("homes.json"));
 		UUID id = UUID.randomUUID();
 		assertTrue(homes.setHome(id, HomeManager.DIM_OVERWORLD, "base", null, new Vec3(1, 2, 3), 0f, 0f));
-		assertTrue(homes.setHome(id, HomeManager.DIM_NETHER, "base", null, new Vec3(4, 5, 6), 0f, 0f));
+		assertTrue(homes.setHome(id, SECOND_WORLD, "base", null, new Vec3(4, 5, 6), 0f, 0f));
 
 		assertEquals(1, homes.homeCount(id, HomeManager.DIM_OVERWORLD));
-		assertEquals(1, homes.homeCount(id, HomeManager.DIM_NETHER));
-		assertEquals(0, homes.homeCount(id, HomeManager.DIM_END));
+		assertEquals(1, homes.homeCount(id, SECOND_WORLD));
 
 		assertEquals(1.0, homes.getHome(id, HomeManager.DIM_OVERWORLD, "base").x);
-		assertEquals(4.0, homes.getHome(id, HomeManager.DIM_NETHER, "base").x);
+		assertEquals(4.0, homes.getHome(id, SECOND_WORLD, "base").x);
 
-		// Deleting one dimension must not touch another.
-		assertTrue(homes.deleteHome(id, HomeManager.DIM_NETHER, "base"));
-		assertEquals(0, homes.homeCount(id, HomeManager.DIM_NETHER));
+		// Deleting one world must not touch another.
+		assertTrue(homes.deleteHome(id, SECOND_WORLD, "base"));
+		assertEquals(0, homes.homeCount(id, SECOND_WORLD));
 		assertEquals(1, homes.homeCount(id, HomeManager.DIM_OVERWORLD));
 	}
 
 	@Test
-	void costsMatchDimensionTiers() {
+	void everyWorldSharesOneCostLadder() {
 		assertArrayEquals(new long[]{0L, 1000L, 4000L, 8000L, 10000L},
 				HomeManager.costsFor(HomeManager.DIM_OVERWORLD));
-		assertArrayEquals(new long[]{5000L, 7000L, 10000L, 12000L, 15000L},
-				HomeManager.costsFor(HomeManager.DIM_NETHER));
-		assertArrayEquals(new long[]{10000L, 12000L, 15000L, 17000L, 20000L},
-				HomeManager.costsFor(HomeManager.DIM_END));
+		assertArrayEquals(new long[]{0L, 1000L, 4000L, 8000L, 10000L},
+				HomeManager.costsFor(SECOND_WORLD));
+		assertArrayEquals(HomeManager.HOME_COSTS_OVERWORLD, HomeManager.HOME_COSTS);
 	}
 
 	@Test
-	void nextHomeCostUsesDimensionTier(@TempDir Path tmp) {
+	void nextHomeCostUsesSharedLadder(@TempDir Path tmp) {
 		HomeManager homes = new HomeManager(tmp.resolve("homes.json"));
 		UUID id = UUID.randomUUID();
 		assertEquals(0L, homes.nextHomeCost(id, HomeManager.DIM_OVERWORLD, null));
-		assertEquals(5000L, homes.nextHomeCost(id, HomeManager.DIM_NETHER, null));
-		assertEquals(10000L, homes.nextHomeCost(id, HomeManager.DIM_END, null));
+		assertEquals(0L, homes.nextHomeCost(id, SECOND_WORLD, null));
+
+		homes.setHome(id, HomeManager.DIM_OVERWORLD, "a", null, new Vec3(1, 2, 3), 0f, 0f);
+		assertEquals(1000L, homes.nextHomeCost(id, HomeManager.DIM_OVERWORLD, null));
+		assertEquals(0L, homes.nextHomeCost(id, SECOND_WORLD, null));
 	}
 
 	@Test
@@ -62,8 +65,8 @@ class HomeManagerTest {
 
 		HomeManager homes = new HomeManager(file);
 		homes.load();
-		assertEquals(1, homes.homeCount(id, HomeManager.DIM_NETHER));
+		assertEquals(1, homes.homeCount(id, "minecraft:the_nether"));
 		assertEquals(0, homes.homeCount(id, HomeManager.DIM_OVERWORLD));
-		assertNotNull(homes.getHome(id, HomeManager.DIM_NETHER, "base"));
+		assertNotNull(homes.getHome(id, "minecraft:the_nether", "base"));
 	}
 }

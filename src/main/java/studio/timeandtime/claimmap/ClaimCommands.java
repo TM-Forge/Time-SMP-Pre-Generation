@@ -28,22 +28,19 @@ import java.util.UUID;
  *   <li>{@code /pay <player> <amount>} - transfer money to another player</li>
  *   <li>{@code /sell hand|all}        - sell to the shop</li>
  *   <li>{@code /buy <item> <qty>}     - buy from the shop (items go to the mailbox)</li>
- *   <li>{@code /mail [claim]}         - list / claim mailbox items</li>
+ *   <li>{@code /mail [claim]}         - list / claim mailbox items (mail, not land)</li>
  *   <li>{@code /ah}                   - auction house list</li>
  *   <li>{@code /ah bid <id> <amount>} - place a bid</li>
  *   <li>{@code /ah cancel <id>}       - cancel a listing without bids</li>
  *   <li>{@code /eco give|take|set <player> <amount> [reason]} - admin money (OP only)</li>
- *   <li>{@code /claim}                - claim the cell the player is standing in</li>
- *   <li>{@code /timesmp here}         - show info about the current cell</li>
- *   <li>{@code /timesmp reload}       - reload config + regions (operator)</li>
- *   <li>{@code /map}                  - open the land map GUI</li>
+ *   <li>{@code /timesmp reload}       - reload config (operator)</li>
+ *   <li>{@code /home <name>}          - teleport to a saved home (one world only)</li>
  * </ul>
  */
 public final class ClaimCommands {
 	/** Off-server-thread worker for /skin downloads so the tick loop never blocks. */
 	private static final java.util.concurrent.ExecutorService SKIN_DOWNLOAD = Threads.pool("timesmp-skin-dl");
 
-	private final RegionManager regions;
 	private final LinkManager links;
 	private final AccountManager accounts;
 	private final ClaimMapConfig config;
@@ -65,52 +62,51 @@ public final class ClaimCommands {
 	private record SellAllPlan(Map<String, Integer> items, long expiresAt) {
 	}
 
-	public ClaimCommands(RegionManager regions, LinkManager links, AccountManager accounts, ClaimMapConfig config,
+	public ClaimCommands(LinkManager links, AccountManager accounts, ClaimMapConfig config,
 			EconomyManager economy, AuthGate authGate, ShopManager shop, MailboxManager mailbox,
 			AuctionManager auctions, PriceService prices, AdminService admin) {
-		this(regions, links, accounts, config, economy, authGate, shop, mailbox, auctions, prices, admin,
+		this(links, accounts, config, economy, authGate, shop, mailbox, auctions, prices, admin,
 				new TeleportManager(), null, null);
 	}
 
-	public ClaimCommands(RegionManager regions, LinkManager links, AccountManager accounts, ClaimMapConfig config,
+	public ClaimCommands(LinkManager links, AccountManager accounts, ClaimMapConfig config,
 			EconomyManager economy, AuthGate authGate, ShopManager shop, MailboxManager mailbox,
 			AuctionManager auctions, PriceService prices, AdminService admin, TeleportManager teleports) {
-		this(regions, links, accounts, config, economy, authGate, shop, mailbox, auctions, prices, admin,
+		this(links, accounts, config, economy, authGate, shop, mailbox, auctions, prices, admin,
 				teleports, null, null);
 	}
 
-	public ClaimCommands(RegionManager regions, LinkManager links, AccountManager accounts, ClaimMapConfig config,
+	public ClaimCommands(LinkManager links, AccountManager accounts, ClaimMapConfig config,
 			EconomyManager economy, AuthGate authGate, ShopManager shop, MailboxManager mailbox,
 			AuctionManager auctions, PriceService prices, AdminService admin, TeleportManager teleports,
 			HomeManager homeManager, studio.timeandtime.claimmap.world.WorldManager worldManager) {
-		this(regions, links, accounts, config, economy, authGate, shop, mailbox, auctions, prices, admin,
+		this(links, accounts, config, economy, authGate, shop, mailbox, auctions, prices, admin,
 				teleports, homeManager, worldManager, null);
 	}
 
-	public ClaimCommands(RegionManager regions, LinkManager links, AccountManager accounts, ClaimMapConfig config,
+	public ClaimCommands(LinkManager links, AccountManager accounts, ClaimMapConfig config,
 			EconomyManager economy, AuthGate authGate, ShopManager shop, MailboxManager mailbox,
 			AuctionManager auctions, PriceService prices, AdminService admin, TeleportManager teleports,
 			HomeManager homeManager, studio.timeandtime.claimmap.world.WorldManager worldManager,
 			PlayerMarket playerMarket) {
-		this(regions, links, accounts, config, economy, authGate, shop, mailbox, auctions, prices, admin,
+		this(links, accounts, config, economy, authGate, shop, mailbox, auctions, prices, admin,
 				teleports, homeManager, worldManager, playerMarket, null);
 	}
 
-	public ClaimCommands(RegionManager regions, LinkManager links, AccountManager accounts, ClaimMapConfig config,
+	public ClaimCommands(LinkManager links, AccountManager accounts, ClaimMapConfig config,
 			EconomyManager economy, AuthGate authGate, ShopManager shop, MailboxManager mailbox,
 			AuctionManager auctions, PriceService prices, AdminService admin, TeleportManager teleports,
 			HomeManager homeManager, studio.timeandtime.claimmap.world.WorldManager worldManager,
 			PlayerMarket playerMarket, SalesTracker salesTracker) {
-		this(regions, links, accounts, config, economy, authGate, shop, mailbox, auctions, prices, admin, teleports,
+		this(links, accounts, config, economy, authGate, shop, mailbox, auctions, prices, admin, teleports,
 				homeManager, worldManager, playerMarket, salesTracker, null);
 	}
 
-	public ClaimCommands(RegionManager regions, LinkManager links, AccountManager accounts, ClaimMapConfig config,
+	public ClaimCommands(LinkManager links, AccountManager accounts, ClaimMapConfig config,
 			EconomyManager economy, AuthGate authGate, ShopManager shop, MailboxManager mailbox,
 			AuctionManager auctions, PriceService prices, AdminService admin, TeleportManager teleports,
 			HomeManager homeManager, studio.timeandtime.claimmap.world.WorldManager worldManager,
 			PlayerMarket playerMarket, SalesTracker salesTracker, OrderManager orders) {
-		this.regions = regions;
 		this.links = links;
 		this.accounts = accounts;
 		this.config = config;
@@ -256,17 +252,6 @@ public final class ClaimCommands {
 											.executes(ctx -> runAhSell(ctx.getSource(),
 													StringArgumentType.getString(ctx, "startPrice"),
 													StringArgumentType.getString(ctx, "hours"))))))
-					.then(Commands.literal("cell")
-							.then(Commands.argument("cellId", StringArgumentType.word())
-									.then(Commands.argument("startPrice", StringArgumentType.word())
-											.executes(ctx -> runAhCell(ctx.getSource(),
-													StringArgumentType.getString(ctx, "cellId"),
-													StringArgumentType.getString(ctx, "startPrice"), "24"))
-											.then(Commands.argument("hours", StringArgumentType.word())
-													.executes(ctx -> runAhCell(ctx.getSource(),
-															StringArgumentType.getString(ctx, "cellId"),
-															StringArgumentType.getString(ctx, "startPrice"),
-															StringArgumentType.getString(ctx, "hours")))))))
 					.then(Commands.literal("bid")
 							.then(Commands.argument("id", StringArgumentType.word())
 									.then(Commands.argument("amount", StringArgumentType.word())
@@ -310,72 +295,6 @@ public final class ClaimCommands {
 					.then(Commands.literal("take").then(ecoArgs("take")))
 					.then(Commands.literal("set").then(ecoArgs("set"))));
 
-			dispatcher.register(Commands.literal("claim").requires(src -> src.getPlayer() != null)
-					.executes(ctx -> runClaimHelp(ctx.getSource()))
-					.then(Commands.literal("add")
-							.then(Commands.argument("player", StringArgumentType.word())
-									.suggests((ctx, builder) -> {
-										MinecraftServer s = ctx.getSource().getServer();
-										if (s != null) {
-											String prefix = builder.getRemainingLowerCase();
-											for (String name : TWhiteCommand.whitelistNames(s)) {
-												if (prefix.isEmpty() || name.toLowerCase(java.util.Locale.ROOT)
-														.startsWith(prefix)) {
-													builder.suggest(name);
-												}
-											}
-										}
-										return builder.buildFuture();
-									})
-									.executes(ctx -> runClaimAddHere(ctx.getSource(),
-											StringArgumentType.getString(ctx, "player")))))
-					.then(Commands.literal("remove")
-							.then(Commands.argument("player", StringArgumentType.word())
-									.suggests((ctx, builder) -> {
-										MinecraftServer s = ctx.getSource().getServer();
-										if (s != null) {
-											String prefix = builder.getRemainingLowerCase();
-											for (String name : TWhiteCommand.whitelistNames(s)) {
-												if (prefix.isEmpty() || name.toLowerCase(java.util.Locale.ROOT)
-														.startsWith(prefix)) {
-													builder.suggest(name);
-												}
-											}
-										}
-										return builder.buildFuture();
-									})
-									.executes(ctx -> runClaimRemoveHere(ctx.getSource(),
-											StringArgumentType.getString(ctx, "player")))))
-					.then(Commands.literal("tp")
-							.then(Commands.argument("cellId", StringArgumentType.word())
-									.executes(ctx -> runClaimTp(ctx.getSource(),
-											StringArgumentType.getString(ctx, "cellId")))))
-					.then(Commands.literal("tf")
-							.then(Commands.argument("player", StringArgumentType.word())
-									.suggests((ctx, builder) -> {
-										MinecraftServer s = ctx.getSource().getServer();
-										if (s != null) {
-											String prefix = builder.getRemainingLowerCase();
-											for (String name : TWhiteCommand.whitelistNames(s)) {
-												if (prefix.isEmpty() || name.toLowerCase(java.util.Locale.ROOT)
-														.startsWith(prefix)) {
-													builder.suggest(name);
-												}
-											}
-										}
-										return builder.buildFuture();
-									})
-									.executes(ctx -> runClaimTransferHere(ctx.getSource(),
-											StringArgumentType.getString(ctx, "player")))))
-					.then(Commands.literal("at")
-							.then(Commands.argument("startPrice", StringArgumentType.word())
-									.executes(ctx -> runClaimAuctionHere(ctx.getSource(),
-											StringArgumentType.getString(ctx, "startPrice"), "24"))
-									.then(Commands.argument("hours", StringArgumentType.word())
-											.executes(ctx -> runClaimAuctionHere(ctx.getSource(),
-													StringArgumentType.getString(ctx, "startPrice"),
-													StringArgumentType.getString(ctx, "hours")))))));
-
 			dispatcher.register(Commands.literal("sethome").requires(src -> src.getPlayer() != null)
 					.executes(ctx -> runSetHome(ctx.getSource(), "home"))
 					.then(Commands.argument("name", StringArgumentType.word())
@@ -396,21 +315,11 @@ public final class ClaimCommands {
 			dispatcher.register(Commands.literal("timesmp")
 					.executes(ctx -> {
 						ctx.getSource().sendSuccess(() -> Component.literal(
-								"§eใช้ /map เปิดแผนที่ • /timesmp here • /timesmp reload|transfer (แอดมิน)"), false);
+								"§eใช้ /timesmp reload เพื่อโหลด config ใหม่ (แอดมิน)"), false);
 						return 1;
 					})
-					.then(Commands.literal("here").requires(src -> src.getPlayer() != null)
-							.executes(ctx -> runHere(ctx.getSource())))
 					.then(Commands.literal("reload").requires(src -> src.permissions().hasPermission(Permissions.COMMANDS_ADMIN))
-							.executes(ctx -> runReload(ctx.getSource())))
-					.then(Commands.literal("transfer").requires(src -> src.permissions().hasPermission(Permissions.COMMANDS_ADMIN))
-							.then(Commands.argument("cx", com.mojang.brigadier.arguments.IntegerArgumentType.integer())
-									.then(Commands.argument("cz", com.mojang.brigadier.arguments.IntegerArgumentType.integer())
-											.then(Commands.argument("player", StringArgumentType.word())
-													.executes(ctx -> runAdminTransfer(ctx.getSource(),
-															com.mojang.brigadier.arguments.IntegerArgumentType.getInteger(ctx, "cx"),
-															com.mojang.brigadier.arguments.IntegerArgumentType.getInteger(ctx, "cz"),
-															StringArgumentType.getString(ctx, "player"))))))));
+							.executes(ctx -> runReload(ctx.getSource()))));
 
 			// --- TimeSMP Pregen System (/pregen) [Square only + Auto-Skip Option B] ---
 			dispatcher.register(Commands.literal("pregen")
@@ -477,9 +386,6 @@ public final class ClaimCommands {
 							.then(Commands.literal("alex").executes(ctx -> runSkinModel(ctx.getSource(), true))))
 					.then(Commands.argument("url", StringArgumentType.greedyString())
 							.executes(ctx -> runSkinUrl(ctx.getSource(), StringArgumentType.getString(ctx, "url"), null))));
-
-			dispatcher.register(Commands.literal("map").requires(src -> src.getPlayer() != null)
-					.executes(ctx -> runClaimMapGui(ctx.getSource())));
 
 			dispatcher.register(Commands.literal("help")
 					.executes(ctx -> runHelp(ctx.getSource(), null))
@@ -1106,18 +1012,6 @@ public final class ClaimCommands {
 		return r == OrderManager.Result.OK ? 1 : 0;
 	}
 
-	private int runClaimMapGui(CommandSourceStack src) {
-		ServerPlayer player = src.getPlayer();
-		if (player == null) return 0;
-		if (!RegionManager.isClaimableWorld(player.level())) {
-			player.sendSystemMessage(Component.literal("§c[Time SMP] §7ระบบแผนที่เรดาร์และเขตที่ดินใช้ได้เฉพาะในโลก §fmain §7, §fนรกใน main §7และ §fthe end ใน main §7เท่านั้น"));
-			return 0;
-		}
-		int cx = Math.floorDiv(player.getBlockX(), config.cellSize);
-		int cz = Math.floorDiv(player.getBlockZ(), config.cellSize);
-		ClaimMapGui.open(player, regions, config, economy, cx, cz);
-		return 1;
-	}
 
 	private int runAhGui(CommandSourceStack src) {
 		ServerPlayer player = src.getPlayer();
@@ -1134,7 +1028,7 @@ public final class ClaimCommands {
 		}
 		if (command == null) {
 			if (player != null) {
-				HelpGui.open(player, regions, config, economy, prices, shop, auctions, mailbox);
+				HelpGui.open(player, config, economy, prices, shop, auctions, mailbox);
 				return 1;
 			}
 			src.sendSuccess(() -> Component.literal("§6=== Time SMP Help ==="), false);
@@ -1239,60 +1133,6 @@ public final class ClaimCommands {
 		return 1;
 	}
 
-	private int runClaimAuctionHere(CommandSourceStack src, String startText, String hoursText) {
-		ServerPlayer player = src.getPlayer();
-		if (player == null) return 0;
-		if (!RegionManager.isClaimableWorld(player.level())) {
-			player.sendSystemMessage(Component.literal("§c[Time SMP] §7ระบบเขตที่ดินใช้ได้เฉพาะในโลก §fmain §7, §fนรกใน main §7และ §fthe end ใน main §7เท่านั้น"));
-			return 0;
-		}
-		int bx = player.getBlockX();
-		int bz = player.getBlockZ();
-		String cellId = regions.cellIdAt(player.level(), bx, bz);
-		return doCellAuction(player, cellId, startText, hoursText);
-	}
-
-	private int runAhCell(CommandSourceStack src, String cellId, String startText, String hoursText) {
-		ServerPlayer player = src.getPlayer();
-		if (player == null) return 0;
-		return doCellAuction(player, cellId, startText, hoursText);
-	}
-
-	private int doCellAuction(ServerPlayer player, String cellId, String startText, String hoursText) {
-		if (auctions.isDisabled()) {
-			player.sendSystemMessage(Component.literal("ระบบตลาดถูกปิดชั่วคราว"));
-			return 0;
-		}
-		long start;
-		int hours;
-		try {
-			Long parsedStart = Money.parseOrNull(startText);
-			if (parsedStart == null) throw new NumberFormatException("amount");
-			start = parsedStart;
-			hours = Integer.parseInt(hoursText);
-		} catch (NumberFormatException e) {
-			player.sendSystemMessage(Component.literal("ราคาและชั่วโมงต้องเป็นตัวเลขที่ถูกต้อง (ราคารับทศนิยม 2 ตำแหน่ง)"));
-			return 0;
-		}
-		if (start < 0 || start > EconomyManager.MAX_MONEY) {
-			player.sendSystemMessage(Component.literal("ราคาเริ่มต้นต้องระหว่าง 0 ถึง " + Money.format(EconomyManager.MAX_MONEY)));
-			return 0;
-		}
-		if (hours < 1 || hours > config.auctionMaxHours) {
-			player.sendSystemMessage(Component.literal("ระยะเวลาต้องระหว่าง 1 ถึง " + config.auctionMaxHours + " ชั่วโมง"));
-			return 0;
-		}
-		AuctionManager.CreateOutcome o = auctions.createCellAuction(
-				cellId, player.getUUID().toString(), player.getGameProfile().name(), start, hours);
-		if (o.result() != AuctionManager.Result.OK) {
-			player.sendSystemMessage(Component.literal("เปิดประมูลเขตไม่ได้: " + auctionErrorText(o.result())));
-			return 0;
-		}
-		player.sendSystemMessage(Component.literal("เปิดประมูลเขต " + cellId + " แล้ว (รหัส " + o.auctionId()
-				+ ") ราคาเริ่ม " + Money.format(start) + " " + config.currencyName
-				+ " ระยะเวลา " + hours + " ชม."));
-		return 1;
-	}
 
 	private int runAhBid(CommandSourceStack src, String id, String amountText) {
 		ServerPlayer player = src.getPlayer();
@@ -1344,7 +1184,6 @@ public final class ClaimCommands {
 			case FORBIDDEN -> "ไม่มีสิทธิ์กับรายการนี้";
 			case ALREADY_LISTED -> "เขตนี้มีรายการประมูลเปิดอยู่แล้ว";
 			case ALREADY_OWNER -> "คุณเป็นเจ้าของเขตนี้อยู่แล้ว";
-			case CANNOT_AUCTION_FREE -> "ที่ดินที่ได้มาฟรีไม่สามารถนำขึ้นประมูลได้";
 			case BAD_REQUEST -> "ข้อมูลไม่ถูกต้อง";
 			default -> "เกิดข้อผิดพลาดภายใน กรุณาลองใหม่";
 		};
@@ -1408,313 +1247,19 @@ public final class ClaimCommands {
 		return 1;
 	}
 
-	private int runClaimHelp(CommandSourceStack src) {
-		ServerPlayer player = src.getPlayer();
-		if (player == null) return 0;
-		player.sendSystemMessage(Component.literal("§6============== [ ระบบจัดการเขตที่ดิน ] =============="));
-		player.sendSystemMessage(Component.literal("§e• §a/map §7- เปิดดูแผนที่เรดาร์และกดจอง/ซื้อ/จัดการที่ดิน"));
-		player.sendSystemMessage(Component.literal("§e• §a/claim add <ชื่อ> §7- เพิ่มเพื่อนเป็นสมาชิกในแปลงที่ดิน"));
-		player.sendSystemMessage(Component.literal("§e• §a/claim remove <ชื่อ> §7- ลบสิทธิ์เพื่อนออกจากแปลงที่ดิน"));
-		player.sendSystemMessage(Component.literal("§e• §a/claim tf <ชื่อ> §7- โอนกรรมสิทธิ์ที่ดินแปลงปัจจุบัน"));
-		player.sendSystemMessage(Component.literal("§e• §a/claim at <ราคา> [ชม.] §7- นำโฉนดที่ดินขึ้นตลาดประมูล /ah"));
-		player.sendSystemMessage(Component.literal("§e• §a/claim tp <พิกัดเขต> §7- วาร์ปไปยังเขต (เช่น /claim tp 5,5 หรือ nether:5,5)"));
-		player.sendSystemMessage(Component.literal("§6=================================================="));
-		return 1;
-	}
 
-	private int runHere(CommandSourceStack src) {
-		ServerPlayer player = src.getPlayer();
-		if (player == null) return 0;
-		if (!RegionManager.isClaimableWorld(player.level())) {
-			player.sendSystemMessage(Component.literal("§c[Time SMP] §7ระบบเขตที่ดินใช้ได้เฉพาะในโลก §fmain §7, §fนรกใน main §7และ §fthe end ใน main §7เท่านั้น"));
-			return 0;
-		}
-		String id = regions.cellIdAt(player.level(), player.getBlockX(), player.getBlockZ());
-		RegionManager.CellData c = regions.get(id);
-		// Never reveal the owner's name — players only learn whether the cell is
-		// free, theirs, or already taken by someone else.
-		String owner = c == null ? "free"
-				: (c.isOwner(player.getUUID().toString()) ? "you" : "claimed by another player");
-		src.sendSuccess(() -> Component.literal("Cell " + id + " -> " + owner + " (claimed " + regions.countClaimedBy(player.getUUID().toString())
-				+ " by you)"), false);
-		return 1;
-	}
 
 	private int runReload(CommandSourceStack src) {
 		config.load();
-		regions.load();
-		src.sendSuccess(() -> Component.literal("Reloaded timesmp config + regions."), false);
+		src.sendSuccess(() -> Component.literal("Reloaded timesmp config."), false);
 		return 1;
 	}
 
-	private int runClaimTransferHere(CommandSourceStack src, String targetName) {
-		ServerPlayer player = src.getPlayer();
-		if (player == null) return 0;
-		if (!RegionManager.isClaimableWorld(player.level())) {
-			player.sendSystemMessage(Component.literal("§c[Time SMP] §7ระบบเขตที่ดินใช้ได้เฉพาะในโลก §fmain §7, §fนรกใน main §7และ §fthe end ใน main §7เท่านั้น"));
-			return 0;
-		}
-		int bx = player.getBlockX();
-		int bz = player.getBlockZ();
-		String id = regions.cellIdAt(player.level(), bx, bz);
-		UUID targetUuid = accounts.uuidOf(targetName).orElse(null);
-		String resolvedName = targetName;
-		if (targetUuid == null) {
-			ServerPlayer tp = src.getServer().getPlayerList().getPlayerByName(targetName);
-			if (tp != null) {
-				targetUuid = tp.getUUID();
-				resolvedName = tp.getGameProfile().name();
-			}
-		}
-		if (targetUuid == null) {
-			player.sendSystemMessage(Component.literal("ไม่พบผู้เล่น " + targetName));
-			return 0;
-		}
-		if (targetUuid.equals(player.getUUID())) {
-			player.sendSystemMessage(Component.literal("ไม่สามารถโอนเขตให้ตัวเองได้"));
-			return 0;
-		}
-		if (auctions.hasActiveCellAuction(id)) {
-			player.sendSystemMessage(Component.literal("ไม่สามารถโอนเขตได้ เขตนี้กำลังเปิดประมูลอยู่"));
-			return 0;
-		}
-		boolean admin = src.permissions().hasPermission(Permissions.COMMANDS_ADMIN);
-		boolean ok = regions.transfer(id, player.getUUID().toString(), targetUuid.toString(), resolvedName, admin);
-		if (ok) {
-			player.sendSystemMessage(Component.literal("โอนกรรมสิทธิ์เขต " + id + " ให้แก่ " + resolvedName + " เรียบร้อยแล้ว"));
-		} else {
-			player.sendSystemMessage(Component.literal("ไม่สามารถโอนเขตได้ (คุณไม่ใช่เจ้าของเขตนี้)"));
-		}
-		return ok ? 1 : 0;
-	}
 
-	private int runClaimAddHere(CommandSourceStack src, String targetName) {
-		ServerPlayer player = src.getPlayer();
-		if (player == null) return 0;
-		if (!RegionManager.isClaimableWorld(player.level())) {
-			player.sendSystemMessage(Component.literal("§c[Time SMP] §7ระบบเขตที่ดินใช้ได้เฉพาะในโลก §fmain §7, §fนรกใน main §7และ §fthe end ใน main §7เท่านั้น"));
-			return 0;
-		}
-		int bx = player.getBlockX();
-		int bz = player.getBlockZ();
-		String id = regions.cellIdAt(player.level(), bx, bz);
-		RegionManager.CellData c = regions.get(id);
-		String uuid = player.getUUID().toString();
-		boolean admin = src.permissions().hasPermission(Permissions.COMMANDS_ADMIN);
-		if (c == null || (!c.isOwner(uuid) && !admin)) {
-			player.sendSystemMessage(Component.literal("คุณต้องเป็นเจ้าของเขต " + id + " นี้เพื่อเพิ่มสมาชิก"));
-			return 0;
-		}
-		UUID targetUuid = accounts.uuidOf(targetName).orElse(null);
-		String resolvedName = targetName;
-		if (targetUuid == null) {
-			ServerPlayer tp = src.getServer().getPlayerList().getPlayerByName(targetName);
-			if (tp != null) {
-				targetUuid = tp.getUUID();
-				resolvedName = tp.getGameProfile().name();
-			}
-		}
-		if (targetUuid == null) {
-			player.sendSystemMessage(Component.literal("ไม่พบผู้เล่น " + targetName));
-			return 0;
-		}
-		if (targetUuid.equals(player.getUUID())) {
-			player.sendSystemMessage(Component.literal("คุณเป็นเจ้าของเขตนี้อยู่แล้ว"));
-			return 0;
-		}
-		boolean ok = regions.addMember(id, c.ownerUuid, targetUuid.toString(), resolvedName);
-		if (ok) {
-			player.sendSystemMessage(Component.literal("เพิ่ม " + resolvedName + " เป็นสมาชิกในเขต " + id + " สำเร็จ (สามารถสร้างและเปิดกล่องได้)"));
-		} else {
-			player.sendSystemMessage(Component.literal("เพิ่มสมาชิกไม่สำเร็จ"));
-		}
-		return ok ? 1 : 0;
-	}
 
-	private int runClaimRemoveHere(CommandSourceStack src, String targetName) {
-		ServerPlayer player = src.getPlayer();
-		if (player == null) return 0;
-		if (!RegionManager.isClaimableWorld(player.level())) {
-			player.sendSystemMessage(Component.literal("§c[Time SMP] §7ระบบเขตที่ดินใช้ได้เฉพาะในโลก §fmain §7, §fนรกใน main §7และ §fthe end ใน main §7เท่านั้น"));
-			return 0;
-		}
-		int bx = player.getBlockX();
-		int bz = player.getBlockZ();
-		String id = regions.cellIdAt(player.level(), bx, bz);
-		RegionManager.CellData c = regions.get(id);
-		String uuid = player.getUUID().toString();
-		boolean admin = src.permissions().hasPermission(Permissions.COMMANDS_ADMIN);
-		if (c == null || (!c.isOwner(uuid) && !admin)) {
-			player.sendSystemMessage(Component.literal("คุณต้องเป็นเจ้าของเขต " + id + " นี้เพื่อลบสมาชิก"));
-			return 0;
-		}
-		UUID targetUuid = accounts.uuidOf(targetName).orElse(null);
-		String resolvedName = targetName;
-		if (targetUuid == null) {
-			ServerPlayer tp = src.getServer().getPlayerList().getPlayerByName(targetName);
-			if (tp != null) {
-				targetUuid = tp.getUUID();
-				resolvedName = tp.getGameProfile().name();
-			}
-		}
-		String targetUuidStr = targetUuid != null ? targetUuid.toString() : null;
-		if (targetUuidStr == null && c.members != null) {
-			for (String m : c.members) {
-				var nameOpt = accounts.nameOf(UUID.fromString(m));
-				if (nameOpt.isPresent() && nameOpt.get().equalsIgnoreCase(targetName)) {
-					targetUuidStr = m;
-					resolvedName = nameOpt.get();
-					break;
-				}
-			}
-		}
-		if (targetUuidStr == null) {
-			player.sendSystemMessage(Component.literal("ไม่พบผู้เล่น " + targetName + " ในระบบ"));
-			return 0;
-		}
-		boolean ok = regions.removeMember(id, c.ownerUuid, targetUuidStr);
-		if (ok) {
-			player.sendSystemMessage(Component.literal("ลบสิทธิ์ " + resolvedName + " ออกจากเขต " + id + " เรียบร้อยแล้ว"));
-		} else {
-			player.sendSystemMessage(Component.literal("ลบสมาชิกไม่สำเร็จ (ผู้เล่นนี้อาจไม่ได้เป็นสมาชิกในเขตนี้)"));
-		}
-		return ok ? 1 : 0;
-	}
 
-	private int runClaimTp(CommandSourceStack src, String cellId) {
-		ServerPlayer player = src.getPlayer();
-		if (player == null) return 0;
-		int cx, cz;
-		boolean isNether = false;
-		String cleanId = cellId.trim();
-		if (cleanId.startsWith("nether:")) {
-			isNether = true;
-			cleanId = cleanId.substring(7);
-		}
-		try {
-			if (cleanId.contains(",")) {
-				String[] parts = cleanId.split(",");
-				cx = Integer.parseInt(parts[0].trim());
-				cz = Integer.parseInt(parts[1].trim());
-			} else {
-				player.sendSystemMessage(Component.literal("รูปแบบเขตไม่ถูกต้อง (ตัวอย่าง: /claim tp 5,5 หรือ /claim tp nether:5,5)"));
-				return 0;
-			}
-		} catch (Exception e) {
-			player.sendSystemMessage(Component.literal("รูปแบบเขตไม่ถูกต้อง (ตัวอย่าง: /claim tp 5,5 หรือ /claim tp nether:5,5)"));
-			return 0;
-		}
-		teleportToCell(player, isNether, cx, cz, config);
-		return 1;
-	}
 
-	public static boolean teleportToCell(ServerPlayer player, boolean isNether, int cx, int cz, ClaimMapConfig config) {
-		TeleportManager tp = ClaimMap.instance() != null ? ClaimMap.instance().teleports() : null;
-		String label = (isNether ? "เนเธอร์ " : "") + "(" + cx + "," + cz + ")";
-		if (tp != null) {
-			tp.startWarmup(player, Component.literal("เขต " + label), () -> doTeleportToCell(player, isNether, cx, cz, config));
-			return true;
-		}
-		return doTeleportToCell(player, isNether, cx, cz, config);
-	}
 
-	public static boolean teleportToCell(ServerPlayer player, int cx, int cz, ClaimMapConfig config) {
-		return teleportToCell(player, false, cx, cz, config);
-	}
-
-	/**
-	 * Warps inside a specific level (main / nether / end) to a random safe spot
-	 * in the cell. Used by the map's "member" cells so warping works in every
-	 * claimable dimension, not just the overworld.
-	 */
-	public static boolean teleportToCell(ServerPlayer player, ServerLevel level, int cx, int cz, ClaimMapConfig config) {
-		if (level == null) return false;
-		TeleportManager tp = ClaimMap.instance() != null ? ClaimMap.instance().teleports() : null;
-		String label = "(" + cx + "," + cz + ")";
-		if (tp != null) {
-			tp.startWarmup(player, Component.literal("เขต " + label), () -> doTeleportToCell(player, level, cx, cz, config));
-			return true;
-		}
-		return doTeleportToCell(player, level, cx, cz, config);
-	}
-
-	private static boolean doTeleportToCell(ServerPlayer player, boolean isNether, int cx, int cz, ClaimMapConfig config) {
-		MinecraftServer srv = player.level().getServer();
-		if (srv == null) return false;
-		ServerLevel level = isNether ? srv.getLevel(net.minecraft.world.level.Level.NETHER) : srv.overworld();
-		if (level == null) return false;
-		return doTeleportToCell(player, level, cx, cz, config);
-	}
-
-	private static boolean doTeleportToCell(ServerPlayer player, ServerLevel level, int cx, int cz, ClaimMapConfig config) {
-		int minX = cx * config.cellSize;
-		int minZ = cz * config.cellSize;
-		int margin = Math.min(2, Math.max(0, (config.cellSize - 2) / 2));
-		int span = Math.max(1, config.cellSize - 2 * margin);
-		int rx = minX + margin + (int) (Math.random() * span);
-		int rz = minZ + margin + (int) (Math.random() * span);
-
-		int minY = level.getMinY();
-		int maxY = level.getMaxY();
-		int targetY = -1;
-
-		for (int y = Math.min(maxY - 2, 319); y >= minY + 1; y--) {
-			BlockPos posBelow = new BlockPos(rx, y - 1, rz);
-			BlockPos posFeet = new BlockPos(rx, y, rz);
-			BlockPos posHead = new BlockPos(rx, y + 1, rz);
-
-			var stateBelow = level.getBlockState(posBelow);
-			var stateFeet = level.getBlockState(posFeet);
-			var stateHead = level.getBlockState(posHead);
-
-			if (stateBelow.isSolid() && !stateBelow.is(Blocks.LAVA)
-					&& !stateBelow.is(Blocks.FIRE)
-					&& !stateBelow.is(Blocks.MAGMA_BLOCK)
-					&& !stateBelow.is(Blocks.CACTUS)) {
-				if ((stateFeet.isAir() || !stateFeet.isSolid())
-						&& (stateHead.isAir() || !stateHead.isSolid())
-						&& !stateFeet.is(Blocks.LAVA)
-						&& !stateHead.is(Blocks.LAVA)) {
-					targetY = y;
-					break;
-				}
-			}
-		}
-
-		if (targetY == -1) {
-			targetY = level.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, rx, rz) + 1;
-			if (targetY < minY) targetY = 64;
-		}
-
-		player.teleportTo(level, rx + 0.5, targetY, rz + 0.5, java.util.Set.of(), player.getYRot(), player.getXRot(), true);
-		player.sendSystemMessage(Component.literal("วาร์ปไปยังเขต " + cx + "," + cz + " พิกัด (" + rx + ", " + targetY + ", " + rz + ") สำเร็จ"));
-		return true;
-	}
-
-	private int runAdminTransfer(CommandSourceStack src, int cx, int cz, String targetName) {
-		String id = cx + "," + cz;
-		UUID targetUuid = accounts.uuidOf(targetName).orElse(null);
-		String resolvedName = targetName;
-		if (targetUuid == null) {
-			ServerPlayer tp = src.getServer().getPlayerList().getPlayerByName(targetName);
-			if (tp != null) {
-				targetUuid = tp.getUUID();
-				resolvedName = tp.getGameProfile().name();
-			}
-		}
-		if (targetUuid == null) {
-			src.sendFailure(Component.literal("ไม่พบผู้เล่น " + targetName));
-			return 0;
-		}
-		boolean ok = regions.transfer(id, "admin", targetUuid.toString(), resolvedName, true);
-		if (ok) {
-			final String finalName = resolvedName;
-			src.sendSuccess(() -> Component.literal("Admin: โอนเขต " + id + " ให้แก่ " + finalName + " สำเร็จ"), true);
-		} else {
-			src.sendFailure(Component.literal("ไม่พบเขต " + id + " หรือยังไม่มีการจอง"));
-		}
-		return ok ? 1 : 0;
-	}
 
 	private int runTpaGui(CommandSourceStack src) {
 		ServerPlayer player = src.getPlayer();

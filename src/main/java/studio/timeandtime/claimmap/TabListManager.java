@@ -162,6 +162,9 @@ public final class TabListManager {
 
 		AuctionManager auctions = cm == null ? null : cm.auctions();
 		OrderManager orders = cm == null ? null : cm.orders();
+		// Count once per refresh instead of once per player: the market lists are
+		// shared, so N players cost one pass, not N passes.
+		Map<String, int[]> marketCounts = countMarket(auctions, orders);
 
 		for (ServerPlayer sp : players) {
 			String footerStr = baseStr;
@@ -169,7 +172,7 @@ public final class TabListManager {
 			// What this player has on the market right now. Counted per tick
 			// from the in-memory lists (a few hundred entries at most) so the
 			// number is never stale after a sale, a cancel or an expiry.
-			footerStr += marketLines(auctions, orders, uuid);
+			footerStr += marketLines(marketCounts.get(uuid));
 			if (econ != null) {
 				long bal = econ.balance(sp.getUUID());
 				footerStr += "\n§eเงินของคุณ: §6" + Money.format(bal) + " " + currency;
@@ -187,20 +190,27 @@ public final class TabListManager {
 	 * open. Always printed, including {@code 0 / 0}, so the line keeps its place
 	 * in the footer and a player can tell an empty market from a missing one.
 	 */
-	private static String marketLines(AuctionManager auctions, OrderManager orders, String uuid) {
-		if (uuid == null) return "";
-		int listed = 0;
+	static Map<String, int[]> countMarket(AuctionManager auctions, OrderManager orders) {
+		Map<String, int[]> counts = new HashMap<>();
 		if (auctions != null) {
 			for (AuctionManager.Auction a : auctions.all()) {
-				if (a != null && a.isActive() && uuid.equals(a.seller)) listed++;
+				if (a == null || !a.isActive() || a.seller == null) continue;
+				counts.computeIfAbsent(a.seller, k -> new int[2])[0]++;
 			}
 		}
-		int open = 0;
 		if (orders != null) {
 			for (OrderManager.Order o : orders.all()) {
-				if (o != null && o.isOpen() && uuid.equals(o.buyer)) open++;
+				if (o == null || !o.isOpen() || o.buyer == null) continue;
+				counts.computeIfAbsent(o.buyer, k -> new int[2])[1]++;
 			}
 		}
+		return counts;
+	}
+
+	/** The market line for one player; a missing entry prints {@code 0 / 0}. */
+	private static String marketLines(int[] counts) {
+		int listed = counts == null ? 0 : counts[0];
+		int open = counts == null ? 0 : counts[1];
 		StringBuilder out = new StringBuilder();
 		out.append("\n§6ตลาด: §fลงขาย §e").append(listed).append(" §fชิ้น");
 		out.append(" §8| §fออเดอร์ §e").append(open).append(" §fรายการ");

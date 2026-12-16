@@ -17,18 +17,18 @@ class ClaimMapConfigTest {
 	@Test
 	void loadCreatesTheNewKeysForExistingConfigs(@TempDir Path tmp) throws Exception {
 		Path file = tmp.resolve("claimmap.properties");
-		Files.writeString(file, "maxCellsPerPlayer=9\ncurrencyName=baht\n", StandardCharsets.UTF_8);
+		Files.writeString(file, "homeFreeCount=9\ncurrencyName=baht\n", StandardCharsets.UTF_8);
 
 		ClaimMapConfig c = new ClaimMapConfig(file);
 		c.load();
 
 		// Values already in the owner's file are never overwritten.
-		assertEquals(9, c.maxCellsPerPlayer);
+		assertEquals(9, c.homeFreeCount);
 		assertEquals("baht", c.currencyName);
 		String saved = Files.readString(file, StandardCharsets.UTF_8);
 		assertFalse(saved.contains("players="), saved);
 		assertFalse(saved.contains("admins="), saved);
-		assertTrue(saved.contains("maxCellsPerPlayer=9"), saved);
+		assertTrue(saved.contains("homeFreeCount=9"), saved);
 		assertTrue(saved.contains("notifySoundsEnabled="), saved);
 		assertTrue(saved.contains("teleportCountdownSound="), saved);
 		// Web server settings are not written any more.
@@ -43,10 +43,13 @@ class ClaimMapConfigTest {
 		ClaimMapConfig c = new ClaimMapConfig(file);
 		c.load();
 
-		assertEquals(0, c.maxCellsPerPlayer);
+		assertEquals(5, c.homeFreeCount);
 		assertTrue(Files.exists(file));
 		String saved = Files.readString(file, StandardCharsets.UTF_8);
-		assertTrue(saved.contains("maxCellsPerPlayer=0"), saved);
+		assertTrue(saved.contains("homeFreeCount=5"), saved);
+		// The removed claim system must not write its keys back.
+		assertFalse(saved.contains("maxCellsPerPlayer="), saved);
+		assertFalse(saved.contains("cellSize="), saved);
 		assertFalse(saved.contains("players="), saved);
 		assertFalse(saved.contains("admins="), saved);
 	}

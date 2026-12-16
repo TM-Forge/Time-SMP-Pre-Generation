@@ -25,9 +25,7 @@ class CommandsMixinTest {
 		assertTrue(CommandFilter.isAllowedCommand("mail", null));
 		assertTrue(CommandFilter.isAllowedCommand("ah", null));
 		assertTrue(CommandFilter.isAllowedCommand("price", null));
-		assertTrue(CommandFilter.isAllowedCommand("claim", null));
 		assertTrue(CommandFilter.isAllowedCommand("timesmp", null));
-		assertTrue(CommandFilter.isAllowedCommand("map", null));
 		assertTrue(CommandFilter.isAllowedCommand("help", null));
 		assertTrue(CommandFilter.isAllowedCommand("sethome", null));
 		assertTrue(CommandFilter.isAllowedCommand("delhome", null));
@@ -58,6 +56,9 @@ class CommandsMixinTest {
 		assertFalse(CommandFilter.isAllowedCommand("auth", null)); // auth is admin only
 		assertFalse(CommandFilter.isAllowedCommand("world", null)); // replaced by direct world commands
 		assertFalse(CommandFilter.isAllowedCommand("eco", null)); // eco is admin only
+		assertFalse(CommandFilter.isAllowedCommand("claim", null)); // claims removed on this branch
+		assertFalse(CommandFilter.isAllowedCommand("map", null)); // land map removed with claims
+		assertFalse(CommandFilter.isAllowedCommand("duel", null)); // duels removed
 		assertFalse(CommandFilter.isAllowedCommand("worlds", null)); // worlds is admin only
 		assertFalse(CommandFilter.isAllowedCommand("", null));
 		assertFalse(CommandFilter.isAllowedCommand(null, null));

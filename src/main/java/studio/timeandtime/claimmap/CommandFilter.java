@@ -13,20 +13,16 @@ public final class CommandFilter {
 
 	public static final Set<String> ALLOWED_MOD_COMMANDS = Set.of(
 			"pay", "sell", "buy", "mail", "ah", "price", "order",
-			"claim", "timesmp", "map", "help",
+			"timesmp", "help",
 			"sethome", "delhome", "home", "d",
 			"tpa", "tpaccept", "tpdeny", "tpacancel",
-			"main", "sb", "wo", "skin",
-			"duel", "pl"
+			"main", "lobby", "sb", "skin",
+			"pl"
 	);
 
-	/**
-	 * Commands that move a player to another world and are therefore blocked
-	 * while a duel return-lock is active. Checked in {@code CommandsMixin} so
-	 * the player gets a clear warning instead of a silent no-op.
-	 */
+	/** Commands that move a player to another world. */
 	public static final Set<String> WORLD_CHANGE_COMMANDS = Set.of(
-			"main", "lobby", "wo", "home", "sethome", "delhome", "tpa", "tpaccept"
+			"main", "lobby", "home", "sethome", "delhome", "tpa", "tpaccept"
 	);
 
 	public static final Set<String> ALLOWED_WHISPER_COMMANDS = Set.of(

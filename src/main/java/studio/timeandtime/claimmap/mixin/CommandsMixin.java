@@ -95,31 +95,6 @@ public abstract class CommandsMixin {
 			return;
 		}
 
-		// Duel return-lock: a player in a duel must not change worlds by any
-		// command (it applies to everyone, OPs included). Warn — never silently
-		// ignore — and refuse; for the winner, /pl is the only early exit.
-		studio.timeandtime.claimmap.duel.DuelManager duels = mod == null ? null : mod.duels();
-		if (duels != null && duels.isReturnLocked(player.getUUID())) {
-			String lower = rootName.toLowerCase(java.util.Locale.ROOT);
-			boolean changesWorld = CommandFilter.WORLD_CHANGE_COMMANDS.contains(lower);
-			if (!changesWorld && mod.worldManager() != null) {
-				for (var info : mod.worldManager().snapshot()) {
-					if (info.name().equalsIgnoreCase(lower)) {
-						changesWorld = true;
-						break;
-					}
-				}
-			}
-			if (changesWorld) {
-				String hint = duels.isWinner(player.getUUID())
-						? " §7(รอครบเวลาหรือใช้ §b/pl§7)" : "";
-				player.sendSystemMessage(Component.literal(
-						"§c[ท้าประลอง] กำลังดวลอยู่ — ใช้คำสั่งนี้ไม่ได้" + hint));
-				ci.cancel();
-				return;
-			}
-		}
-
 		boolean isAdmin = source.permissions().hasPermission(Permissions.COMMANDS_ADMIN);
 		if (isAdmin) return;
 

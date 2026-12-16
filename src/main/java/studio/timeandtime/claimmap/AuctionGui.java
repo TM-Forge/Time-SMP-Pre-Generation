@@ -16,8 +16,7 @@ public final class AuctionGui {
 
 	public enum ViewMode {
 		ALL,
-		ITEMS,
-		CELLS
+		ITEMS
 	}
 
 	private AuctionGui() {
@@ -36,9 +35,7 @@ public final class AuctionGui {
 		List<AuctionManager.Auction> active = auctions.all().stream()
 				.filter(AuctionManager.Auction::isActive)
 				.filter(a -> switch (mode) {
-					case ALL -> true;
-					case ITEMS -> !a.isCellAuction();
-					case CELLS -> a.isCellAuction();
+					case ALL, ITEMS -> true;
 				})
 				.toList();
 
@@ -54,14 +51,9 @@ public final class AuctionGui {
 			int slot = i - startIdx;
 			ItemStack displayStack;
 
-			if (a.isCellAuction()) {
-				displayStack = new ItemStack(Items.FILLED_MAP);
-				displayStack.set(DataComponents.CUSTOM_NAME, Component.literal("§eประมูลเขตที่ดิน " + a.cellId));
-			} else {
-				var decoded = ItemCodecs.decode(a.itemJson, player.level().registryAccess());
-				displayStack = decoded.orElseGet(() -> new ItemStack(Items.PAPER));
-				if (a.count > 1) displayStack.setCount(Math.min(a.count, displayStack.getMaxStackSize()));
-			}
+			var decoded = ItemCodecs.decode(a.itemJson, player.level().registryAccess());
+			displayStack = decoded.orElseGet(() -> new ItemStack(Items.PAPER));
+			if (a.count > 1) displayStack.setCount(Math.min(a.count, displayStack.getMaxStackSize()));
 
 			long minNextBid = auctions.minBid(a);
 			long currentPrice = a.highBid > 0 ? a.highBid : a.startPrice;
@@ -102,13 +94,6 @@ public final class AuctionGui {
 				)
 		);
 		container.setItem(46, buyMarketBtn);
-
-		ItemStack cellsBtn = GuiButtons.button(
-				GuiButtons.MAP,
-				Component.literal((mode == ViewMode.CELLS ? "§a" : "§f") + "ที่ดินประมูล"),
-				List.of(Component.literal("§7คลิกเพื่อกรองดูเฉพาะเขตที่ดิน"))
-		);
-		container.setItem(47, cellsBtn);
 
 		ItemStack myAuctions = GuiButtons.button(
 				GuiButtons.TAG,
@@ -154,8 +139,6 @@ public final class AuctionGui {
 						Component.literal("§7ถือของในมือแล้วพิมพ์: §a/ah sell <ราคาเริ่มต้น> [ชั่วโมง]"),
 						Component.literal("§7ตัวอย่าง: §b/ah sell 100 24"),
 						Component.literal("§e[เสนอราคา]:§7 คลิกรายการแล้วเลือกยอด หรือพิมพ์ §a/ah bid <รหัส> <ราคา>"),
-						Component.literal("§e[ลงประมูลที่ดิน/เขต]:"),
-						Component.literal("§7พิมพ์: §e/claim at <ราคาเริ่มต้น> [ชั่วโมง] §7หรือ §e/ah cell <cx,cz> <ราคา>"),
 						Component.literal("§e[เจ้าของปิดประมูลตอนนี้]:§7 เปิดรายการของคุณ กด §a[ปิดประมูลตอนนี้]"),
 						Component.literal("§7ขายให้ผู้เสนอราคาสูงสุดทันที ไม่ต้องรอเวลาหมด"),
 						Component.literal("§e[เจ้าของยกเลิก (ยังไม่มีผู้เสนอ)]:"),
@@ -169,7 +152,6 @@ public final class AuctionGui {
 		String titleStr = switch (mode) {
 			case ALL -> "§0ตลาดประมูล (หน้า " + (curPage + 1) + "/" + maxPages + ")";
 			case ITEMS -> "§0ไอเท็มประมูล (หน้า " + (curPage + 1) + "/" + maxPages + ")";
-			case CELLS -> "§0ประมูลที่ดิน (หน้า " + (curPage + 1) + "/" + maxPages + ")";
 		};
 
 		VirtualChestMenu.open(
@@ -190,8 +172,6 @@ public final class AuctionGui {
 						if (ClaimMap.instance() != null) {
 							BuyGui.open(sp, ClaimMap.instance().playerMarket(), economy, currency);
 						}
-					} else if (slotIndex == 47) {
-						open(sp, auctions, economy, currency, 0, ViewMode.CELLS);
 					} else if (slotIndex == 48) {
 						openMyAuctions(sp, auctions, economy, currency);
 					} else if (slotIndex == 49) {
@@ -230,17 +210,9 @@ public final class AuctionGui {
 
 		// Slot 4: Item display
 		ItemStack displayStack;
-		if (a.isCellAuction()) {
-			displayStack = GuiButtons.button(
-					GuiButtons.MAP,
-					Component.literal("§eประมูลเขตที่ดิน " + a.cellId),
-					List.of()
-			);
-		} else {
-			var decoded = ItemCodecs.decode(a.itemJson, player.level().registryAccess());
-			displayStack = decoded.orElseGet(() -> new ItemStack(Items.PAPER));
-			if (a.count > 1) displayStack.setCount(Math.min(a.count, displayStack.getMaxStackSize()));
-		}
+		var decoded = ItemCodecs.decode(a.itemJson, player.level().registryAccess());
+		displayStack = decoded.orElseGet(() -> new ItemStack(Items.PAPER));
+		if (a.count > 1) displayStack.setCount(Math.min(a.count, displayStack.getMaxStackSize()));
 		List<Component> lore = new ArrayList<>();
 		lore.add(Component.literal("§7------------------------"));
 		lore.add(Component.literal("§eผู้ลงประมูล: §f" + a.sellerName));
@@ -369,7 +341,7 @@ public final class AuctionGui {
 
 		VirtualChestMenu.open(
 				player,
-				Component.literal("§0เสนอราคา: " + (a.isCellAuction() ? "เขต " + a.cellId : a.label)),
+				Component.literal("§0เสนอราคา: " + a.label),
 				3,
 				true,
 				container,
@@ -466,14 +438,9 @@ public final class AuctionGui {
 		for (int i = 0; i < Math.min(mine.size(), PAGE_SIZE); i++) {
 			AuctionManager.Auction a = mine.get(i);
 			ItemStack displayStack;
-			if (a.isCellAuction()) {
-				displayStack = new ItemStack(Items.FILLED_MAP);
-				displayStack.set(DataComponents.CUSTOM_NAME, Component.literal("§eประมูลเขต " + a.cellId));
-			} else {
-				var decoded = ItemCodecs.decode(a.itemJson, player.level().registryAccess());
-				displayStack = decoded.orElseGet(() -> new ItemStack(Items.PAPER));
-				if (a.count > 1) displayStack.setCount(Math.min(a.count, displayStack.getMaxStackSize()));
-			}
+			var decoded = ItemCodecs.decode(a.itemJson, player.level().registryAccess());
+			displayStack = decoded.orElseGet(() -> new ItemStack(Items.PAPER));
+			if (a.count > 1) displayStack.setCount(Math.min(a.count, displayStack.getMaxStackSize()));
 
 			long currentPrice = a.highBid > 0 ? a.highBid : a.startPrice;
 			List<Component> lore = new ArrayList<>();
@@ -522,8 +489,6 @@ public final class AuctionGui {
 			case CLOSED -> "รายการประมูลปิดแล้ว";
 			case NOT_FOUND -> "ไม่พบรายการประมูลนี้";
 			case DISABLED -> "ระบบตลาดปิดปรับปรุง";
-			case ALREADY_OWNER -> "คุณเป็นเจ้าของเขตนี้อยู่แล้ว";
-			case CANNOT_AUCTION_FREE -> "ที่ดินที่ได้มาฟรีไม่สามารถนำขึ้นประมูลได้";
 			case FORBIDDEN -> "ไม่มีสิทธิ์จัดการรายการนี้";
 			case BAD_REQUEST -> "ข้อมูลไม่ถูกต้อง";
 			case IO_ERROR -> "เกิดข้อผิดพลาดในการบันทึกข้อมูล";

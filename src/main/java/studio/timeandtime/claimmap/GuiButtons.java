@@ -27,14 +27,12 @@ public final class GuiButtons {
 	public static final String NAV_WEST = "nav_west";
 	public static final String NAV_EAST = "nav_east";
 	public static final String NAV_CENTER = "nav_center";
-	public static final String CLAIM = "claim";
 	public static final String WARP = "warp";
 	public static final String ABANDON = "abandon";
 	public static final String BRAND = "brand";
 	public static final String HELP = "help";
 	public static final String SERVER_SHOP = "server_shop";
 	public static final String SWORD = "sword";
-	public static final String DUEL = "duel";
 
 	public static int modelId(String buttonId) {
 		return switch (buttonId) {
@@ -53,14 +51,12 @@ public final class GuiButtons {
 			case NAV_WEST -> 1013;
 			case NAV_EAST -> 1014;
 			case NAV_CENTER -> 1015;
-			case CLAIM -> 1016;
 			case WARP -> 1017;
 			case ABANDON -> 1018;
 			case BRAND -> 1019;
 			case HELP -> 1020;
 			case SERVER_SHOP -> 1021;
 			case SWORD -> 1022;
-			case DUEL -> 1023;
 			default -> 1000;
 		};
 	}

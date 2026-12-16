@@ -154,12 +154,7 @@ public final class WorldSpawnProtection {
 		// 2. On Player Death: Show coordinates in chat & clear saved world position
 		ServerLivingEntityEvents.AFTER_DEATH.register((entity, damageSource) -> {
 			if (entity instanceof ServerPlayer player) {
-				// During a duel the arena is an anonymous spot in the find world,
-				// so the loser must not be told where they died — that would leak
-				// the arena. The vanilla death broadcast carries no coordinates.
-				var duelMgr = ClaimMap.instance() != null ? ClaimMap.instance().duels() : null;
-				boolean inDuel = duelMgr != null && duelMgr.isParticipant(player.getUUID());
-				if (!inDuel) {
+				{
 					int dx = (int) player.getX();
 					int dy = (int) player.getY();
 					int dz = (int) player.getZ();
@@ -336,7 +331,6 @@ public final class WorldSpawnProtection {
 								Set.of(), lobbyYaw(), lobbyPitch(), true);
 						ActionBar.send(player, "§e[Lobby] คุณตกนอกแมพ ระบบดึงกลับจุดเกิดให้แล้ว");
 					}
-					maybeOpenWorldPicker(player, serverTick);
 				} else {
 					// Reset so the picker is shown again the next time this
 					// player enters the lobby.
@@ -403,26 +397,6 @@ public final class WorldSpawnProtection {
 	 * player standing in the lobby, so a single tick-side check covers them all.
 	 * The open is delayed a little so it lands after the deferred lobby teleport.
 	 */
-	private void maybeOpenWorldPicker(ServerPlayer player, long serverTick) {
-		if (player == null) return;
-		UUID uuid = player.getUUID();
-		if (lobbyPickerShown.contains(uuid)) return;
-		Long due = lobbyPickerDue.get(uuid);
-		if (due == null) {
-			lobbyPickerDue.put(uuid, serverTick + LOBBY_PICKER_DELAY_TICKS);
-			return;
-		}
-		if (serverTick < due) return;
-		lobbyPickerDue.remove(uuid);
-		lobbyPickerShown.add(uuid);
-		// Never fight a menu the player already has open.
-		if (player.hasContainerOpen()) return;
-		var mod = ClaimMap.instance();
-		var wm = mod == null ? null : mod.worldManager();
-		var config = mod == null ? null : mod.config();
-		if (wm == null || config == null || !wm.hasLobbyWorld()) return;
-		studio.timeandtime.claimmap.world.WorldSelectGui.open(player, wm, config, "", 0);
-	}
 
 	/** Queues a lobby teleport after the player has been fully added to the server. */
 	private void scheduleLobbyTeleport(net.minecraft.server.MinecraftServer server, UUID uuid,
@@ -551,17 +525,9 @@ public final class WorldSpawnProtection {
 	 * and their members keep their protection everywhere.
 	 */
 	private static boolean stillProtectedHere(ServerPlayer player, net.minecraft.world.damagesource.DamageSource source) {
-		var mod = ClaimMap.instance();
-		var regions = mod == null ? null : mod.regions();
-		net.minecraft.world.level.Level level = player.level();
-		if (regions == null || level == null || !RegionManager.isClaimableWorld(level)) return true;
-		RegionManager.CellData cell = regions.get(regions.cellIdAt(level, player.getBlockX(), player.getBlockZ()));
-		boolean hasAccess = cell != null && cell.hasAccess(player.getUUID().toString());
-		boolean hostile = source.getEntity() instanceof net.minecraft.world.entity.monster.Monster
-				|| source.getDirectEntity() instanceof net.minecraft.world.entity.monster.Monster;
-		boolean fromPlayer = source.getEntity() instanceof ServerPlayer;
-		return studio.timeandtime.claimmap.claimintrusion.ClaimIntrusionPolicy.protectionStillApplies(
-				true, cell != null, hasAccess, hostile, fromPlayer);
+		// There are no claims to carve an exception for any more: the join
+		// protection covers the player for its whole window.
+		return true;
 	}
 
 	public void clearProtection(ServerPlayer player) {

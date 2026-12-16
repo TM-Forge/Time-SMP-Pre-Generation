@@ -103,4 +103,16 @@ class DynamicDistanceManagerTest {
 		assertEquals(4, step.sim());
 		assertFalse(step.dropped());
 	}
+
+	@Test
+	void viewCeilingShrinksWithPlayerCount() {
+		assertEquals(12, DynamicDistanceManager.capForPlayers(1));
+		assertEquals(12, DynamicDistanceManager.capForPlayers(5));
+		assertEquals(10, DynamicDistanceManager.capForPlayers(6));
+		assertEquals(10, DynamicDistanceManager.capForPlayers(12));
+		assertEquals(8, DynamicDistanceManager.capForPlayers(13));
+		assertEquals(8, DynamicDistanceManager.capForPlayers(24));
+		assertEquals(6, DynamicDistanceManager.capForPlayers(25));
+		assertEquals(6, DynamicDistanceManager.capForPlayers(80));
+	}
 }
