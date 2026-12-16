@@ -15,9 +15,9 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.TimeUnit;
 
 /**
- * Combat tagging (combat-log). A player who takes real damage (PvP, mob or
- * environment) while in Survival/Adventure is "in combat" for
- * {@link ClaimMapConfig#combatTagSeconds} seconds. While tagged, leaving the
+ * Combat tagging (combat-log). A player who takes real damage in Survival or
+ * Adventure is "in combat" for {@link ClaimMapConfig#combatTagSeconds} seconds —
+ * by default only when another player hit them ({@code combatTagPvpOnly}). While tagged, leaving the
  * fight — disconnecting, or changing dimension (which covers {@code /home},
  * {@code /tpa}, the world commands and nether/end portals) — kills them.
  */
@@ -39,6 +39,17 @@ public final class CombatTagManager {
 
 	private long durationMs() {
 		return Math.max(1, config.combatTagSeconds) * 1000L;
+	}
+
+	/**
+	 * Whether damage from this source should tag the victim. With
+	 * {@link ClaimMapConfig#combatTagPvpOnly} (the default) only another player's
+	 * hit counts, so a creeper or a fall never puts anyone in combat.
+	 */
+	public boolean shouldTag(net.minecraft.world.damagesource.DamageSource source) {
+		if (!enabled() || source == null) return false;
+		if (!config.combatTagPvpOnly) return true;
+		return source.getEntity() instanceof ServerPlayer;
 	}
 
 	/** True while {@code player} is tagged. */
