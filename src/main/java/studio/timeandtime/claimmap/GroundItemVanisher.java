@@ -19,11 +19,22 @@ import net.minecraft.world.entity.item.ItemEntity;
  *       before any player can pick it up.</li>
  * </ol>
  *
- * <p>The tag persists because vanilla saves {@code Tags} with the entity, and
- * the unload callback runs before the chunk is serialised. Items in chunks that
- * are never loaded keep the tag on disk and vanish the first time somebody
- * walks past — which is exactly when they would otherwise have reappeared. No
- * chunk is loaded on their behalf.</p>
+ * <p>The tag reaches the disk because of ordering, not luck. A chunk leaves
+ * memory in two steps: the holder is demoted first
+ * ({@code ChunkHolder.demoteFullChunk} → {@code PersistentEntitySectionManager
+ * .updateChunkStatus}), which drops the entity's visibility and fires
+ * tracking-end — this is where {@link #TAG} is attached — and only later does
+ * the chunk reach {@code processChunkUnload}, which serialises the entities and
+ * writes {@code Tags} to the region file. So the tag is the same NBT the save
+ * writes out. (The reverse path, {@code processChunkUnload}'s own
+ * {@code setRemoved}, runs after the save and is not what makes this work —
+ * that is why marking must happen at demotion.)</p>
+ *
+ * <p>Items in chunks that are never loaded keep the tag on disk and vanish the
+ * first time somebody walks past — which is exactly when they would otherwise
+ * have reappeared. No chunk is loaded on their behalf. The refusal is permanent
+ * for that entity: {@code processPendingLoads} marks the chunk loaded whether
+ * or not the callback cancelled, so the item is not read again.</p>
  *
  * <p>Only {@link ItemEntity} is touched: players, animals, vehicles and
  * containers are never marked and never refused.</p>
