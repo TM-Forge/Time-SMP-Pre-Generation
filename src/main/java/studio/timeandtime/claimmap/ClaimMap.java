@@ -129,6 +129,15 @@ public class ClaimMap implements ModInitializer {
 		return staticEvents;
 	}
 
+	/**
+	 * Applies config keys that are bound to a running socket or thread, which a
+	 * plain {@code config.load()} cannot move. Called by {@code /timesmp reload}
+	 * so an owner who edits {@code statusWebPort} sees the dashboard follow.
+	 */
+	public void reloadRuntimeParts() {
+		if (statusHttpServer != null) statusHttpServer.restartIfChanged();
+	}
+
 	/** Order/auction notification feed behind the web dashboard. */
 	public static studio.timeandtime.claimmap.status.BoardFeed feed() {
 		return staticFeed;
