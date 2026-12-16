@@ -186,6 +186,30 @@ public final class ClaimMapConfig {
 	public int loginQueueNoticeSeconds = 10;
 	/** Give up after this long in the queue; 0 = wait forever. */
 	public int loginQueueWaitMinutes = 30;
+	/**
+	 * Soft cap for the silverfish an {@code Infested} effect spawns. Killing the
+	 * excess would delete the player's XP, so spawns are throttled instead: full
+	 * speed below {@link #silverfishSoftCap}, slowing until
+	 * {@link #silverfishSoftCapHard}, refused at or above it.
+	 */
+	public boolean silverfishSoftCapEnabled = true;
+	/** Swarm size (silverfish within {@link #silverfishSoftCapRadius}) where throttling starts. */
+	public int silverfishSoftCap = 48;
+	/** Swarm size where the spawn batch is refused until players collect the swarm. */
+	public int silverfishSoftCapHard = 64;
+	/** Half-width in blocks of the box a swarm is counted in. */
+	public int silverfishSoftCapRadius = 16;
+	/** Re-count a player's swarm every this many ticks; the cap never scans per hit. */
+	public int silverfishSoftCapSampleTicks = 20;
+	/** Average tick time (ms) at which a slow server throttles infested spawns; 0 disables. */
+	public int silverfishSoftCapMspt = 45;
+	/** Duel arena ({@code /duel}): challenge, random find arena, 60s winner loot window. */
+	public boolean duelEnabled = true;
+	public int duelReturnCountdownSeconds = 60;
+	public int duelChallengeTimeoutSeconds = 120;
+	/** A creeper targeting a claim owner may break blocks inside that owner's claim. */
+	public boolean creeperBreaksOwnClaim = true;
+
 	/** Send resource pack push packet to connecting players automatically. */
 	public boolean resourcePackAutoPush = true;
 	public String resourcePackUrl = "https://github.com/TimeAndTimeStudio/Mod/releases/download/openworld-latest/resourcepack.zip";
@@ -565,6 +589,13 @@ public final class ClaimMapConfig {
 		loginQueueMaxPlayers = getInt("loginQueueMaxPlayers", loginQueueMaxPlayers, 0, 10_000);
 		loginQueueNoticeSeconds = getInt("loginQueueNoticeSeconds", loginQueueNoticeSeconds, 3, 300);
 		loginQueueWaitMinutes = getInt("loginQueueWaitMinutes", loginQueueWaitMinutes, 0, 10_080);
+		silverfishSoftCapEnabled = getBool("silverfishSoftCapEnabled", silverfishSoftCapEnabled);
+		silverfishSoftCap = getInt("silverfishSoftCap", silverfishSoftCap, 1, 2000);
+		silverfishSoftCapHard = getInt("silverfishSoftCapHard", silverfishSoftCapHard, 2, 4000);
+		if (silverfishSoftCapHard <= silverfishSoftCap) silverfishSoftCapHard = silverfishSoftCap + 1;
+		silverfishSoftCapRadius = getInt("silverfishSoftCapRadius", silverfishSoftCapRadius, 4, 128);
+		silverfishSoftCapSampleTicks = getInt("silverfishSoftCapSampleTicks", silverfishSoftCapSampleTicks, 20, 1200);
+		silverfishSoftCapMspt = getInt("silverfishSoftCapMspt", silverfishSoftCapMspt, 0, 1000);
 		itemClearWarnings = props.getProperty("itemClearWarnings", itemClearWarnings).trim();
 		itemClearMessage = props.getProperty("itemClearMessage", itemClearMessage);
 		if (itemClearMessage == null || itemClearMessage.isBlank()) {
@@ -702,6 +733,8 @@ public final class ClaimMapConfig {
 				"handPriceActionbarEnabled", "handPriceActionbarSeconds", "handPriceActionbarShowSeconds",
 				"combatTagEnabled", "combatTagPvpOnly", "combatTagSeconds",
 				"loginQueueEnabled", "loginQueueMaxPlayers", "loginQueueNoticeSeconds", "loginQueueWaitMinutes",
+				"silverfishSoftCapEnabled", "silverfishSoftCap", "silverfishSoftCapHard",
+				"silverfishSoftCapRadius", "silverfishSoftCapSampleTicks", "silverfishSoftCapMspt",
 				"statusWebEnabled", "statusWebBind", "statusWebPort", "statusWebToken",
 				"statusWebWriteRatePerSec",
 				"statusWebAllowCidrs",
@@ -799,6 +832,12 @@ public final class ClaimMapConfig {
 					case "loginQueueMaxPlayers" -> Integer.toString(loginQueueMaxPlayers);
 					case "loginQueueNoticeSeconds" -> Integer.toString(loginQueueNoticeSeconds);
 					case "loginQueueWaitMinutes" -> Integer.toString(loginQueueWaitMinutes);
+					case "silverfishSoftCapEnabled" -> Boolean.toString(silverfishSoftCapEnabled);
+					case "silverfishSoftCap" -> Integer.toString(silverfishSoftCap);
+					case "silverfishSoftCapHard" -> Integer.toString(silverfishSoftCapHard);
+					case "silverfishSoftCapRadius" -> Integer.toString(silverfishSoftCapRadius);
+					case "silverfishSoftCapSampleTicks" -> Integer.toString(silverfishSoftCapSampleTicks);
+					case "silverfishSoftCapMspt" -> Integer.toString(silverfishSoftCapMspt);
 					case "resourcePackAutoPush" -> Boolean.toString(resourcePackAutoPush);
 					case "resourcePackUrl" -> resourcePackUrl;
 					case "resourcePackHash" -> resourcePackHash;
@@ -952,6 +991,12 @@ public final class ClaimMapConfig {
 		props.setProperty("combatTagEnabled", Boolean.toString(combatTagEnabled));
 		props.setProperty("combatTagPvpOnly", Boolean.toString(combatTagPvpOnly));
 		props.setProperty("combatTagSeconds", Integer.toString(combatTagSeconds));
+		props.setProperty("silverfishSoftCapEnabled", Boolean.toString(silverfishSoftCapEnabled));
+		props.setProperty("silverfishSoftCap", Integer.toString(silverfishSoftCap));
+		props.setProperty("silverfishSoftCapHard", Integer.toString(silverfishSoftCapHard));
+		props.setProperty("silverfishSoftCapRadius", Integer.toString(silverfishSoftCapRadius));
+		props.setProperty("silverfishSoftCapSampleTicks", Integer.toString(silverfishSoftCapSampleTicks));
+		props.setProperty("silverfishSoftCapMspt", Integer.toString(silverfishSoftCapMspt));
 		props.setProperty("statusWebEnabled", Boolean.toString(statusWebEnabled));
 		props.setProperty("statusWebBind", statusWebBind);
 		props.setProperty("statusWebPort", Integer.toString(statusWebPort));

@@ -110,6 +110,16 @@ public class ClaimMap implements ModInitializer {
 			new studio.timeandtime.claimmap.perf.DynamicDistanceManager();
 	private static final studio.timeandtime.claimmap.perf.ClumpOptimizer clumpOptimizer =
 			new studio.timeandtime.claimmap.perf.ClumpOptimizer();
+	private static final studio.timeandtime.claimmap.perf.SilverfishSoftCap silverfishCap =
+			new studio.timeandtime.claimmap.perf.SilverfishSoftCap();
+
+	/**
+	 * Soft cap shared with the {@code Infested} mixin. Static because the mixin
+	 * runs outside the manager object and has no instance to talk to.
+	 */
+	public static studio.timeandtime.claimmap.perf.SilverfishSoftCap silverfishCap() {
+		return silverfishCap;
+	}
 
 	public static ClaimMapConfig activeConfig() {
 		return staticConfig;

@@ -29,7 +29,8 @@
 		"JoinLeaveColorMixin",
 		"BlockPlaceCountMixin",
 		"PlayerListFullRelayMixin",
-		"SleepNoSkipMixin"
+		"SleepNoSkipMixin",
+		"InfestedSpawnCapMixin"
 	],
 	"injectors": {
 		"defaultRequire": 1
