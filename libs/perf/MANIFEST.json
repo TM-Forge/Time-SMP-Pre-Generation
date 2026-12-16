@@ -1,0 +1,112 @@
+{
+  "purpose": "Performance mods bundled Jar-in-Jar inside timesmp.jar (libs/perf/*.jar).",
+  "minecraft": "26.3",
+  "updated": "2026-12-16",
+  "howToUpdate": "Replace the jar in libs/perf/, run `python3 tools/perf-manifest.py` to refresh this file, then `./gradlew build`. The build fails if a jar here is not listed, if a listed file is missing, or if a sha256/version differs from this file.",
+  "mods": [
+    {
+      "id": "resourcefulconfig",
+      "version": "6.0.2",
+      "file": "ResourcefulConfig-6.0.2.jar",
+      "sha256": "88ee9fe629e0dfe77306907634e6e8ada164a1a20ff1e2f03968421ea68777d1",
+      "bytes": 444092,
+      "environment": "*"
+    },
+    {
+      "id": "scalablelux",
+      "version": "0.3.0-alpha.0.7+26.3",
+      "file": "ScalableLux-fabric-mc26.3-0.3.0-alpha.0.7-all.jar",
+      "sha256": "d9f1f3d07fb6b62203e2105a33da9624776e88d50864dc6c43dcc1cac1e0f0ab",
+      "bytes": 192490,
+      "environment": "*"
+    },
+    {
+      "id": "alternate-current",
+      "version": "1.9.0",
+      "file": "alternate-current-mc26.3-1.9.0.jar",
+      "sha256": "5cef09f286936bbac1cbf173d11ce4b9dbe6278cee8bd8a347a87a2782c45d41",
+      "bytes": 52230,
+      "environment": "*"
+    },
+    {
+      "id": "c2me",
+      "version": "0.4.2-alpha.0.126+26.3",
+      "file": "c2me-fabric-mc26.3-0.4.2-alpha.0.126.jar",
+      "sha256": "1e86ebcb7faf27103d1b7dc796c0b1254c0e9fa896789a746e156ce16fa01afe",
+      "bytes": 4706917,
+      "environment": "*"
+    },
+    {
+      "id": "ferritecore",
+      "version": "9.0.0",
+      "file": "ferritecore-9.0.0-fabric.jar",
+      "sha256": "213966c72ed967acc7392beb28a866fba301ff56b9976c2e7801c2db7de6bf22",
+      "bytes": 72677,
+      "environment": "*"
+    },
+    {
+      "id": "krypton",
+      "version": "0.3.2",
+      "file": "krypton-0.3.2.jar",
+      "sha256": "0b4a648b9c2f048247f849712aff58b2bac5b27b60c0072bb6bf493ad8b79fef",
+      "bytes": 268849,
+      "environment": "*"
+    },
+    {
+      "id": "lithium",
+      "version": "0.26.4+mc26.3",
+      "file": "lithium-fabric-0.26.4+mc26.3.jar",
+      "sha256": "d4677707fd539d778382deaaea4a466243a81062432ee85f8d62a0eedb49f114",
+      "bytes": 921530,
+      "environment": "*"
+    },
+    {
+      "id": "modernfix",
+      "version": "5.27.20-build.2",
+      "file": "modernfix-5.27.20-build.2.jar",
+      "sha256": "f340fff04132ae9b60eae494d2de4cd177d436da8c0e525d6bd8f5b15ed141b5",
+      "bytes": 1168784,
+      "environment": "*"
+    },
+    {
+      "id": "servercore",
+      "version": "1.5.21+26.3",
+      "file": "servercore-fabric-1.5.21+26.3.jar",
+      "sha256": "f5dd290ff50f69a24b5ca73e9e8b444210d171c8ae0df3eff2b2f5d0c5e73d14",
+      "bytes": 899475,
+      "environment": "*"
+    },
+    {
+      "id": "structure_layout_optimizer",
+      "version": "1.1.5+26.3-fabric",
+      "file": "structure_layout_optimizer-1.1.5+26.3-fabric.jar",
+      "sha256": "1fbc73b8ee693a1f0973d70bd61b0dd461221ff25831d81d92b557296267c0e2",
+      "bytes": 103483,
+      "environment": "*"
+    },
+    {
+      "id": "vmp",
+      "version": "0.2.0+beta.7.238+26.3",
+      "file": "vmp-fabric-mc26.3-0.2.0+beta.7.238-all.jar",
+      "sha256": "cd36d2943458042e7be1d1ac04e50c2275a01a713ca891bd45294e9225689a0a",
+      "bytes": 409480,
+      "environment": "*"
+    },
+    {
+      "id": "zconfig",
+      "version": "1.0.0+26.x",
+      "file": "zconfig-1.0.0+26.x.jar",
+      "sha256": "b48151a35cc495bcb612a3c400770cdce5b4ad1302e072407acacd34a765ebe8",
+      "bytes": 405423,
+      "environment": "*"
+    },
+    {
+      "id": "zfastnoise",
+      "version": "1.1.3+26.3",
+      "file": "zfastnoise-1.1.3+26.3.jar",
+      "sha256": "64166cf36c11cdba311a9a043b9fbd4f4b26960f455ae8bbaedd40eae3c7a417",
+      "bytes": 47956,
+      "environment": "*"
+    }
+  ]
+}
