@@ -494,6 +494,7 @@ public class ClaimMap implements ModInitializer {
 		spawnProtection = new WorldSpawnProtection(config.dataDir());
 		spawnProtection.register();
 		groundItemCleaner = new GroundItemCleaner(config);
+		new GroundItemVanisher(config).register();
 		authGate.registerHooks();
 
 		statusActivity = new PlayerActivityTracker(config);

@@ -38,7 +38,7 @@ public final class PlayerMarket {
 
 	public enum Result {
 		OK, NOT_FOUND, CLOSED, OWN_LISTING, LIMIT_REACHED, INSUFFICIENT, FROZEN,
-		DISABLED, IO_ERROR, BAD_REQUEST, FORBIDDEN
+		DISABLED, IO_ERROR, BAD_REQUEST, FORBIDDEN, CANCEL_TOO_EARLY
 	}
 
 	public static final class Listing {
@@ -316,12 +316,25 @@ public final class PlayerMarket {
 			if (l == null) return Result.NOT_FOUND;
 			if (!l.isActive()) return Result.CLOSED;
 			if (!admin && !l.seller.equals(actor.toString())) return Result.FORBIDDEN;
+			// Listing and pulling back at once parks the item in /mail for free;
+			// owners wait out the lock, admins do not.
+			if (!admin && cancelLockRemainingMs(l) > 0) return Result.CANCEL_TOO_EARLY;
 			l.status = CANCELLED;
 			l.closedAt = now.getAsLong();
 			deliver(l, UUID.fromString(l.seller));
 			save();
 			return Result.OK;
 		}
+	}
+
+	/**
+	 * Milliseconds an owner must still wait before a cancel is allowed; {@code 0}
+	 * when the lock expired or is disabled. Admins bypass this.
+	 */
+	public long cancelLockRemainingMs(Listing l) {
+		if (l == null || cfg.marketCancelLockSeconds <= 0) return 0L;
+		long unlockAt = l.createdAt + cfg.marketCancelLockSeconds * 1000L;
+		return Math.max(0L, unlockAt - now.getAsLong());
 	}
 
 	private boolean deliver(Listing l, UUID to) {
