@@ -1,132 +1,161 @@
-# ระบบทั้งหมดในม็อด Time SMP
+# ระบบทั้งหมด แยกตามแบรนด์ (Time SMP)
 
-สองแบรนด์ใช้ฐานโค้ดเดียวกัน (`src/main/java/studio/timeandtime/claimmap`) ต่างกันที่ระบบที่ถอด/เพิ่ม
-ตารางนี้คือที่เดียวที่ใช้ดูว่าแบรนด์ไหนมีอะไร
+สองแบรนด์ใช้ฐานโค้ดเดียวกัน (`src/main/java/studio/timeandtime/claimmap`) ต่างกันที่ระบบที่ถอด/เพิ่ม — ตารางนี้คือที่เดียวที่ใช้ดูว่าแบรนด์ไหนมีอะไร ทุกแถวตรวจกับโค้ดจริงแล้ว
 
 - **main** = `timesmp.jar` (รีลีส `latest`) — เซิร์ฟเวอร์ที่รันในเครื่องนี้
 - **openworld** = `timesmp-openworld.jar` (รีลีส `openworld-latest`) — ไม่ได้ติดตั้งบนเครื่องนี้
 
-## สรุปตัวเลข
-
 | | main | openworld |
 |---|---|---|
 | ไฟล์ Java (`src/main`) | 178 | 152 |
-| คำสั่งที่ลงทะเบียน (ไม่ซ้ำ) | 78 | 69 |
+| คำสั่งระดับบนสุด (top-level) | 29 | 24 |
+| คำสั่งย่อยทั้งหมด (`literal` ไม่ซ้ำ) | 78 | 69 |
+| ไฟล์ Mixin | 32 | 28 |
 | เทสต์ | 390 | 356 |
 
-## ระบบที่มีทั้งสองแบรนด์
+`✓` = มีในแบรนด์นั้น · `—` = ไม่มี
 
-### เศรษฐกิจ
-| ระบบ | คำสั่ง / ที่ใช้ | คลาสหลัก |
-|---|---|---|
-| เงินและบัญชี (login ด้วยรหัส, PBKDF2) | `/money` `/pay` `/auth` | `EconomyManager` `AccountManager` `PasswordHasher` |
-| ตลาดผู้เล่น (ตั้งขาย/ซื้อ) | `/ah` `/buy` `/cancel` | `PlayerMarket` `BuyGui` |
-| ประมูลที่ดิน (มีค่าธรรมเนียม, anti-snipe, ล็อก 1 ชม.) | `/ah` (แท็บประมูล) | `AuctionManager` `AuctionGui` |
-| ออเดอร์ซื้อ/ขาย (order board) | `/order` | `OrderManager` `OrderGui` |
-| ร้านค้าเซิร์ฟเวอร์ | `/shop` ผ่าน GUI | `ShopManager` `SellGui` `PriceGui` |
-| ราคาไดนามิก + ประวัติราคา | `/price` | `PriceService` `PriceHistoryStore` `PriceMath` |
-| ส่งของ/คลังส่วนตัว | `/warehouse` | `ServerWarehouse` `WarehouseShop` `PlayerItemStore` |
-| กล่องจดหมาย (ของคืนจากการยกเลิก) | `/mail` | `MailboxManager` `MailGui` |
-| ค่าธรรมเนียม/รายงานรายได้ | หน้าเว็บ `/economy` `/fees` | `IncomeReport` `PlayerLedgerReport` |
+## เศรษฐกิจ
 
-### ที่อยู่อาศัยและการเดินทาง
-| ระบบ | คำสั่ง | คลาสหลัก |
-|---|---|---|
-| บ้าน (มีค่าซื้อเพิ่มตามจำนวน) | `/sethome` `/home` `/delhome` | `HomeManager` `HomeGui` |
-| วาร์ปหาผู้เล่น | `/tpa` `/tpaccept` `/tpdeny` `/tpacancel` | `TeleportManager` `TpaGui` |
-| สถานที่ตายครั้งล่าสุด | `/death` `/deaths` | `LastDeathStore` |
-| หลายโลก / หลายมิติ + ป้ายชื่อโลก | — | `WorldManager` `WorldDefinition` `WorldLabels` |
-| โลก `find` (โหลดโดย `setup.sh` จากรีลีส `findmap`) | มี | ไม่มี (ถ้ามีจะถูกลบ) |
+| ระบบ | main | openworld | ที่ใช้ |
+|---|:---:|:---:|---|
+| เงิน/บัญชี + ล็อกอินด้วยรหัส (PBKDF2) | ✓ | ✓ | `/money` `/pay` `/auth` |
+| ตลาดผู้เล่น (ตั้งขาย/ซื้อ) | ✓ | ✓ | `/ah` `/buy` |
+| ประมูลโฉนดที่ดิน (`/ah cell`) | ✓ | — | `/claim at` |
+| ล็อก 1 ชม. ก่อนยกเลิกประมูล/ตลาด | ✓ | ✓ | `marketCancelLockSeconds` |
+| ออเดอร์ซื้อ/ขาย (order board) | ✓ | ✓ | `/order` |
+| ร้านค้าเซิร์ฟเวอร์ / ราคากลาง | ✓ | ✓ | `/price` → GUI |
+| คลังสินค้าเซิร์ฟเวอร์ | ✓ | ✓ | GUI จาก `/price` / `/buy` |
+| กล่องจดหมาย (ไอเท็มคืนจากการยกเลิก) | ✓ | ✓ | `/mail` |
+| รายงานรายได้/ค่าธรรมเนียมบนเว็บ | ✓ | ✓ | `/economy` `/fees` |
 
-### ผู้เล่นและสังคม
-| ระบบ | คำสั่ง / ที่ใช้ | คลาสหลัก |
-|---|---|---|
-| อันดับ/ป้ายชื่อ/แท็บ | `/sb` | `ScoreboardGui` `TabListManager` `ActionBar` |
-| เวลาเล่นและกิจกรรม | `/playtime` | `PlaytimeStore` `PlayerActivityTracker` |
-| สถิติการขุด/วาง/คราฟต์/ตกปลา/ค้า | `/mined` `/placed` `/crafted` `/fish` `/traded` | `PlacedTracker` `SalesTracker` `PurchaseTracker` |
-| สกิน | `/skin` | `SkinUrlGuard` `skin/` |
-| ช่วยเหลือ / รายการคำสั่ง | `/help` `/timesmp` | `HelpGui` `ClaimCommands` |
-| แจ้งเตือนแบบ dialog | — | `KickNotices` `NotifySounds` |
-| ระบบล็อกอิน/กันบอท | — | `AuthGate` `CommandFilter` |
+## ที่อยู่อาศัยและการเดินทาง
 
-### ประสิทธิภาพ
-| ระบบ | ที่ใช้ | คลาสหลัก |
-|---|---|---|
-| รวม XP orb | อัตโนมัติ | `ClumpOptimizer` |
-| ลด view distance เมื่อ mspt สูง | `dynamicDistance*` | `DynamicDistanceManager` |
-| เพดานซิลเวอร์ฟิชแบบไม่ฆ่า | `silverfishSoftCap*` | `SilverfishSoftCap` |
-| โหลดม็อดประสิทธิภาพ 13 ตัว | ฝังใน jar | ดู [PERF_MODS.md](PERF_MODS.md) |
+| ระบบ | main | openworld | ที่ใช้ |
+|---|:---:|:---:|---|
+| บ้าน 5 ช่อง (ช่องแรกฟรี) | ✓ | ✓ | `/sethome` `/home` `/delhome` |
+| ราคาบ้านแยกตามมิติ (overworld/nether/end) | ✓ | ✓ | `HomeManager.costsFor` |
+| วาร์ปหาผู้เล่น | ✓ | ✓ | `/tpa` `/tpaccept` `/tpdeny` `/tpacancel` |
+| จุดตายครั้งล่าสุด | ✓ | ✓ | `/death` `/deaths` |
+| หลายโลก / หลายมิติ + ป้ายชื่อโลก | ✓ | ✓ | `/main` `/travel` |
+| เลือกโลกผ่าน GUI | ✓ | — | `/wo` |
+| โลก `find` (โหลดโดย `setup.sh` จากรีลีส `findmap`) | ✓ | — | `/wo` → find |
+| สนาม End (EndArena) | ✓ | — | `world/EndArenaManager` |
 
-### ของตกพื้น
-| ระบบ | ที่ใช้ | คลาสหลัก |
-|---|---|---|
-| ล้างของทุก 30 นาที (เฉพาะ chunk ที่โหลด) | `itemClear*` | `GroundItemCleaner` |
-| ของหายเมื่อ chunk ถูกโหลดใหม่ | `itemVanishOnReturn` | `GroundItemVanisher` |
+## ผู้เล่นและสังคม
 
-### โลกและสภาพแวดล้อม
-| ระบบ | ที่ใช้ | คลาสหลัก |
-|---|---|---|
-| เวลาจริง / อากาศจริง | `lobbyRealTime`, `lobbyWeather*` | `RealWorldSync` `GameClock` |
-| นาฬิกาโลก + งานตามเวลา | `/time` | `GameClock` `WorldConfig` |
-| สำรองโลกอัตโนมัติ | — | `WorldBackupManager` |
-| สร้างโลกล่วงหน้า (pregen) | `/pregen` | `PregenManager` `RegionChunkChecker` |
-| รีสตาร์ทเซิร์ฟเวอร์ตามเวลา | `autoRestart*` | `AutoRestartScheduler` |
-| โหลด/บันทึกโลกที่ไม่ได้ใช้ | `worldIdleUnloadSeconds` | `WorldScanner` `WorldState` |
+| ระบบ | main | openworld | ที่ใช้ |
+|---|:---:|:---:|---|
+| อันดับ/ป้ายชื่อ/แท็บลิสต์ | ✓ | ✓ | `/sb` |
+| เวลาเล่นและกิจกรรม | ✓ | ✓ | `/playtime` |
+| สถิติ ขุด/วาง/คราฟต์/ตกปลา/ค้า | ✓ | ✓ | `/mined` `/placed` `/crafted` `/fish` `/traded` |
+| สกิน | ✓ | ✓ | `/skin` |
+| เมนูช่วยเหลือ | ✓ | ✓ | `/help` `/timesmp` |
+| แจ้งเตือนแบบ dialog | ✓ | ✓ | `KickNotices` |
+| กันบอท/กรองคำสั่ง | ✓ | ✓ | `CommandFilter` |
 
-### Discord
-| ระบบ | ที่ใช้ | คลาสหลัก |
-|---|---|---|
-| บอท Discord (คำสั่ง, ประกาศ) | `discord*` | `DiscordBridge` `DiscordGateway` `DiscordRest` |
-| กระดานประมูล/ออเดอร์ลง Discord | — | `AuctionBoardDiscord` `OrderBoardDiscord` |
-| ผูกบัญชีเกมกับ Discord | `/link` | `LinkManager` |
+## เขตที่ดิน (เฉพาะ main)
 
-### หน้าเว็บสถานะ (read-only)
-| ระบบ | ที่ใช้ | คลาสหลัก |
-|---|---|---|
-| เว็บ `:8010` (ตั้งพอร์ตได้, ย้ายพอร์ตตอน reload ได้) | `statusWeb*` | `StatusHttpServer` `StatusJson` |
-| เก็บสถิติย้อนหลัง + CSV | `statusHistory*` | `StatusHistoryStore` `StatusCsv` |
-| ตรวจอัปเดตม็อดผ่าน Modrinth | `statusModrinth*` | `ModrinthUpdater` |
-| ดูม็อดฝังใน jar | หน้า `/integrations` | `ModrinthUpdater.bundledJson()` |
-| อัปเดต timesmp.jar จากหน้าเว็บ | `statusModUpdate*` | `ModUpdateService` |
-| ไฟล์บันทึกการกระทำ (audit) | หน้า `/admin` | `AuditLog` |
-| วัดไฟ/CPU จากข้อมูลจริง | `statusPower*` | `EnergyMeter` `PowerModel` `HostMetrics` |
+| ระบบ | main | openworld | ที่ใช้ |
+|---|:---:|:---:|---|
+| เขต 500×500 ช่อง (จอง/ซื้อ) | ✓ | — | `/map` `/claim` |
+| ดูว่าเรายืนช่องไหน | ✓ | — | `/here` |
+| เพิ่ม/ลบสมาชิกในเขต | ✓ | — | `/claim add` `/claim remove` |
+| โอนกรรมสิทธิ์ | ✓ | — | `/claim tf` |
+| วาร์ปไปยังเขต | ✓ | — | `/claim tp` |
+| นำโฉนดขึ้นประมูล | ✓ | — | `/claim at` |
+| ราคาที่ดินตามทำเล | ✓ | — | `LandPriceService` |
+| เปิด/ปิด PvP รายเขต | ✓ | — | `/pvp` |
+| สิทธิ์สร้าง/ทำลายในเขต | ✓ | — | `Protection` |
+| ล็อกม้า/พาหนะในเขต | ✓ | — | `ClaimRideGuard` `ClaimRidePolicy` |
+| กันการบุกรุกเขต | ✓ | — | `claimintrusion/ClaimIntrusionPolicy` |
+| ป้องกันฟาร์มในเขต | ✓ | — | `FarmProtectionPolicy` |
+| ประกาศเจ้าของเขต | ✓ | — | `ZoneAnnouncer` |
+| ประมูลโฉนด (`AuctionManager` อ้าง RegionManager) | ✓ | — | `/ah cell` |
 
-### ระบบป้องกันและกฎ
-| ระบบ | ที่ใช้ | คลาสหลัก |
-|---|---|---|
-| แท็กการต่อสู้ (กันหนีกลางไฟต์) | `combatTag*` | `CombatTagManager` |
-| กฎการฆ่า/ของรางวัล | — | `CombatKillPolicy` |
-| กันโพรแทกต์พื้นที่ spawn | — | `WorldSpawnProtection` |
-| ล็อกประตู/nether ตามโลก | — | `PortalGate` `PortalRouting` `PortalReturn` |
+## การต่อสู้
 
-## ระบบที่มีเฉพาะ main
+| ระบบ | main | openworld | ที่ใช้ |
+|---|:---:|:---:|---|
+| แท็กการต่อสู้ (กันหนีกลางไฟต์) | ✓ | ✓ | `CombatTagManager` |
+| กฎการฆ่า/ของรางวัล | ✓ | ✓ | `CombatKillPolicy` |
+| ดูเอลตัวต่อตัว | ✓ | — | `/duel` `/pl` (สนามอยู่ใน `find`) |
+| พอร์ทัล Nether/End | ✓ | — | `PortalGate` `PortalRouting` `PortalReturn` |
+| บังคับพอร์ทัล End ในโลกหลัก | ✓ | — | `mixin/EndPortalBlockMixin` |
+| ล็อกพอร์ทัลตามโลก | ✓ | — | `mixin/PortalGateMixin` |
 
-ระบบที่ถอดออกจาก openworld เพราะเป็นเซิร์ฟเวอร์เปิด ไม่มีการจองที่ดิน
+## ประสิทธิภาพ
 
-| ระบบ | คำสั่ง | คลาสหลัก |
-|---|---|---|
-| เขตที่ดิน 500×500 ช่อง (จอง/ซื้อ/โอน/เพิ่มเพื่อน) | `/map` `/claim` `/here` `/cell` | `RegionManager` `ClaimMapGui` `ClaimListGui` `ClaimMembersGui` `ZoneAnnouncer` |
-| กฎการป้องกันเขต (PvP, สิทธิ์สร้าง/ทำลาย) | `/pvp` | `Protection` `ClaimRideGuard` `ClaimRidePolicy` |
-| ราคาที่ดินตามทำเล | `/claim at` | `LandPriceService` |
-| ระบบต่อสู้ตัวต่อตัว | `/duel` | `duel/DuelManager` `DuelGui` `DuelCommands` |
-| รูปภาพ/แผนที่ศิลปะ | `/image` | `image/ImageStore` `MapArtConverter` `ImageCommands` |
-| กันการบุกรุกเขต | — | `claimintrusion/ClaimIntrusionPolicy` |
-| ป้องกันฟาร์มในเขต | — | `FarmProtectionPolicy` |
-| บังคับพอร์ทัล End ในโลกหลัก | — | `mixin/EndPortalBlockMixin` |
+| ระบบ | main | openworld | ที่ใช้ |
+|---|:---:|:---:|---|
+| รวม XP orb | ✓ | ✓ | `perf/ClumpOptimizer` |
+| ลด view distance เมื่อ mspt สูง | ✓ | ✓ | `perf/DynamicDistanceManager` |
+| เพดานซิลเวอร์ฟิชแบบไม่ฆ่า | ✓ | ✓ | `perf/SilverfishSoftCap` + `mixin/InfestedSpawnCapMixin` |
+| ม็อดประสิทธิภาพฝังใน jar (13 ตัว) | ✓ | ✓ | [PERF_MODS.md](PERF_MODS.md) |
 
-## ระบบที่มีเฉพาะ openworld
+## ของตกพื้น
 
-| ระบบ | คำสั่ง / ที่ใช้ | คลาสหลัก |
-|---|---|---|
-| คิวเข้าคิวเมื่อเต็ม (10 คน → คนต่อไปรอ ไม่ถูกเตะทิ้ง) | `/queue` | `LoginQueue` + `mixin/PlayerListFullRelayMixin` |
-| นอนแล้วข้ามคืนไม่ได้ (กันข้ามกลางวัน) | — | `mixin/SleepNoSkipMixin` |
+| ระบบ | main | openworld | ที่ใช้ |
+|---|:---:|:---:|---|
+| ล้างของทุก 30 นาที (chunk ที่โหลด) | ✓ | ✓ | `itemClear*` / `GroundItemCleaner` |
+| ของหายเมื่อ chunk ถูกโหลดใหม่ | ✓ | ✓ | `itemVanishOnReturn` / `GroundItemVanisher` |
 
-## ระบบที่ฝังในตัวม็อดแทนม็อดภายนอก
+## โลกและสภาพแวดล้อม
+
+| ระบบ | main | openworld | ที่ใช้ |
+|---|:---:|:---:|---|
+| เวลาจริง / อากาศจริง | ✓ | ✓ | `world/RealWorldSync` |
+| นาฬิกาโลก + งานตามเวลา | ✓ | ✓ | `/time` `world/GameClock` |
+| สำรองโลกอัตโนมัติ | ✓ | ✓ | `world/WorldBackupManager` |
+| สร้างโลกล่วงหน้า (pregen) | ✓ | ✓ | `/pregen` `world/PregenManager` |
+| รีสตาร์ทเซิร์ฟเวอร์ตามเวลา | ✓ | ✓ | `AutoRestartScheduler` |
+| โหลด/ปลดโหลดโลกที่ไม่ได้ใช้ | ✓ | ✓ | `worldIdleUnloadSeconds` `WorldScanner` |
+| กันโพรแทกต์พื้นที่ spawn | ✓ | ✓ | `WorldSpawnProtection` |
+| ตกแต่ง lobby | ✓ | ✓ | `LobbyDecorationGuard` `LobbyDecorPolicy` |
+| ระเบิดไม่ทำลายบล็อกใน lobby | ✓ | — | `mixin/ServerExplosionMixin` |
+| กันเหยียบฟาร์มแลนด์ | ✓ | — | `mixin/FarmlandTrampleMixin` |
+
+## Discord
+
+| ระบบ | main | openworld | ที่ใช้ |
+|---|:---:|:---:|---|
+| บอท Discord (คำสั่ง/ประกาศ) | ✓ | ✓ | `DiscordBridge` `DiscordGateway` `DiscordRest` |
+| กระดานประมูล/ออเดอร์ลง Discord | ✓ | ✓ | `AuctionBoardDiscord` `OrderBoardDiscord` |
+| ผูกบัญชีเกมกับ Discord | ✓ | ✓ | `LinkManager` (ผ่าน `AuthGate`) |
+
+## หน้าเว็บสถานะ (read-only)
+
+| ระบบ | main | openworld | ที่ใช้ |
+|---|:---:|:---:|---|
+| เว็บ `:8010` (ย้ายพอร์ตตอน reload ได้) | ✓ | ✓ | `status/StatusHttpServer` |
+| เก็บสถิติย้อนหลัง + CSV | ✓ | ✓ | `StatusHistoryStore` `StatusCsv` |
+| ตรวจอัปเดตม็อดผ่าน Modrinth | ✓ | ✓ | `ModrinthUpdater` |
+| แสดงม็อดที่ฝังใน jar | ✓ | ✓ | `/integrations` |
+| อัปเดต timesmp.jar จากหน้าเว็บ | ✓ | ✓ | `ModUpdateService` |
+| บันทึกการกระทำ (audit) | ✓ | ✓ | `AuditLog` |
+| วัดไฟ/CPU จากข้อมูลจริง | ✓ | ✓ | `EnergyMeter` `PowerModel` `HostMetrics` |
+
+## การเข้าถึงเซิร์ฟเวอร์
+
+| ระบบ | main | openworld | ที่ใช้ |
+|---|:---:|:---:|---|
+| คนที่ 11+ ถูกปฏิเสธ (`server_full`) | ✓ | — | ไม่มี `PlayerListFullRelayMixin` |
+| คิวเมื่อคนเต็ม (ไม่เตะทิ้ง) | — | ✓ | `/queue` `LoginQueue` + `mixin/PlayerListFullRelayMixin` |
+| นอนแล้วข้ามคืน (vanilla) | ✓ | — | ไม่มี mixin |
+| นอนแล้วข้ามคืนไม่ได้ | — | ✓ | `mixin/SleepNoSkipMixin` |
+
+## รูปภาพ/แผนที่ศิลปะ (เฉพาะ main)
+
+| ระบบ | main | openworld | ที่ใช้ |
+|---|:---:|:---:|---|
+| แปลงรูปเป็นแผนที่ | ✓ | — | `/img` (`image/ImageStore` `MapArtConverter`) |
+
+## ระบบที่ฝังในตัวม็อดแทนม็อดภายนอก (ทั้งสองแบรนด์)
 
 | เดิม | แทนด้วย | เหตุผล |
 |---|---|---|
 | Clumps | `perf/ClumpOptimizer` | คุมรัศมี/ค่าเองได้ ไม่ต้องพึ่งม็อดนอก |
-| mods/ modo.zip | `libs/perf/` 13 ม็อด | modo ส่งเวอร์ชันเก่ากว่าและซ้ำกับที่ฝังอยู่แล้ว |
+| `modo.zip` | `libs/perf/` 13 ม็อด | modo ส่งเวอร์ชันเก่ากว่าและซ้ำกับที่ฝังอยู่แล้ว |
 
 ดูเวอร์ชันม็อดประสิทธิภาพทั้งหมดที่ [PERF_MODS.md](PERF_MODS.md)
 คำสั่งทั้งหมดที่ผู้เล่นใช้ได้อยู่ที่ [COMMANDS.md](COMMANDS.md)
