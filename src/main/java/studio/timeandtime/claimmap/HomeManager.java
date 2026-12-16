@@ -40,9 +40,19 @@ public class HomeManager {
 	public static final int MAX_HOMES = 5;
 
 	public static final String DIM_OVERWORLD = "minecraft:overworld";
+	/** The shared Nether of the one open world (vanilla dimension id). */
+	public static final String DIM_NETHER = "minecraft:the_nether";
+	/** The shared End of the one open world (vanilla dimension id). */
+	public static final String DIM_END = "minecraft:the_end";
 
-	/** Pricing: slot 1 free, then 1,000 / 4,000 / 8,000 / 10,000. */
+	/** Overworld pricing: slot 1 free, then 1,000 / 4,000 / 8,000 / 10,000. */
 	public static final long[] HOME_COSTS_OVERWORLD = {0L, 1000L, 4000L, 8000L, 10000L};
+	/** Nether pricing: 5,000 / 7,000 / 10,000 / 12,000 / 15,000. */
+	public static final long[] HOME_COSTS_NETHER = {5000L, 7000L, 10000L, 12000L, 15000L};
+	/** The End pricing: 10,000 / 12,000 / 15,000 / 17,000 / 20,000. */
+	public static final long[] HOME_COSTS_END = {10000L, 12000L, 15000L, 17000L, 20000L};
+
+	/** Backwards-compatible alias for the overworld tiers. */
 	public static final long[] HOME_COSTS = HOME_COSTS_OVERWORLD;
 
 	public static class HomeEntry {
@@ -92,15 +102,25 @@ public class HomeManager {
 		String dim = normalizeDim(dimensionId);
 		return switch (dim) {
 			case DIM_OVERWORLD -> "โลกหลัก";
+			case DIM_NETHER -> "นรก (Nether)";
+			case DIM_END -> "เดอะเอนด์ (The End)";
 			case "timesmp:main" -> "โลกหลัก";
 			case "timesmp:lobby" -> "Lobby";
 			default -> dim;
 		};
 	}
 
-	/** Price tiers for a world: every world uses the same single ladder. */
+	/**
+	 * Price tiers for a dimension. The world layout is flat (lobby + main only, no
+	 * per-world Nether/End), but the three vanilla dimensions still price
+	 * separately: the Nether and the End cost more than an overworld home.
+	 */
 	public static long[] costsFor(String dimensionId) {
-		return HOME_COSTS_OVERWORLD;
+		return switch (normalizeDim(dimensionId)) {
+			case DIM_NETHER -> HOME_COSTS_NETHER;
+			case DIM_END -> HOME_COSTS_END;
+			default -> HOME_COSTS_OVERWORLD;
+		};
 	}
 
 	/** Price of slot {@code index} (0-based) in the given dimension. */

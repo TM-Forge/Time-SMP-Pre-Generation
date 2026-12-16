@@ -34,24 +34,36 @@ class HomeManagerTest {
 	}
 
 	@Test
-	void everyWorldSharesOneCostLadder() {
-		assertArrayEquals(new long[]{0L, 1000L, 4000L, 8000L, 10000L},
-				HomeManager.costsFor(HomeManager.DIM_OVERWORLD));
-		assertArrayEquals(new long[]{0L, 1000L, 4000L, 8000L, 10000L},
-				HomeManager.costsFor(SECOND_WORLD));
+	void theNetherAndTheEndPriceAboveTheOverworld() {
+		long[] overworld = {0L, 1000L, 4000L, 8000L, 10000L};
+		long[] nether = {5000L, 7000L, 10000L, 12000L, 15000L};
+		long[] end = {10000L, 12000L, 15000L, 17000L, 20000L};
+
+		assertArrayEquals(overworld, HomeManager.costsFor(HomeManager.DIM_OVERWORLD));
+		assertArrayEquals(overworld, HomeManager.costsFor(SECOND_WORLD));
+		assertArrayEquals(nether, HomeManager.costsFor(HomeManager.DIM_NETHER));
+		assertArrayEquals(end, HomeManager.costsFor(HomeManager.DIM_END));
 		assertArrayEquals(HomeManager.HOME_COSTS_OVERWORLD, HomeManager.HOME_COSTS);
 	}
 
 	@Test
-	void nextHomeCostUsesSharedLadder(@TempDir Path tmp) {
+	void costLadderIsIndependentPerDimension(@TempDir Path tmp) {
 		HomeManager homes = new HomeManager(tmp.resolve("homes.json"));
 		UUID id = UUID.randomUUID();
 		assertEquals(0L, homes.nextHomeCost(id, HomeManager.DIM_OVERWORLD, null));
-		assertEquals(0L, homes.nextHomeCost(id, SECOND_WORLD, null));
+		assertEquals(5000L, homes.nextHomeCost(id, HomeManager.DIM_NETHER, null));
+		assertEquals(10000L, homes.nextHomeCost(id, HomeManager.DIM_END, null));
 
+		// An overworld home does not move the Nether ladder.
 		homes.setHome(id, HomeManager.DIM_OVERWORLD, "a", null, new Vec3(1, 2, 3), 0f, 0f);
 		assertEquals(1000L, homes.nextHomeCost(id, HomeManager.DIM_OVERWORLD, null));
-		assertEquals(0L, homes.nextHomeCost(id, SECOND_WORLD, null));
+		assertEquals(5000L, homes.nextHomeCost(id, HomeManager.DIM_NETHER, null));
+
+		// The Nether's own ladder steps on its own count, and never drops to free.
+		homes.setHome(id, HomeManager.DIM_NETHER, "n1", null, new Vec3(1, 2, 3), 0f, 0f);
+		assertEquals(7000L, homes.nextHomeCost(id, HomeManager.DIM_NETHER, null));
+		assertEquals(5000L, HomeManager.costAt(HomeManager.DIM_NETHER, 0));
+		assertEquals(15000L, HomeManager.costAt(HomeManager.DIM_NETHER, 99));
 	}
 
 	@Test
