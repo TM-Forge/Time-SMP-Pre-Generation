@@ -184,6 +184,8 @@ tmux attach -t mcow      # ดูคอนโซล (ออก: Ctrl+B แล้
 | [docs/OPENWORLD.md](docs/OPENWORLD.md) | ภาพรวมแบรนด์, สิ่งที่ลบ, คิว, config, แก้ปัญหา |
 | [docs/OPENWORLD_PLAYER.md](docs/OPENWORLD_PLAYER.md) | คู่มือผู้เล่น |
 | [docs/OPENWORLD_OWNER.md](docs/OPENWORLD_OWNER.md) | คู่มือผู้ดูแล/เจ้าของเซิร์ฟเวอร์ |
+| [SYSTEMS.md](SYSTEMS.md) | รายชื่อระบบทั้งหมด แยกตามแบรนด์ (main / openworld) |
+| [PERF_MODS.md](PERF_MODS.md) | ม็อดประสิทธิภาพที่ฝังใน `timesmp.jar` พร้อมเวอร์ชัน |
 | [docs.md](docs.md) | เอกสารระบบฉบับเต็มของแบรนด์หลัก (ยังใช้ได้กับเศรษฐกิจ) |
 | [help.md](help.md) | คู่มือใช้งานเร็วของแบรนด์หลัก |
 | [COMMANDS.md](COMMANDS.md) | คู่มือคำสั่งของแบรนด์หลัก (ส่วนที่ลบไปแล้วใช้ไม่ได้กับแบรนด์นี้) |
