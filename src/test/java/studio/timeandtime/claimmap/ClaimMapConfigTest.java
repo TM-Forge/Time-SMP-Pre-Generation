@@ -121,18 +121,29 @@ class ClaimMapConfigTest {
 	}
 
 	@Test
-	void shutdownItemClearDefaultsOnAndRoundTrips(@TempDir Path tmp) throws Exception {
+	void retiredItemClearKeysAreDroppedFromAnOwnersFile(@TempDir Path tmp) throws Exception {
 		Path file = tmp.resolve("timesmp.properties");
+		// The custom sweeps are gone (vanilla despawn is the only item lifetime
+		// now), so a file written while they existed must not keep carrying keys
+		// that no longer do anything.
+		Files.writeString(file, """
+				itemClearEnabled=true
+				itemClearSeconds=1800
+				itemClearWarnings=60,30,10,5
+				itemClearMessage=bye
+				itemVanishOnReturn=true
+				itemClearOnShutdown=true
+				combatTagSeconds=30
+				""", StandardCharsets.UTF_8);
+
 		ClaimMapConfig c = new ClaimMapConfig(file);
 		c.load();
-		assertTrue(c.itemClearOnShutdown);
 
-		c.itemClearOnShutdown = false;
-		c.save();
-
-		ClaimMapConfig reloaded = new ClaimMapConfig(file);
-		reloaded.load();
-		assertFalse(reloaded.itemClearOnShutdown);
+		assertEquals(30, c.combatTagSeconds);
+		String saved = Files.readString(file, StandardCharsets.UTF_8);
+		assertFalse(saved.contains("itemClear"), saved);
+		assertFalse(saved.contains("itemVanish"), saved);
+		assertTrue(saved.contains("combatTagSeconds=30"), saved);
 	}
 
 	@Test

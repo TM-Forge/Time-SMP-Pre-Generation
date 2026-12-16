@@ -385,8 +385,8 @@ commit `edc35e5` (branch `main`)
   (`/main` `/lobby` `/wo` home/tpa พอร์ทัล และ GUI เลือกโลก) พร้อมขึ้นข้อความเตือน; `/pl`
   ใช้ได้เฉพาะผู้ชนะเพื่อกลับก่อนกำหนด; ครบเวลา auto-warp กลับโลก/ตำแหน่งก่อนท้า
 - ออกเกมกลางดวล = **แพ้ + ตายทันที** (`CombatTagManager.killNow` ข้ามเงื่อนไข combat tag)
-- ของที่ร่วงจากการดวลติด tag `timesmp_duel_drop`: หายเองใน 60 วิ (ผู้ชนะกลับ) และ
-  `GroundItemCleaner` ข้ามไม่ให้รอบล้างไอเท็ม (~30 นาที) กวาด (ข้ามเฉพาะอายุ < 60 วิ กัน leak หลังรีสตาร์ท)
+- ของที่ร่วงจากการดวลติด tag `timesmp_duel_drop`: หายเองใน 60 วิ (ผู้ชนะกลับ)
+  โดย `DuelManager.removeTaggedDrops` ตอนจบแมตช์
 - snapshot/restore ตำแหน่ง `find` เดิม (คงไว้ ห้ามอัปเดต) เพื่อกลับไปหาของได้
 - XP ตกเป็น orb ปกติทั้ง path ตายจริงและ fallback (`ExperienceOrb.award`)
 - เพิ่มคีย์ config: `duelEnabled=true`, `duelReturnCountdownSeconds=60`, `duelChallengeTimeoutSeconds=120`
