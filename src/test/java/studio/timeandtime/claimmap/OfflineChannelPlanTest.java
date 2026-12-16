@@ -17,21 +17,9 @@ class OfflineChannelPlanTest {
 	@Test
 	void wipesTheChatChannelAndOnlyHidesTheBoards() {
 		List<DiscordBridge.OfflineChannel> plan = DiscordBridge.offlineChannelPlan(
-				"chat", "image", "order", "auction");
-		assertEquals(4, plan.size());
-		assertEquals(new DiscordBridge.OfflineChannel("chat", true, true), plan.get(0));
-		assertEquals(new DiscordBridge.OfflineChannel("image", true, true), plan.get(1));
-		assertEquals(new DiscordBridge.OfflineChannel("order", false, true), plan.get(2));
-		assertEquals(new DiscordBridge.OfflineChannel("auction", false, true), plan.get(3));
-	}
-
-	@Test
-	void collapsesTheImageChannelIntoChat() {
-		// The live config points both keys at the same channel.
-		List<DiscordBridge.OfflineChannel> plan = DiscordBridge.offlineChannelPlan(
-				"same", "same", "order", "auction");
+				"chat", "order", "auction");
 		assertEquals(3, plan.size());
-		assertEquals(new DiscordBridge.OfflineChannel("same", true, true), plan.get(0));
+		assertEquals(new DiscordBridge.OfflineChannel("chat", true, true), plan.get(0));
 		assertEquals(new DiscordBridge.OfflineChannel("order", false, true), plan.get(1));
 		assertEquals(new DiscordBridge.OfflineChannel("auction", false, true), plan.get(2));
 	}
@@ -40,7 +28,7 @@ class OfflineChannelPlanTest {
 	void aWipeWinsWhenTwoRolesShareAChannel() {
 		// Order board pointed at the chat channel: it must still be emptied.
 		List<DiscordBridge.OfflineChannel> plan = DiscordBridge.offlineChannelPlan(
-				"shared", "", "shared", "");
+				"shared", "shared", "");
 		assertEquals(1, plan.size());
 		assertEquals(new DiscordBridge.OfflineChannel("shared", true, true), plan.get(0));
 	}
@@ -48,7 +36,7 @@ class OfflineChannelPlanTest {
 	@Test
 	void dropsBlankAndNullIds() {
 		List<DiscordBridge.OfflineChannel> plan = DiscordBridge.offlineChannelPlan(
-				"chat", null, "  ", "");
+				"chat", "  ", "");
 		assertEquals(1, plan.size());
 		DiscordBridge.OfflineChannel only = plan.get(0);
 		assertEquals("chat", only.id());
@@ -58,7 +46,7 @@ class OfflineChannelPlanTest {
 
 	@Test
 	void everythingDisablesWhenNoChannelIsConfigured() {
-		assertTrue(DiscordBridge.offlineChannelPlan(null, null, null, null).isEmpty());
-		assertTrue(DiscordBridge.offlineChannelPlan("", "", "", "").isEmpty());
+		assertTrue(DiscordBridge.offlineChannelPlan(null, null, null).isEmpty());
+		assertTrue(DiscordBridge.offlineChannelPlan("", "", "").isEmpty());
 	}
 }

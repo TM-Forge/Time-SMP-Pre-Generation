@@ -200,51 +200,6 @@ public final class DiscordCommands {
 		help.add("options", helpOptions);
 		commands.add(help);
 
-		JsonObject uploadImg = new JsonObject();
-		uploadImg.addProperty("name", "uploadimage");
-		uploadImg.addProperty("description", "อัปโหลดรูปภาพส่วนตัวไปวางในเกม (เห็นเฉพาะคุณ, ค่าสร้าง 10,000 เหรียญ)");
-		JsonArray imgOpts = new JsonArray();
-		JsonObject fileOpt = new JsonObject();
-		fileOpt.addProperty("type", 11); // ATTACHMENT
-		fileOpt.addProperty("name", "file");
-		fileOpt.addProperty("description", "ไฟล์รูปภาพ (PNG/JPG ไม่เกิน 5MB)");
-		fileOpt.addProperty("required", true);
-		imgOpts.add(fileOpt);
-		JsonObject sizeOpt = new JsonObject();
-		sizeOpt.addProperty("type", 3); // STRING
-		sizeOpt.addProperty("name", "size");
-		sizeOpt.addProperty("description", "ขนาดกรอบรูปในเกม (ค่าเริ่มต้น 1x1)");
-		sizeOpt.addProperty("required", false);
-		JsonArray sizeChoices = new JsonArray();
-		sizeChoices.add(choice("1x1", "1×1 บล็อก (1 แผ่น)"));
-		sizeChoices.add(choice("2x2", "2×2 บล็อก (4 แผ่น)"));
-		sizeChoices.add(choice("3x2", "3×2 บล็อก (6 แผ่น)"));
-		sizeChoices.add(choice("3x3", "3×3 บล็อก (9 แผ่น)"));
-		sizeChoices.add(choice("4x3", "4×3 บล็อก (12 แผ่น)"));
-		sizeChoices.add(choice("4x4", "4×4 บล็อก (16 แผ่น)"));
-		sizeOpt.add("choices", sizeChoices);
-		imgOpts.add(sizeOpt);
-		uploadImg.add("options", imgOpts);
-		commands.add(uploadImg);
-
-		JsonObject myImages = new JsonObject();
-		myImages.addProperty("name", "myimages");
-		myImages.addProperty("description", "ดูรายการรูปภาพทั้งหมดในบัญชีของคุณ (เห็นเฉพาะคุณ)");
-		commands.add(myImages);
-
-		JsonObject deleteImg = new JsonObject();
-		deleteImg.addProperty("name", "deleteimage");
-		deleteImg.addProperty("description", "ลบรูปภาพออกจากบัญชีของคุณ (ใส่เลขรูป หรือพิมพ์ all เพื่อลบทั้งหมด)");
-		JsonArray delOpts = new JsonArray();
-		JsonObject idOpt = new JsonObject();
-		idOpt.addProperty("type", 3); // STRING
-		idOpt.addProperty("name", "id");
-		idOpt.addProperty("description", "เลขรูปที่ต้องการลบ เช่น 1 หรือพิมพ์ all เพื่อลบทั้งหมด");
-		idOpt.addProperty("required", true);
-		delOpts.add(idOpt);
-		deleteImg.add("options", delOpts);
-		commands.add(deleteImg);
-
 		return commands;
 	}
 

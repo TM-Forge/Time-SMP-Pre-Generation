@@ -66,9 +66,6 @@ public final class DiscordBridge implements DiscordGateway.Listener {
 	/** Serializes Discord→webhook reposts so a burst keeps its original order. */
 	private final Object repostLock = new Object();
 	private CompletableFuture<Void> repostChain = CompletableFuture.completedFuture(null);
-	/** Reused clients for the one-off image upload/download interactions (named threads). */
-	private final java.net.http.HttpClient imageUploadHttp;
-	private final java.net.http.HttpClient imageDownloadHttp;
 
 	public DiscordBridge(ClaimMapConfig config, AccountManager accounts, EconomyManager economy,
 			SalesTracker sales) {
@@ -83,15 +80,6 @@ public final class DiscordBridge implements DiscordGateway.Listener {
 				"cdn.discordapp.com,media.discordapp.net");
 		this.outbound = new ArrayBlockingQueue<>(Math.max(1, config.discordQueueCapacity));
 		this.worker = Executors.newScheduledThreadPool(2, Threads.named("timesmp-discord"));
-		this.imageUploadHttp = java.net.http.HttpClient.newBuilder()
-				.connectTimeout(java.time.Duration.ofSeconds(15))
-				.executor(Threads.pool("timesmp-discord-image"))
-				.build();
-		this.imageDownloadHttp = java.net.http.HttpClient.newBuilder()
-				.connectTimeout(java.time.Duration.ofSeconds(10))
-				.followRedirects(java.net.http.HttpClient.Redirect.NORMAL)
-				.executor(Threads.pool("timesmp-discord-image-dl"))
-				.build();
 	}
 
 	public record Status(
@@ -428,15 +416,14 @@ public final class DiscordBridge implements DiscordGateway.Listener {
 	}
 
 	/**
-	 * Plans the offline privacy pass: the chat (and image) channel is emptied and
-	 * hidden; the order and auction boards are only hidden so their cards survive.
-	 * Duplicates collapse into one entry (a wipe wins). Blank ids are dropped.
+	 * Plans the offline privacy pass: the chat channel is emptied and hidden; the
+	 * order and auction boards are only hidden so their cards survive. Duplicates
+	 * collapse into one entry (a wipe wins). Blank ids are dropped.
 	 */
-	static List<OfflineChannel> offlineChannelPlan(String chat, String image, String order, String auction) {
+	static List<OfflineChannel> offlineChannelPlan(String chat, String order, String auction) {
 		List<OfflineChannel> out = new ArrayList<>();
 		for (OfflineChannel candidate : List.of(
 				new OfflineChannel(chat, true, true),
-				new OfflineChannel(image, true, true),
 				new OfflineChannel(order, false, true),
 				new OfflineChannel(auction, false, true))) {
 			if (candidate.id() == null || candidate.id().isBlank()) continue;
@@ -459,7 +446,7 @@ public final class DiscordBridge implements DiscordGateway.Listener {
 	}
 
 	private List<OfflineChannel> offlineChannels() {
-		return offlineChannelPlan(config.discordChatChannelId, config.discordImageChannelId,
+		return offlineChannelPlan(config.discordChatChannelId,
 				config.discordOrderChannelId, config.discordAuctionChannelId);
 	}
 
@@ -1034,9 +1021,6 @@ public final class DiscordBridge implements DiscordGateway.Listener {
 			case "m" -> handleMoney(event, data);
 			case "pay" -> handlePay(event, data);
 			case "order" -> handleOrders(event, data);
-			case "uploadimage" -> handleUploadImage(event, data);
-			case "myimages" -> handleMyImages(event);
-			case "deleteimage" -> handleDeleteImage(event, data);
 			case "help" -> handleHelp(event, data);
 			default -> respondEphemeral(event, "ไม่รู้จักคำสั่งนี้");
 		}
@@ -1392,255 +1376,6 @@ public final class DiscordBridge implements DiscordGateway.Listener {
 		if (orders.isEmpty()) out.append("_(ว่าง)_\n");
 		out.append("อ่านอย่างเดียว — ลงออเดอร์/ส่งของทําในเกมด้วย `/order`");
 		return out.toString();
-	}
-
-	private void handleMyImages(JsonObject event) {
-		defer(event, true);
-		String channelId = string(event, "channel_id");
-		if (!config.discordImageChannelId.isBlank() && !config.discordImageChannelId.equals(channelId)) {
-			editOriginal(event, "กรุณาใช้คำสั่ง `/myimages` ในห้อง <#" + config.discordImageChannelId + "> เท่านั้น", null);
-			return;
-		}
-		String userId = discordUserId(event);
-		String linked = userId.isBlank() ? null : config.discordLinksById().get(userId);
-		if (linked == null || linked.isBlank()) {
-			editOriginal(event, "บัญชี Discord ของคุณยังไม่ได้เชื่อมกับบัญชีในเกม", null);
-			return;
-		}
-		Optional<UUID> uuidOpt = accounts.anyUuidOf(linked);
-		if (uuidOpt.isEmpty()) {
-			editOriginal(event, "ไม่พบบัญชีในเกมของ **" + linked + "**", null);
-			return;
-		}
-		var store = ClaimMap.images();
-		if (store == null) {
-			editOriginal(event, "ระบบรูปภาพยังไม่พร้อมใช้งาน", null);
-			return;
-		}
-		var list = store.listOwned(uuidOpt.get());
-		if (list.isEmpty()) {
-			editOriginal(event, "คุณยังไม่มีรูปภาพในบัญชี (ใช้ `/uploadimage` เพื่ออัปโหลด)", null);
-			return;
-		}
-		StringBuilder sb = new StringBuilder("**รายการรูปภาพของ " + linked + " (" + list.size() + "/"
-				+ studio.timeandtime.claimmap.image.ImageStore.MAX_PER_PLAYER + ")**\n");
-		for (var m : list) {
-			sb.append("• **#").append(m.id()).append("** — ขนาด `").append(m.tilesW()).append("×").append(m.tilesH())
-					.append("` — รับในเกม: `/img get ").append(m.id()).append("` | ลบ: `/deleteimage id:").append(m.id()).append("`\n");
-		}
-		sb.append("\nพิมพ์ `/deleteimage id:all` เพื่อลบรูปทั้งหมด");
-		String appId = rest.applicationId();
-		String token = string(event, "token");
-		if (appId.isBlank() || token.isBlank()) {
-			editOriginal(event, sb.toString(), null);
-			return;
-		}
-		final String contentText = sb.toString();
-		worker.execute(() -> {
-			try {
-				var utf8 = java.nio.charset.StandardCharsets.UTF_8;
-				var client = imageUploadHttp;
-				// Discord allows up to 10 embeds/files per message; send in batches of 10 so all 20 images are shown!
-				int batchNum = 0;
-				for (int start = 0; start < list.size(); start += 10) {
-					int end = Math.min(list.size(), start + 10);
-					String boundary = "----TimeSmpBoundary" + System.nanoTime();
-					JsonObject payload = new JsonObject();
-					if (batchNum == 0) {
-						payload.addProperty("content", contentText);
-					} else {
-						payload.addProperty("content", "**รูปตัวอย่างเพิ่มเติม (" + (start + 1) + "–" + end + ")**");
-						payload.addProperty("flags", 64); // Ephemeral follow-up
-					}
-					JsonArray embeds = new JsonArray();
-					var attachedFiles = new java.util.ArrayList<java.util.AbstractMap.SimpleEntry<String, byte[]>>();
-					for (int i = start; i < end; i++) {
-						var m = list.get(i);
-						java.nio.file.Path imgPath = store.imagePath(uuidOpt.get(), m.id());
-						if (!java.nio.file.Files.isRegularFile(imgPath)) continue;
-						byte[] bytes = java.nio.file.Files.readAllBytes(imgPath);
-						String fname = "img_" + m.id() + ".png";
-						attachedFiles.add(new java.util.AbstractMap.SimpleEntry<>(fname, bytes));
-						JsonObject emb = new JsonObject();
-						emb.addProperty("title", "รูป #" + m.id() + " (" + m.tilesW() + "×" + m.tilesH() + ")");
-						emb.addProperty("description", "รับในเกม: `/img get " + m.id() + "` | ลบ: `/deleteimage id:" + m.id() + "`");
-						emb.addProperty("color", 0xF5A623);
-						JsonObject imgObj = new JsonObject();
-						imgObj.addProperty("url", "attachment://" + fname);
-						emb.add("image", imgObj);
-						embeds.add(emb);
-					}
-					if (attachedFiles.isEmpty()) {
-						if (batchNum == 0) editOriginal(event, contentText, null);
-						batchNum++;
-						continue;
-					}
-					payload.add("embeds", embeds);
-					var baos = new java.io.ByteArrayOutputStream();
-					baos.write(("--" + boundary + "\r\n").getBytes(utf8));
-					baos.write("Content-Disposition: form-data; name=\"payload_json\"\r\n".getBytes(utf8));
-					baos.write("Content-Type: application/json\r\n\r\n".getBytes(utf8));
-					baos.write(payload.toString().getBytes(utf8));
-					baos.write("\r\n".getBytes(utf8));
-					for (int i = 0; i < attachedFiles.size(); i++) {
-						var entry = attachedFiles.get(i);
-						baos.write(("--" + boundary + "\r\n").getBytes(utf8));
-						baos.write(("Content-Disposition: form-data; name=\"files[" + i + "]\"; filename=\"" + entry.getKey() + "\"\r\n").getBytes(utf8));
-						baos.write("Content-Type: image/png\r\n\r\n".getBytes(utf8));
-						baos.write(entry.getValue());
-						baos.write("\r\n".getBytes(utf8));
-					}
-					baos.write(("--" + boundary + "--\r\n").getBytes(utf8));
-					String url = batchNum == 0
-							? "https://discord.com/api/v10/webhooks/" + appId + "/" + token + "/messages/@original"
-							: "https://discord.com/api/v10/webhooks/" + appId + "/" + token;
-					String method = batchNum == 0 ? "PATCH" : "POST";
-					var req = java.net.http.HttpRequest.newBuilder()
-							.uri(java.net.URI.create(url))
-							.timeout(java.time.Duration.ofSeconds(25))
-							.header("Content-Type", "multipart/form-data; boundary=" + boundary)
-							.method(method, java.net.http.HttpRequest.BodyPublishers.ofByteArray(baos.toByteArray()))
-							.build();
-					var resp = client.send(req, java.net.http.HttpResponse.BodyHandlers.ofString());
-					if (resp.statusCode() < 200 || resp.statusCode() >= 300) {
-						ClaimMap.LOGGER.warn("[timesmp] Discord /myimages batch {} failed HTTP {}: {}", batchNum, resp.statusCode(), resp.body());
-						if (batchNum == 0) editOriginal(event, contentText, null);
-					}
-					batchNum++;
-				}
-			} catch (Exception e) {
-				ClaimMap.LOGGER.warn("[timesmp] Discord /myimages preview error: {}", e.toString());
-				editOriginal(event, contentText, null);
-			}
-		});
-	}
-
-	private void handleDeleteImage(JsonObject event, JsonObject data) {
-		defer(event, true);
-		String channelId = string(event, "channel_id");
-		if (!config.discordImageChannelId.isBlank() && !config.discordImageChannelId.equals(channelId)) {
-			editOriginal(event, "กรุณาใช้คำสั่ง `/deleteimage` ในห้อง <#" + config.discordImageChannelId + "> เท่านั้น", null);
-			return;
-		}
-		String userId = discordUserId(event);
-		String linked = userId.isBlank() ? null : config.discordLinksById().get(userId);
-		if (linked == null || linked.isBlank()) {
-			editOriginal(event, "บัญชี Discord ของคุณยังไม่ได้เชื่อมกับบัญชีในเกม", null);
-			return;
-		}
-		Optional<UUID> uuidOpt = accounts.anyUuidOf(linked);
-		if (uuidOpt.isEmpty()) {
-			editOriginal(event, "ไม่พบบัญชีในเกมของ **" + linked + "**", null);
-			return;
-		}
-		var store = ClaimMap.images();
-		if (store == null) {
-			editOriginal(event, "ระบบรูปภาพยังไม่พร้อมใช้งาน", null);
-			return;
-		}
-		String raw = DiscordCommands.stringOption(data, "id");
-		if (raw == null || raw.isBlank()) {
-			editOriginal(event, "กรุณาระบุเลขรูป เช่น `1` หรือ `all`", null);
-			return;
-		}
-		UUID owner = uuidOpt.get();
-		if (raw.trim().equalsIgnoreCase("all")) {
-			var list = store.listOwned(owner);
-			int removed = 0;
-			for (var m : list) {
-				if (store.deleteOwned(m.id(), owner)) removed++;
-			}
-			editOriginal(event, removed > 0
-					? "ลบรูปภาพทั้งหมด **" + removed + " รูป** ออกจากบัญชีของคุณแล้ว"
-					: "คุณไม่มีรูปภาพในบัญชี", null);
-			return;
-		}
-		int id;
-		try {
-			id = Integer.parseInt(raw.trim().replace("#", ""));
-		} catch (NumberFormatException e) {
-			editOriginal(event, "เลขรูปไม่ถูกต้อง กรุณาใส่ตัวเลข เช่น `1` หรือ `all`", null);
-			return;
-		}
-		if (store.deleteOwned(id, owner)) {
-			editOriginal(event, "ลบรูป **#" + id + "** ออกจากบัญชีของคุณแล้ว", null);
-		} else {
-			editOriginal(event, "ไม่พบรูป **#" + id + "** ในบัญชีของคุณ (ไม่สามารถลบรูปของคนอื่นได้)", null);
-		}
-	}
-
-	private void handleUploadImage(JsonObject event, JsonObject data) {
-		defer(event, true); // Ephemeral: ONLY the uploader sees the response!
-		String channelId = string(event, "channel_id");
-		if (!config.discordImageChannelId.isBlank() && !config.discordImageChannelId.equals(channelId)) {
-			editOriginal(event, "กรุณาใช้คำสั่ง `/uploadimage` ในห้อง <#" + config.discordImageChannelId + "> เท่านั้น", null);
-			return;
-		}
-		String userId = discordUserId(event);
-		String linked = userId.isBlank() ? null : config.discordLinksById().get(userId);
-		if (linked == null || linked.isBlank()) {
-			editOriginal(event, "บัญชี Discord ของคุณยังไม่ได้เชื่อมกับบัญชีในเกม", null);
-			return;
-		}
-		Optional<UUID> uuidOpt = accounts.anyUuidOf(linked);
-		if (uuidOpt.isEmpty()) {
-			editOriginal(event, "ไม่พบบัญชีในเกมของ **" + linked + "**", null);
-			return;
-		}
-		var store = ClaimMap.images();
-		if (store == null) {
-			editOriginal(event, "ระบบรูปภาพยังไม่พร้อมใช้งาน", null);
-			return;
-		}
-		String fileId = DiscordCommands.stringOption(data, "file");
-		String sizeStr = DiscordCommands.stringOption(data, "size");
-		int tw = 1, th = 1;
-		if (sizeStr != null && sizeStr.contains("x")) {
-			String[] parts = sizeStr.split("x", 2);
-			try {
-				tw = Math.max(1, Math.min(4, Integer.parseInt(parts[0].trim())));
-				th = Math.max(1, Math.min(4, Integer.parseInt(parts[1].trim())));
-			} catch (NumberFormatException ignored) {
-			}
-		}
-		String url = null;
-		if (data.has("resolved") && data.get("resolved").isJsonObject()) {
-			JsonObject res = data.getAsJsonObject("resolved");
-			if (res.has("attachments") && res.get("attachments").isJsonObject()) {
-				JsonObject atts = res.getAsJsonObject("attachments");
-				if (fileId != null && atts.has(fileId) && atts.get(fileId).isJsonObject()) {
-					url = string(atts.getAsJsonObject(fileId), "url");
-				}
-			}
-		}
-		if (url == null || url.isBlank()) {
-			editOriginal(event, "ไม่พบไฟล์รูปที่แนบมา กรุณาลองใหม่", null);
-			return;
-		}
-		final String dlUrl = url;
-		final int fTw = tw, fTh = th;
-		final UUID ownerUuid = uuidOpt.get();
-		worker.execute(() -> {
-			try {
-				var client = imageDownloadHttp;
-				var req = java.net.http.HttpRequest.newBuilder(java.net.URI.create(dlUrl))
-						.timeout(java.time.Duration.ofSeconds(20))
-						.header("User-Agent", "TimeSMP-Server/1.0")
-						.GET().build();
-				var resp = client.send(req, java.net.http.HttpResponse.BodyHandlers.ofByteArray());
-				if (resp.statusCode() < 200 || resp.statusCode() >= 300) {
-					editOriginal(event, "ดาวน์โหลดรูปไม่สำเร็จ (HTTP " + resp.statusCode() + ")", null);
-					return;
-				}
-				var meta = store.store(ownerUuid, linked, resp.body(), fTw, fTh);
-				editOriginal(event, "✅ อัปโหลดรูปส่วนตัว **#" + meta.id() + "** (ขนาด **"
-						+ meta.tilesW() + "×" + meta.tilesH() + "**) สำหรับ **" + linked + "** สำเร็จ!\n"
-						+ "พิมพ์ `/img get " + meta.id() + "` ในเกมเพื่อรับ (ค่าสร้าง **10,000 " + config.currencyName + "**)\n"
-						+ "_หมายเหตุ: รูปนี้ผูกกับบัญชีคุณเท่านั้น คนอื่นไม่สามารถดึงไปใช้ได้_", null);
-			} catch (Exception e) {
-				editOriginal(event, "อัปโหลดรูปไม่สำเร็จ: " + e.getMessage(), null);
-			}
-		});
 	}
 
 	private void auditPay(String discordId, String from, String to, long amount, boolean ok) {

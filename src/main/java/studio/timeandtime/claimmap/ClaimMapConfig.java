@@ -253,7 +253,6 @@ public final class ClaimMapConfig {
 	public String discordBotToken = "";
 	public String discordGuildId = "";
 	public String discordChatChannelId = "";
-	public String discordImageChannelId = "";
 	/** Dedicated channel for the order-board embed cards; empty disables the board posts. */
 	public String discordOrderChannelId = "";
 	/** Dedicated channel for auction embed cards (the auction board); empty disables the posts. */
@@ -473,6 +472,13 @@ public final class ClaimMapConfig {
 				"antiXrayFakeDensity"}) {
 			props.remove(retired);
 		}
+		// Retired: the Discord image upload feature (and its private map-art channel)
+		// is gone, so these keys have no reader.
+		for (String retired : new String[] {
+				"discordImageChannelId", "imageMaxBytes", "imageMaxPerPlayer",
+				"imageMaxTiles", "imageUploadCooldownSeconds"}) {
+			props.remove(retired);
+		}
 		// Retired: logging in always lands in the lobby now; the world picker is
 		// what moves a player on, so there is no automatic restore to configure.
 		props.remove("returnToLastDimension");
@@ -605,7 +611,6 @@ public final class ClaimMapConfig {
 		discordBotToken = props.getProperty("discordBotToken", discordBotToken).trim();
 		discordGuildId = props.getProperty("discordGuildId", discordGuildId).trim();
 		discordChatChannelId = props.getProperty("discordChatChannelId", discordChatChannelId).trim();
-		discordImageChannelId = props.getProperty("discordImageChannelId", discordImageChannelId).trim();
 		discordOrderChannelId = props.getProperty("discordOrderChannelId", discordOrderChannelId).trim();
 		discordAuctionChannelId = props.getProperty("discordAuctionChannelId", discordAuctionChannelId).trim();
 		discordAnticheatChannelId = props.getProperty("discordAnticheatChannelId", discordAnticheatChannelId).trim();
@@ -972,7 +977,6 @@ public final class ClaimMapConfig {
 		props.setProperty("discordBotToken", discordBotToken);
 		props.setProperty("discordGuildId", discordGuildId);
 		props.setProperty("discordChatChannelId", discordChatChannelId);
-		props.setProperty("discordImageChannelId", discordImageChannelId);
 		props.setProperty("discordOrderChannelId", discordOrderChannelId);
 		props.setProperty("discordAuctionChannelId", discordAuctionChannelId);
 		props.setProperty("discordAnticheatChannelId", discordAnticheatChannelId);

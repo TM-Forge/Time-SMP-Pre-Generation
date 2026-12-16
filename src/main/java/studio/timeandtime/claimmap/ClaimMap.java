@@ -104,7 +104,6 @@ public class ClaimMap implements ModInitializer {
 	private static volatile studio.timeandtime.claimmap.status.BoardFeed staticFeed;
 	private static volatile studio.timeandtime.claimmap.status.PlaytimeStore staticPlaytime;
 	private static volatile studio.timeandtime.claimmap.status.PlacedTracker staticPlaced;
-	private static volatile studio.timeandtime.claimmap.image.ImageStore staticImages;
 	private static volatile LastDeathStore staticLastDeaths;
 	private static volatile CombatTagManager staticCombatTag;
 	private static final studio.timeandtime.claimmap.perf.DynamicDistanceManager dynamicDistance =
@@ -132,10 +131,6 @@ public class ClaimMap implements ModInitializer {
 	/** Block-placement counters behind the {@code /sb} placed page. */
 	public static studio.timeandtime.claimmap.status.PlacedTracker placed() {
 		return staticPlaced;
-	}
-
-	public static studio.timeandtime.claimmap.image.ImageStore images() {
-		return staticImages;
 	}
 
 	/** Combat tagging (combat-log). */
@@ -331,8 +326,6 @@ public class ClaimMap implements ModInitializer {
 				config.dataDir().resolve("playtime.json"));
 		staticPlaced = new studio.timeandtime.claimmap.status.PlacedTracker(
 				config.dataDir().resolve("places.json"));
-		staticImages = new studio.timeandtime.claimmap.image.ImageStore(
-				config.dataDir().resolve("images"));
 		staticLastDeaths = new LastDeathStore(new java.io.File("config/timesmp/lastdeath.json"));
 		staticCombatTag = new CombatTagManager(config);
 		net.fabricmc.fabric.api.message.v1.ServerMessageEvents.CHAT_MESSAGE.register((msg, sender, params) -> {
@@ -391,7 +384,6 @@ public class ClaimMap implements ModInitializer {
 		});
 		net.fabricmc.fabric.api.command.v2.CommandRegistrationCallback.EVENT.register(
 				(dispatcher, registryAccess, environment) -> {
-					studio.timeandtime.claimmap.image.ImageCommands.register(dispatcher, staticImages, economy, config, mailbox);
 					registerLastDeathCommand(dispatcher);
 				});
 		net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents.JOIN.register(
