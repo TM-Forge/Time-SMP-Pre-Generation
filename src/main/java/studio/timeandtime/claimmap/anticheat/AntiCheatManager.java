@@ -86,6 +86,21 @@ public final class AntiCheatManager {
 		data(uuid).grantGrace(System.currentTimeMillis(), durationMs);
 	}
 
+	/** Rebuild VL after a reconnect from the violation log (see VlPersistencePolicy). */
+	public void onPlayerJoin(ServerPlayer player) {
+		if (player == null) return;
+		PlayerACData d = data(player.getUUID());
+		ViolationStore.Record last = store.lastFor(player.getUUID().toString());
+		if (last == null || last.vl() <= 0) return;
+		long offlineMs = System.currentTimeMillis() - last.t();
+		int restored = VlPersistencePolicy.restore(last.vl(), offlineMs);
+		if (restored <= 0) return;
+		d.vl = restored;
+		d.lastViolationMs = last.t();
+		ClaimMap.LOGGER.info("[anticheat] restored VL={} for {} after {}m offline",
+				restored, player.getScoreboardName(), offlineMs / 60_000L);
+	}
+
 	public void clearVl(UUID uuid) {
 		PlayerACData d = players.get(uuid);
 		if (d != null) d.vl = 0;
@@ -113,7 +128,55 @@ public final class AntiCheatManager {
 			freecamTick(p, now);
 			fullbrightTick(p, now);
 			signProbeTick(p, now);
+			graceAuditTick(p, now);
+			swapTrackingTick(p, now);
 		}
+	}
+
+	/**
+	 * Grace audit: a player who spent most of a minute in ping grace is either
+	 * on a link that bad or is holding the checks off on purpose. Monitor only —
+	 * a mobile link on a moving train produces the same numbers.
+	 */
+	private void graceAuditTick(ServerPlayer p, long now) {
+		if (isExempt(p)) return;
+		PlayerACData d = data(p.getUUID());
+		if (!GracePolicy.isAbnormal(d.graceGrantedInWindowMs)) return;
+		if (now - d.lastGraceAlertMs < 300_000L) return;
+		d.lastGraceAlertMs = now;
+		alert(p, "GraceAbuse", "grace=" + d.graceGrantedInWindowMs + "ms/60s");
+	}
+
+	/**
+	 * Tracks the two facts the swap hints compare against: how much health was
+	 * just lost, and when an armor slot was emptied. Both are server-side
+	 * observations, so a client cannot claim a different timeline.
+	 */
+	private void swapTrackingTick(ServerPlayer p, long now) {
+		if (!config.antiCheatSwapEnabled || isExempt(p)) return;
+		PlayerACData d = data(p.getUUID());
+		float health = p.getHealth();
+		if (health < d.lastHealth) {
+			float drop = d.lastHealth - health;
+			// Ignore the half-heart wobble of regeneration and drowning.
+			if (drop > 0.5f) {
+				d.lastHealthDrop = drop;
+				d.lastHealthDropMs = now;
+			}
+		}
+		d.lastHealth = health;
+		boolean head = !p.getItemBySlot(net.minecraft.world.entity.EquipmentSlot.HEAD).isEmpty();
+		boolean chest = !p.getItemBySlot(net.minecraft.world.entity.EquipmentSlot.CHEST).isEmpty();
+		boolean legs = !p.getItemBySlot(net.minecraft.world.entity.EquipmentSlot.LEGS).isEmpty();
+		boolean feet = !p.getItemBySlot(net.minecraft.world.entity.EquipmentSlot.FEET).isEmpty();
+		if ((d.hadArmorHead && !head) || (d.hadArmorChest && !chest)
+				|| (d.hadArmorLegs && !legs) || (d.hadArmorFeet && !feet)) {
+			d.lastArmorBreakMs = now;
+		}
+		d.hadArmorHead = head;
+		d.hadArmorChest = chest;
+		d.hadArmorLegs = legs;
+		d.hadArmorFeet = feet;
 	}
 
 	// ---- Fullbright suspicion (monitor only, never kicks) ------------------
@@ -308,6 +371,7 @@ public final class AntiCheatManager {
 		players.remove(uuid);
 	}
 
+	/** The check engine's own exemption test (creative, spectator, disabled). */
 	private boolean isExempt(ServerPlayer player) {
 		if (!config.antiCheatEnabled || "off".equalsIgnoreCase(config.antiCheatMode)) return true;
 		if (player == null || player.isCreative() || player.isSpectator()) return true;
@@ -327,14 +391,31 @@ public final class AntiCheatManager {
 		return Math.min(ping, 1000);
 	}
 
-	/** Extra attack reach for lag (max +1.0 block). */
-	static double reachAllowance(int pingMs) {
-		return Math.min(1.0, pingMs / 250.0 * 0.35);
+	/**
+	 * Ping steps for the geometric allowances. A continuous ramp pays a cheat
+	 * for inventing latency (sleep before the packet, padded uplink): every extra
+	 * millisecond bought another fraction of a block. A step ladder gives the
+	 * same protection to an honest high-ping player at the cap while removing
+	 * the reward in between — at 60 ms a cheating client now gets nothing.
+	 */
+	private static final int[] REACH_STEPS_MS = {0, 100, 250, 500, 750};
+	private static final double[] REACH_STEPS = {0.00, 0.20, 0.45, 0.70, 1.00};
+	private static final double[] REACH_BREAK_STEPS = {0.00, 0.20, 0.45, 1.00, 1.50};
+
+	private static double step(int pingMs, double[] table) {
+		int i = 0;
+		while (i + 1 < REACH_STEPS_MS.length && pingMs >= REACH_STEPS_MS[i + 1]) i++;
+		return table[i];
 	}
 
-	/** Extra block-break reach for lag (max +1.5 blocks). */
+	/** Extra attack reach for lag (max +1.0 block), in steps. */
+	static double reachAllowance(int pingMs) {
+		return step(pingMs, REACH_STEPS);
+	}
+
+	/** Extra block-break reach for lag (max +1.5 blocks), in steps. */
 	static double reachBreakAllowance(int pingMs) {
-		return Math.min(1.5, pingMs / 250.0 * 0.5);
+		return step(pingMs, REACH_BREAK_STEPS);
 	}
 
 	/** Extra horizontal speed for lag (max +0.5 b/tick) — the rate check's is in {@link SpeedPolicy}. */
@@ -372,7 +453,7 @@ public final class AntiCheatManager {
 	 */
 	private boolean cameraDetached(ServerPlayer player, PlayerACData d, double dist, double limit, long now) {
 		if (!config.antiCheatFreecamReachEnabled || config.antiCheatFreecamReachVl <= 0) return false;
-		if (!FreecamPolicy.isCameraDetached(dist, limit, d.inGrace(now))) return false;
+		if (!FreecamPolicy.isCameraDetached(dist, limit, d.inGeometryGrace(now))) return false;
 		if (now - d.freecamReachWindowStartMs >= 2_000L) {
 			d.freecamReachWindowStartMs = now;
 			d.freecamReachFlaggedThisWindow = false;
@@ -426,14 +507,17 @@ public final class AntiCheatManager {
 		// Any look packet proves the client is alive and aiming: the freecam
 		// checks need it to tell a detached camera (keeps rotating while the
 		// body hangs) from a dead or stalled connection (stops rotating too).
-		if (hasRot) d.lastRotMs = now;
+		if (hasRot) {
+			d.lastRotMs = now;
+			recordRotation(d, yaw, pitch);
+		}
 		// Any movement packet — position or look — proves the client is still
 		// talking to us. A freecam flown with WASD or a controller never sends
 		// a look packet, so liveness can no longer depend on rotation alone.
 		d.lastMoveMs = now;
 		int ping = pingOf(player);
 		boolean lagSpike = ping >= HIGH_PING_MS;
-		if (lagSpike) d.grantGrace(now, 2_000L);
+		if (lagSpike) d.grantPingGrace(now, GracePolicy.PING_GRACE_MS);
 
 		// 1. BadPackets (NaN / Infinity / invalid pitch)
 		if ((hasPos && (!Double.isFinite(x) || !Double.isFinite(y) || !Double.isFinite(z)))
@@ -458,15 +542,28 @@ public final class AntiCheatManager {
 			d.movePacketsInWindow++;
 			long windowMs = now - d.moveWindowStartMs;
 			double rate = TimerPolicy.rate(d.movePacketsInWindow, windowMs);
-			if (rate > 0 && !d.inGrace(now)) {
-				if (TimerPolicy.overLimit(rate, ping)) {
-					d.timerOverWindows++;
-					if (d.timerOverWindows >= TimerPolicy.OVER_WINDOWS_TO_FLAG) {
+			if (rate > 0) {
+				// Learn what this client normally sends for the first minute of
+				// play, then hold the ceiling there. A modded HUD or a proxy that
+				// honestly sends 70 pkt/s raises its own ceiling instead of being
+				// kicked by a constant that does not apply to it; a cheat cannot
+				// walk the baseline up because learning stops.
+				if (!d.baselineLocked) {
+					d.baselinePps = TimerPolicy.learnBaseline(d.baselinePps, rate, false);
+					if (d.baselineWindowStartMs == 0) d.baselineWindowStartMs = now;
+					if (now - d.baselineWindowStartMs >= 60_000L) d.baselineLocked = true;
+				}
+				if (!d.inPhysicsGrace(now)) {
+					if (TimerPolicy.rateOverCeiling(rate, ping, d.baselinePps)) {
+						d.timerOverWindows++;
+						if (d.timerOverWindows >= TimerPolicy.OVER_WINDOWS_TO_FLAG) {
+							d.timerOverWindows = 0;
+							flag(player, "Timer", 4, String.format("%.0f pkt/s > %.0f", rate,
+									TimerPolicy.ceiling(d.baselinePps)), false);
+						}
+					} else {
 						d.timerOverWindows = 0;
-						flag(player, "Timer", 4, String.format("%.0f pkt/s", rate), false);
 					}
-				} else {
-					d.timerOverWindows = 0;
 				}
 				d.moveWindowStartMs = now;
 				d.movePacketsInWindow = 0;
@@ -483,9 +580,8 @@ public final class AntiCheatManager {
 			d.lastX = x; d.lastY = y; d.lastZ = z;
 			d.hasSafePos = false;
 			d.safeDimension = null;
-			d.speedStreak = 0;
 			d.hoverStreak = 0;
-			d.grantGrace(now, 3_000L);
+			d.grant(now, GracePolicy.TELEPORT_GRACE_MS, GracePolicy.Scope.PHYSICS, GracePolicy.Scope.GEOMETRY);
 			return false;
 		}
 		if (!d.hasLastPos) {
@@ -509,9 +605,8 @@ public final class AntiCheatManager {
 			d.lastZ = player.getZ();
 			d.hasSafePos = false;
 			d.safeDimension = null;
-			d.speedStreak = 0;
 			d.hoverStreak = 0;
-			d.grantGrace(now, 2_000L);
+			d.grant(now, GracePolicy.TELEPORT_GRACE_MS, GracePolicy.Scope.PHYSICS, GracePolicy.Scope.GEOMETRY);
 			return false;
 		}
 
@@ -522,11 +617,11 @@ public final class AntiCheatManager {
 
 		// Grant brief grace on knockback / damage / riptide so legit physics bursts never flag.
 		if (player.hurtTime > 0 || player.isAutoSpinAttack()) {
-			d.grantGrace(now, 1_500L);
+			d.grantPhysicsGrace(now, GracePolicy.KNOCKBACK_GRACE_MS);
 		}
 
 		boolean skipPhysics = lagSpike
-				|| d.inGrace(now)
+				|| d.inPhysicsGrace(now)
 				|| player.isFallFlying()
 				|| player.isPassenger()
 				|| player.isInWater()
@@ -634,7 +729,6 @@ public final class AntiCheatManager {
 			}
 		} else {
 			d.airTicks = 0;
-			d.speedStreak = 0;
 			d.hoverStreak = 0;
 			// No physics this tick (grace, lag spike, riding, swimming): drop the
 			// partial speed window so a later tick cannot average real distance
@@ -655,10 +749,9 @@ public final class AntiCheatManager {
 			d.lastX = sx;
 			d.lastY = sy;
 			d.lastZ = sz;
-			d.speedStreak = 0;
 			d.airTicks = 0;
 			d.hoverStreak = 0;
-			d.grantGrace(now, 1_000L);
+			d.grantPhysicsGrace(now, 1_000L);
 			return true;
 		}
 
@@ -753,18 +846,21 @@ public final class AntiCheatManager {
 		int ping = pingOf(player);
 		// A lag spike inflates geometric measurements; grant a short grace
 		// (mirrors onMovePacket) so a stale position never snowballs into a kick.
-		if (ping >= HIGH_PING_MS) d.grantGrace(now, 2_000L);
-		boolean geometryTrusted = !d.inGrace(now);
+		if (ping >= HIGH_PING_MS) d.grantPingGrace(now, GracePolicy.PING_GRACE_MS);
+		boolean geometryTrusted = !d.inGeometryGrace(now);
 
 		// 1. Reach check (eye to closest point on target AABB; survival = 3.0, allow 3.85 for lag)
 		Vec3 eye = player.getEyePosition();
 		double dist = distanceToBox(eye, target.getBoundingBox().inflate(0.35));
 		if (isDesync(dist)) {
-			// Far past any real reach = stale/desynced packet; ignore, never flag.
-			ClaimMap.LOGGER.info("[anticheat] {} attack dist={} (desync, ignored) ping={}ms",
-					player.getScoreboardName(), String.format("%.2f", dist), ping);
+			// Far past any real reach used to be dropped as "desync", which a
+			// freecam simply aimed past to become invisible. A repeated distance
+			// is a detached camera, so it is recorded (never cancelled: a single
+			// stale packet must still pass).
+			recordFarInteraction(player, d, dist, "attack", now);
 			geometryTrusted = false;
 		} else if (geometryTrusted && beyondAttackReach(dist, ping)) {
+			d.farInteractCount = 0;
 			// At most one Reach flag per 2s window so a single burst cannot
 			// stack VL three times in one second and trigger a kick.
 			if (now - d.attackWindowStartMs >= 2_000L) {
@@ -845,6 +941,10 @@ public final class AntiCheatManager {
 				}
 			}
 		}
+
+		// 5. Aim hints (monitor only): a rotation quantum shared by every
+		//    look packet, or a view that jumped and still landed a hit.
+		aimCheck(player, d, now);
 		return false;
 	}
 
@@ -860,18 +960,19 @@ public final class AntiCheatManager {
 		int ping = pingOf(player);
 		// A lag spike inflates measured distances; grant a short grace
 		// (mirrors onMovePacket) so stale geometry is not punished.
-		if (ping >= HIGH_PING_MS) d.grantGrace(now, 2_000L);
-		boolean checksAllowed = !d.inGrace(now);
+		if (ping >= HIGH_PING_MS) d.grantPingGrace(now, GracePolicy.PING_GRACE_MS);
+		boolean checksAllowed = !d.inGeometryGrace(now);
 
 		// Reach check on block interaction (> 5.6 blocks, plus a ping allowance)
 		double dist = player.getEyePosition().distanceTo(Vec3.atCenterOf(pos));
 		if (isDesync(dist)) {
-			// Far past any real reach = stale/desynced packet, not a cheat.
-			// Re-sync (report at INFO) instead of stacking VL and kicking.
-			ClaimMap.LOGGER.info("[anticheat] {} block break dist={} (desync, ignored) ping={}ms",
-					player.getScoreboardName(), String.format("%.2f", dist), ping);
+			// Far past any real reach is not always stale: a freecam parked away
+			// from its body keeps interacting from a fixed distance. Record it
+			// for ops and never cancel (a genuine stale packet looks the same).
+			recordFarInteraction(player, d, dist, "break", now);
 			return false;
 		}
+		d.farInteractCount = 0;
 		// The camera-distance rule runs first: an interaction from past the body's
 		// reach is the freecam signature, and it must not be reported twice as the
 		// plain ReachBreak below (both would fire on the same packet).
@@ -895,16 +996,23 @@ public final class AntiCheatManager {
 		} else if (action == ServerboundPlayerActionPacket.Action.STOP_DESTROY_BLOCK) {
 			boolean samePos = d.breakStartPos != null && d.breakStartPos.equals(pos);
 			d.breakStartPos = null;
-			if (checksAllowed && samePos && player.onGround()) {
+			// No `onGround` gate: jumping while mining used to disable the check
+			// completely, which is one key press. Mining in the air is allowed
+			// but measured with a wider tolerance, because the start/stop
+			// timestamps straddle a fall.
+			if (checksAllowed && samePos) {
 				BlockState state = level.getBlockState(pos);
 				float progressPerTick = state.getDestroyProgress(player, level, pos);
 				if (progressPerTick > 0f && progressPerTick < 0.35f) {
 					long expectedMs = (long) ((1.0f / progressPerTick) * 50.0f);
 					long actualMs = now - d.breakStartMs;
+					boolean airborne = !player.onGround() && !isNearGround(player);
+					double tolerance = airborne ? config.antiCheatFastBreakAirborneTolerance : 0.45;
 					// Ignore <50ms (same-tick lag burst) and allow generous tolerance for ping jitter
-					if (expectedMs > 600 && actualMs >= 50 && actualMs < (long) (expectedMs * 0.45)) {
+					if (expectedMs > 600 && actualMs >= 50 && actualMs < (long) (expectedMs * tolerance)) {
 						return flag(player, "FastBreak", 7,
-								String.format("%dms < %dms", actualMs, expectedMs), true);
+								String.format("%dms < %dms%s", actualMs, expectedMs,
+										airborne ? " air" : ""), true);
 					}
 				}
 			}
@@ -923,10 +1031,14 @@ public final class AntiCheatManager {
 		PlayerACData d = data(player.getUUID());
 		long now = System.currentTimeMillis();
 		int ping = pingOf(player);
-		if (ping >= HIGH_PING_MS) d.grantGrace(now, 2_000L);
-		if (d.inGrace(now)) return false;
+		if (ping >= HIGH_PING_MS) d.grantPingGrace(now, GracePolicy.PING_GRACE_MS);
+		if (d.inGeometryGrace(now)) return false;
 		double dist = player.getEyePosition().distanceTo(Vec3.atCenterOf(pos));
-		if (isDesync(dist)) return false;
+		if (isDesync(dist)) {
+			recordFarInteraction(player, d, dist, "use", now);
+			return false;
+		}
+		d.farInteractCount = 0;
 		if (cameraDetached(player, d, dist, breakReachLimit(ping), now)) return true;
 		if (!beyondBreakReach(dist, ping)) return false;
 		// One flag per 2s window (mirrors ReachBreak): a burst of stale packets
@@ -946,12 +1058,16 @@ public final class AntiCheatManager {
 		long tick = level.getGameTime();
 		float progress = state.getDestroyProgress(player, level, pos);
 
-		// Nuker check: breaking >= 3 non-instamine blocks in a single tick
+		// Nuker check: breaking >= 3 non-instamine blocks in a single tick.
+		// Alert only. It used to add VL (weight 8), so two of these in one life
+		// reached the kick threshold — on a check whose own comment says it must
+		// never kick, because a chunk load or a burst of stale packets produces
+		// the same picture.
 		if (progress < 1.0f) {
 			if (d.lastBreakTick == tick) {
 				d.breaksThisTick++;
-				if (d.breaksThisTick >= 3) {
-					flag(player, "Nuker", 8, d.breaksThisTick + " breaks/tick", false);
+				if (d.breaksThisTick >= 3 && d.breaksThisTick < 6) {
+					alert(player, "Nuker", d.breaksThisTick + " breaks/tick");
 				}
 			} else {
 				d.lastBreakTick = tick;
@@ -959,9 +1075,13 @@ public final class AntiCheatManager {
 			}
 		}
 
-		// MiningAnalytics (X-Ray behavior alert — alert only, never auto-kick)
+		// MiningAnalytics (X-Ray behaviour hint — alert only, never auto-kick).
+		// The old ratio divided by rare + stone, so every extra ore raised both
+		// halves and the fraction climbed on its own (14/100 = 0.14 became
+		// 20/106 = 0.189). It also kept a fixed window and re-alerted every
+		// minute while the counter stood still. See XRayRatioPolicy.
 		long now = System.currentTimeMillis();
-		if (d.miningWindowStartMs == 0 || now - d.miningWindowStartMs > 15 * 60_000L) {
+		if (d.miningWindowStartMs == 0 || now - d.miningWindowStartMs > XRayRatioPolicy.WINDOW_MS) {
 			d.miningWindowStartMs = now;
 			d.rareOresMined = 0;
 			d.stoneMined = 0;
@@ -981,13 +1101,16 @@ public final class AntiCheatManager {
 			d.stoneMined++;
 		}
 
-		if (d.rareOresMined >= 14 && (d.rareOresMined + d.stoneMined) >= 100) {
-			double ratio = (double) d.rareOresMined / (d.rareOresMined + d.stoneMined);
-			if (ratio > 0.25 && now - d.lastMiningAlertMs > 60_000L) {
-				d.lastMiningAlertMs = now;
-				String detail = String.format("rare=%d stone=%d (%.1f%%)", d.rareOresMined, d.stoneMined, ratio * 100);
-				flag(player, "XRayRatio", 10, detail, false);
-			}
+		if (XRayRatioPolicy.suspicious(d.rareOresMined, d.stoneMined)
+				&& XRayRatioPolicy.mayAlert(now, d.lastMiningAlertMs)) {
+			d.lastMiningAlertMs = now;
+			double ratio = XRayRatioPolicy.ratio(d.rareOresMined, d.stoneMined);
+			alert(player, "XRayRatio", String.format("rare=%d stone=%d (%.1f%%)",
+					d.rareOresMined, d.stoneMined, ratio * 100));
+			// Slide the window instead of letting the same counts re-alert.
+			d.miningWindowStartMs = now;
+			d.rareOresMined = 0;
+			d.stoneMined = 0;
 		}
 	}
 
@@ -1058,6 +1181,10 @@ public final class AntiCheatManager {
 
 	/** Footprint radius used by {@link #anySupport}: covers a body on a ledge. */
 	static final double SUPPORT_RADIUS = 0.35;
+	/** How deep the body centre must sit inside a collision box (standing). */
+	static final double STAND_CENTER_DEPTH = 0.08;
+	/** Sneaking: the shorter box hugs ledges it ducks under, so demand more. */
+	static final double CROUCH_CENTER_DEPTH = 0.18;
 
 	private void freecamTick(ServerPlayer p, long now) {
 		if (!config.antiCheatFreecamEnabled || isExempt(p)) return;
@@ -1150,9 +1277,12 @@ public final class AntiCheatManager {
 			// ---- 1. The body is inside a full collision block -------------------
 		// Vanilla pushes a body out on the tick it enters one, so a body that
 		// stays is not where its camera is (or is being pushed in by a hack).
-		if (!blocked && !d.inGrace(now) && insideCollisionBlock(p)) {
+		if (!blocked && !d.inPhysicsGrace(now) && insideCollisionBlock(p)) {
 			d.ticksInsideBlock++;
-			if (FreecamPolicy.isInsideBlock(d.ticksInsideBlock)
+			int needed = p.isCrouching()
+					? config.antiCheatFreecamCrouchInsideTicks
+					: FreecamPolicy.INSIDE_BLOCK_TICKS;
+			if (d.ticksInsideBlock >= needed && d.ticksInsideBlock >= FreecamPolicy.INSIDE_BLOCK_TICKS
 					&& now - d.freecamLastFlagMs >= FREECAM_FLAG_COOLDOWN_MS) {
 				d.freecamLastFlagMs = now;
 				flag(p, "FreecamInside", config.antiCheatFreecamInsideVl,
@@ -1164,7 +1294,7 @@ public final class AntiCheatManager {
 
 		// ---- 2. The client claims the ground but there is none --------------
 		// NoFall and a hovering freecam both report `onGround` on nothing.
-		if (!blocked && !d.inGrace(now)) {
+		if (!blocked && !d.inPhysicsGrace(now)) {
 			if (p.onGround() && !supported) {
 				d.ticksFalseGround++;
 				if (FreecamPolicy.isFalseGround(d.ticksFalseGround, supported)
@@ -1200,7 +1330,7 @@ public final class AntiCheatManager {
 		// is the state a movement-suppressing freecam leaves behind. Weighted
 		// low and kept off the hover check's own cooldown, because an AFK player
 		// next to a farm produces the same body state.
-		if (FreecamPolicy.isFrozenWithLivePackets(supported, blocked, d.inGrace(now),
+		if (FreecamPolicy.isFrozenWithLivePackets(supported, blocked, d.inPhysicsGrace(now),
 				frozenSeconds, rotationAge, config.antiCheatFreecamFrozenLookSeconds)
 				&& now - d.freecamLastIdleLogMs >= FROZEN_LOOK_COOLDOWN_MS) {
 			d.freecamLastIdleLogMs = now;
@@ -1210,7 +1340,7 @@ public final class AntiCheatManager {
 
 		if (now - d.freecamLastFlagMs < FREECAM_FLAG_COOLDOWN_MS) return;
 		long hoverSecondsHeld = d.hoverSinceMs == 0 ? 0 : (now - d.hoverSinceMs) / 1000L;
-		if (!FreecamPolicy.isHovering(supported, blocked, d.inGrace(now),
+		if (!FreecamPolicy.isHovering(supported, blocked, d.inPhysicsGrace(now),
 				drift, hoverSecondsHeld, rotationAge, hoverSeconds)) {
 			return;
 		}
@@ -1245,7 +1375,11 @@ public final class AntiCheatManager {
 	 * the eye box into blocks legitimately on a laggy link.
 	 */
 	private static boolean insideCollisionBlock(ServerPlayer p) {
-		if (p.isCrouching()) return false;
+		// Sneaking used to skip this check entirely, which made it free to
+		// bypass. A crouching box is shorter and legitimately sits closer to
+		// ledges it ducks under, so it must be deeper inside the block instead
+		// of being exempt.
+		double depth = p.isCrouching() ? CROUCH_CENTER_DEPTH : STAND_CENTER_DEPTH;
 		var level = p.level();
 		var context = net.minecraft.world.phys.shapes.CollisionContext.of(p);
 		AABB box = p.getBoundingBox();
@@ -1269,12 +1403,325 @@ public final class AntiCheatManager {
 					if (shape.isEmpty()) shape = state.getCollisionShape(level, pos, context);
 					if (shape.isEmpty()) continue;
 					for (AABB part : shape.toAabbs()) {
-						if (part.move(xx, yy, zz).contains(cx, cy, cz)) return true;
+						AABB moved = part.move(xx, yy, zz);
+						if (!moved.contains(cx, cy, cz)) continue;
+						// Touching an edge is not being inside: only a centre that
+						// stays inside the shrunk box is a state vanilla physics
+						// never leaves a body in.
+						if (moved.deflate(depth).contains(cx, cy, cz)) return true;
 					}
 				}
 			}
 		}
 		return false;
+	}
+
+	/**
+	 * Record an observation that must never punish anyone: no VL, no cancel, no
+	 * kick. Used by the behaviour hints that need an operator to decide (X-Ray
+	 * ratio, far interaction, vehicle speed, aim, auto-totem).
+	 */
+	private void alert(ServerPlayer player, String check, String detail) {
+		long now = System.currentTimeMillis();
+		PlayerACData d = data(player.getUUID());
+		String full = detail + " ping=" + pingOf(player) + "ms";
+		store.append(new ViolationStore.Record(now, player.getUUID().toString(),
+				player.getScoreboardName(), check, d.vl, "monitor", full));
+		var ev = ClaimMap.events();
+		if (ev != null) {
+			ev.log("anticheat", "SUSPECT", player.getScoreboardName(), player.getUUID().toString(),
+					player.level().dimension().toString(), player.getBlockX(), player.getBlockY(),
+					player.getBlockZ(), check + " " + full);
+		}
+		ClaimMap.LOGGER.warn("[anticheat] {} suspect {} (monitor only): {}",
+				player.getScoreboardName(), check, full);
+		DiscordBridge dc = this.discord;
+		if (dc != null) {
+			dc.sendAnticheat("👁 **[" + check + "?]** `" + player.getScoreboardName()
+					+ "` " + full + " — เฝ้าดูเท่านั้น ไม่ได้ลงโทษ");
+		}
+	}
+
+	// ---- Vehicle movement (ServerboundMoveVehiclePacket) --------------------
+
+	/**
+	 * A move packet from a mount the player controls. While riding, the client
+	 * owns the vehicle's position and no other check sees it, so this is the
+	 * only place a boat, minecart or horse can be measured.
+	 *
+	 * @return true when the packet was refused (the server sent the real
+	 *         position back); false to let vanilla apply it.
+	 */
+	public boolean onVehicleMove(ServerPlayer player, net.minecraft.core.PositionAndRotation to,
+			boolean onGround) {
+		if (isExempt(player) || !config.antiCheatVehicleEnabled) return false;
+		Entity vehicle = player.getRootVehicle();
+		if (vehicle == null || vehicle == player) return false;
+		if (player.isFallFlying()) return false;
+		net.minecraft.world.phys.Vec3 pos = to.position();
+		if (!Double.isFinite(pos.x) || !Double.isFinite(pos.y) || !Double.isFinite(pos.z)) {
+			flag(player, "BadPackets", 10, "vehicle invalid coords", true);
+			return true;
+		}
+		long now = System.currentTimeMillis();
+		PlayerACData d = data(player.getUUID());
+		int ping = pingOf(player);
+
+		double step = Math.hypot(vehicle.getX() - pos.x, vehicle.getZ() - pos.z);
+		if (step > config.antiCheatVehicleMaxStep) {
+			alert(player, "VehicleTeleport", String.format("step=%.2f", step));
+			return rubberbandVehicle(player, vehicle);
+		}
+
+		if (d.vehicleWindowStartMs == 0) {
+			d.vehicleWindowStartMs = now;
+			d.vehicleWindowDistance = 0.0;
+		}
+		d.vehicleWindowDistance += step;
+		long elapsed = now - d.vehicleWindowStartMs;
+		if (elapsed >= VehiclePolicy.WINDOW_MS) {
+			double rate = VehiclePolicy.rate(d.vehicleWindowDistance, elapsed);
+			double limit = vehicleLimit(vehicle) + speedAllowance(ping);
+			if (rate > limit) {
+				d.vehicleOverWindows++;
+				if (d.vehicleOverWindows >= VehiclePolicy.OVER_WINDOWS_TO_ALERT) {
+					d.vehicleOverWindows = 0;
+					alert(player, "VehicleSpeed",
+							String.format("%.1f b/s > %.1f", rate, limit));
+					return config.antiCheatVehicleEnforce
+							? rubberbandVehicle(player, vehicle) : false;
+				}
+			} else {
+				d.vehicleOverWindows = 0;
+			}
+			d.vehicleWindowStartMs = now;
+			d.vehicleWindowDistance = 0.0;
+		}
+		return false;
+	}
+
+	private double vehicleLimit(Entity vehicle) {
+		boolean boat = vehicle instanceof net.minecraft.world.entity.vehicle.boat.AbstractBoat;
+		boolean minecart = vehicle instanceof net.minecraft.world.entity.vehicle.minecart.AbstractMinecart;
+		double attr = 0.0;
+		if (vehicle instanceof net.minecraft.world.entity.LivingEntity mount) {
+			attr = mount.getAttributeValue(net.minecraft.world.entity.ai.attributes.Attributes.MOVEMENT_SPEED);
+		}
+		return VehiclePolicy.limitFor(boat, minecart, attr);
+	}
+
+	private boolean rubberbandVehicle(ServerPlayer player, Entity vehicle) {
+		if (!isEnforce() || !config.antiCheatVehicleEnforce) return false;
+		player.connection.send(new net.minecraft.network.protocol.game.ClientboundMoveVehiclePacket(
+				net.minecraft.core.PositionAndRotation.of(vehicle.position(),
+						vehicle.getYRot(), vehicle.getXRot())));
+		return true;
+	}
+
+	// ---- Placement rate / scaffold ------------------------------------------
+
+	/** Called from BlockPlaceCountMixin after a block really was placed. */
+	public void onBlockPlaced(ServerPlayer player, BlockPos pos) {
+		if (isExempt(player) || pos == null || !config.antiCheatFastPlaceEnabled) return;
+		long now = System.currentTimeMillis();
+		PlayerACData d = data(player.getUUID());
+		int ping = pingOf(player);
+
+		if (d.placeWindowStartMs == 0 || now - d.placeWindowStartMs >= PlacementPolicy.RATE_WINDOW_MS) {
+			d.placeWindowStartMs = now;
+			d.placesInWindow = 1;
+		} else {
+			d.placesInWindow++;
+		}
+
+		BlockPos feet = player.blockPosition();
+		boolean underFeet = PlacementPolicy.isUnderFeet(pos.getX(), pos.getY(), pos.getZ(),
+				feet.getX(), feet.getY() - 1, feet.getZ());
+		d.underFeetStreak = PlacementPolicy.nextStreak(d.underFeetStreak, underFeet);
+
+		double rise = d.lastPlaceY == 0.0 ? 0.0 : player.getY() - d.lastPlaceY;
+		d.lastPlaceY = player.getY();
+
+		if (d.towerWindowStartMs == 0 || rise <= 0 || now - d.towerWindowStartMs > 5_000L) {
+			d.towerWindowStartMs = now;
+			d.towerStartY = player.getY();
+		}
+		double towerRise = player.getY() - d.towerStartY;
+
+		if (PlacementPolicy.tooFast(d.placesInWindow, ping)) {
+			tellOnce(player, d, now, "FastPlace", d.placesInWindow + "/s");
+		} else if (PlacementPolicy.isScaffold(d.underFeetStreak, rise)) {
+			tellOnce(player, d, now, "Scaffold",
+					String.format("under-feet=%d rise=%.2f", d.underFeetStreak, rise));
+		} else if (PlacementPolicy.isTower(towerRise, now - d.towerWindowStartMs)) {
+			tellOnce(player, d, now, "Tower",
+					String.format("rise=%.1f in %dms", towerRise, now - d.towerWindowStartMs));
+			d.towerWindowStartMs = now;
+			d.towerStartY = player.getY();
+		}
+	}
+
+	/** One alert per 5s per player so one burst does not fill the log. */
+	private void tellOnce(ServerPlayer player, PlayerACData d, long now, String check, String detail) {
+		if (now - d.lastPlaceAlertMs < 5_000L) return;
+		d.lastPlaceAlertMs = now;
+		alert(player, check, detail);
+	}
+
+	// ---- Aim analysis -------------------------------------------------------
+
+	/** Keeps rotation history for the aim rules; called for every look packet. */
+	private void recordRotation(PlayerACData d, float yaw, float pitch) {
+		if (!config.antiCheatAimEnabled) return;
+		long tick = d.rotSamples.size() + 1; // ordinal only, ordering is all we need
+		d.rotSamples.addLast(new double[]{tick, yaw, pitch});
+		while (d.rotSamples.size() > AimPolicy.SAMPLES) d.rotSamples.removeFirst();
+		if (d.hasLastRot) {
+			double delta = AimPolicy.wrapDegrees(yaw - d.lastYaw);
+			if (Math.abs(delta) >= AimPolicy.GCD_MIN_STEP) {
+				d.yawDeltas.addLast(delta);
+				while (d.yawDeltas.size() > AimPolicy.GCD_SAMPLES * 2) d.yawDeltas.removeFirst();
+			}
+		}
+		d.lastYaw = yaw;
+		d.lastPitch = pitch;
+		d.hasLastRot = true;
+	}
+
+	private void aimCheck(ServerPlayer player, PlayerACData d, long now) {
+		if (!config.antiCheatAimEnabled) return;
+		if (d.rotSamples.size() >= 2) {
+			double[] last = d.rotSamples.peekLast();
+			double[] prev = null;
+			int i = 0;
+			for (double[] sample : d.rotSamples) {
+				if (i++ == d.rotSamples.size() - 2) {
+					prev = sample;
+					break;
+				}
+			}
+			double dyaw = prev == null ? 0.0
+					: Math.abs(AimPolicy.wrapDegrees(last[1] - prev[1]));
+			if (config.antiCheatAimSnapEnabled && AimPolicy.isSnap(dyaw, 1)
+					&& now - d.lastAimAlertMs >= 10_000L) {
+				d.lastAimAlertMs = now;
+				alert(player, "AimSnap", String.format("yaw=%.1f in 1 tick", dyaw));
+				return;
+			}
+		}
+		if (config.antiCheatAimGcdEnabled && d.yawDeltas.size() >= AimPolicy.GCD_SAMPLES) {
+			double[] deltas = new double[d.yawDeltas.size()];
+			int i = 0;
+			for (double v : d.yawDeltas) deltas[i++] = v;
+			double g = AimPolicy.quantum(deltas);
+			if (AimPolicy.isQuantized(g) && now - d.lastAimAlertMs >= 10_000L) {
+				d.lastAimAlertMs = now;
+				alert(player, "AimGcd", String.format("step=%.6f over %d deltas", g, deltas.length));
+			}
+		}
+	}
+
+	// ---- Auto-totem / auto-armor (monitor only) -----------------------------
+
+	/**
+	 * A container click. Returns {@code false} always: nothing here cancels a
+	 * player's inventory, it only records that a swap landed faster than the
+	 * player could have reacted to the damage that motivated it.
+	 */
+	public boolean onContainerClick(ServerPlayer player,
+			net.minecraft.network.protocol.game.ServerboundContainerClickPacket packet) {
+		if (isExempt(player) || !config.antiCheatSwapEnabled) return false;
+		PlayerACData d = data(player.getUUID());
+		long now = System.currentTimeMillis();
+		int ping = pingOf(player);
+		int slot = packet.slotNum();
+
+		if (slot >= net.minecraft.world.inventory.InventoryMenu.ARMOR_SLOT_START
+				&& slot < net.minecraft.world.inventory.InventoryMenu.ARMOR_SLOT_START
+						+ net.minecraft.world.inventory.InventoryMenu.ARMOR_SLOT_COUNT) {
+			long since = now - d.lastArmorBreakMs;
+			if (d.lastArmorBreakMs != 0 && SwapPolicy.isAutoArmor(since, ping)) {
+				if (SwapPolicy.shouldAlert(++d.autoArmorStreak) && now - d.lastSwapAlertMs >= 10_000L) {
+					d.autoArmorStreak = 0;
+					d.lastSwapAlertMs = now;
+					alert(player, "AutoArmor", "armor refilled in " + since + "ms");
+				}
+			} else {
+				d.autoArmorStreak = 0;
+			}
+		}
+
+		if (slot == net.minecraft.world.inventory.InventoryMenu.SHIELD_SLOT
+				&& d.lastHealthDropMs != 0) {
+			long since = now - d.lastHealthDropMs;
+			if (SwapPolicy.isAutoTotem(d.lastHealthDrop, since, ping)) {
+				if (SwapPolicy.shouldAlert(++d.autoTotemStreak) && now - d.lastSwapAlertMs >= 10_000L) {
+					d.autoTotemStreak = 0;
+					d.lastSwapAlertMs = now;
+					alert(player, "AutoTotem", String.format("hp-%.1f then offhand in %dms",
+							d.lastHealthDrop, since));
+				}
+			}
+		}
+		return false;
+	}
+
+	/** A hotbar slot change. Same rules as a container click, nothing cancelled. */
+	public boolean onSlotChange(ServerPlayer player, int slot) {
+		if (isExempt(player)) return false;
+		countNonMovePacket(player);
+		return false;
+	}
+
+	// ---- Connection-level packet ceiling ------------------------------------
+
+	/**
+	 * Counts one non-movement play packet. Over the ceiling for three windows in
+	 * a row the connection is dropped: this is a flood, not a cheat, so it gets
+	 * a plain kick and no VL.
+	 */
+	public void countNonMovePacket(ServerPlayer player) {
+		if (player == null || !config.antiCheatFloodEnabled) return;
+		long now = System.currentTimeMillis();
+		PlayerACData d = data(player.getUUID());
+		if (now - d.floodWindowStartMs >= FloodPolicy.WINDOW_MS) {
+			d.floodWindowStartMs = now;
+			d.floodPacketsInWindow = 0;
+		}
+		d.floodPacketsInWindow++;
+		if (!FloodPolicy.overLimit(d.floodPacketsInWindow)) return;
+		d.floodStrikes++;
+		d.floodWindowStartMs = now;
+		d.floodPacketsInWindow = 0;
+		if (!FloodPolicy.shouldKick(d.floodStrikes)) return;
+		d.floodStrikes = 0;
+		int max = FloodPolicy.MAX_PER_SECOND;
+		store.append(new ViolationStore.Record(now, player.getUUID().toString(),
+				player.getScoreboardName(), "PacketFlood", 0, "kick", "> " + max + "/s"));
+		ClaimMap.LOGGER.warn("[anticheat] {} kicked for PacketFlood (> {}/s)",
+				player.getScoreboardName(), max);
+		player.connection.disconnect(Component.literal(
+				"§c[TimeSMP Anti-Cheat]\n§fส่งข้อมูลผิดปกติ กรุณาตรวจสอบโปรแกรมเสริมหรือลองใหม่ภายหลัง"));
+	}
+
+	/**
+	 * Records an interaction made from past the desync ceiling. Not a cancel:
+	 * one stale packet produces the same reading, so only a run of them means
+	 * anything, and even then an operator decides.
+	 */
+	private boolean recordFarInteraction(ServerPlayer player, PlayerACData d, double dist,
+			String kind, long now) {
+		d.lastFarDistPrev = d.lastFarDist;
+		d.farInteractCount++;
+		d.lastFarDist = dist;
+		if (d.farInteractCount < 3) return true;
+		boolean staticCamera = Math.abs(dist - d.lastFarDistPrev) < 0.5;
+		if (now - d.farAlertWindowMs >= 5_000L) {
+			d.farAlertWindowMs = now;
+			alert(player, staticCamera ? "FreecamFarStatic" : "FreecamFarReach",
+					String.format("%s dist=%.1f streak=%d", kind, dist, d.farInteractCount));
+		}
+		return true;
 	}
 
 	// ---- VL & Enforcement ---------------------------------------------------

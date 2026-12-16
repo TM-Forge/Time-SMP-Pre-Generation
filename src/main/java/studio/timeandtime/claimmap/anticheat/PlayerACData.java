@@ -24,18 +24,31 @@ public final class PlayerACData {
 	/** Feet Y when the current air streak began (meaningful only with {@link #hasAirStartY}). */
 	public double airStartY;
 	public boolean hasAirStartY;
-	public long graceUntilMs;
+	/**
+	 * Grace deadlines, one per {@link GracePolicy.Scope}. A knockback excuses
+	 * movement but never reach, so the three are tracked apart instead of all
+	 * checks reading one shared deadline.
+	 */
+	public long geometryGraceUntilMs;
+	public long physicsGraceUntilMs;
+	public long combatGraceUntilMs;
+	/** Total ping grace granted inside the current budget window. */
+	public long graceBudgetWindowStartMs;
+	public long graceGrantedInWindowMs;
+	public long lastGraceAlertMs;
 
 	// Timer check (rolling window, judged as a rate: see TimerPolicy)
 	public long moveWindowStartMs;
 	public int movePacketsInWindow;
 	public int timerOverWindows;
-	public int speedStreak;
+	/** Movement packets per second this client normally sends (0 = not measured yet). */
+	public double baselinePps;
+	/** True once the baseline was measured at join and must stop learning. */
+	public boolean baselineLocked;
+	public long baselineWindowStartMs;
+	public int baselinePackets;
+	public double timerRateOverride;
 	public int hoverStreak;
-	// Speed dedup: one flag per window so a single desync burst cannot stack
-	// 6+6+6+6 VL inside one second and kick an honest player.
-	public long speedFlagWindowStartMs;
-	public boolean speedFlaggedThisWindow;
 	// Speed is a rate (blocks per second), not a per-packet distance: a client
 	// whose packets arrive late batches two ticks into one delta, which a
 	// per-packet check reads as double speed. These track a full-second window.
@@ -74,6 +87,55 @@ public final class PlayerACData {
 	// Interaction reach (block placement / container use)
 	public long useWindowStartMs;
 	public boolean useFlaggedThisWindow;
+	// Far interactions (past the desync ceiling): recorded, never cancelled.
+	public int farInteractCount;
+	public double lastFarDist;
+	public double lastFarDistPrev;
+	public long farAlertWindowMs;
+
+	// Vehicle movement (ServerboundMoveVehiclePacket). Before this existed a
+	// player in a boat could send any position: skipPhysics turned every
+	// movement check off while riding.
+	public long vehicleWindowStartMs;
+	public double vehicleWindowDistance;
+	public int vehicleOverWindows;
+
+	// Placement rate / scaffold / tower (see PlacementPolicy)
+	public long placeWindowStartMs;
+	public int placesInWindow;
+	public int underFeetStreak;
+	public double lastPlaceY;
+	public long towerWindowStartMs;
+	public double towerStartY;
+	public long lastPlaceAlertMs;
+
+	// Aim analysis (see AimPolicy). Rotation samples are stored as triples so
+	// the snap test can ask "how long ago did the view move this far".
+	public final java.util.ArrayDeque<double[]> rotSamples = new java.util.ArrayDeque<>();
+	public final java.util.ArrayDeque<Double> yawDeltas = new java.util.ArrayDeque<>();
+	public float lastYaw;
+	public float lastPitch;
+	public boolean hasLastRot;
+	public long lastAimAlertMs;
+	public int trackTicks;
+
+	// Auto-totem / auto-armor (see SwapPolicy). Monitor only.
+	public float lastHealth = 20.0f;
+	public float lastHealthDrop;
+	public long lastHealthDropMs;
+	public long lastArmorBreakMs;
+	public boolean hadArmorHead;
+	public boolean hadArmorChest;
+	public boolean hadArmorLegs;
+	public boolean hadArmorFeet;
+	public int autoTotemStreak;
+	public int autoArmorStreak;
+	public long lastSwapAlertMs;
+
+	// Connection-level packet ceiling (see FloodPolicy)
+	public long floodWindowStartMs;
+	public int floodPacketsInWindow;
+	public int floodStrikes;
 
 	// Freecam detection
 	/** Last rotation-bearing movement packet (0 = none since join). */
@@ -131,12 +193,69 @@ public final class PlayerACData {
 	public String signLastDimension;
 
 	public void grantGrace(long nowMs, long durationMs) {
+		grant(nowMs, durationMs, GracePolicy.Scope.PHYSICS, GracePolicy.Scope.GEOMETRY,
+				GracePolicy.Scope.COMBAT);
+	}
+
+	/**
+	 * Grant grace in one scope only. Being hit moves the body, which the
+	 * movement checks must forgive; it never changes how far the eye is from a
+	 * block, so reach must stay armed.
+	 */
+	public void grant(long nowMs, long durationMs, GracePolicy.Scope... scopes) {
 		long until = nowMs + durationMs;
-		if (until > graceUntilMs) graceUntilMs = until;
-		airTicks = 0;
+		if (until > physicsGraceUntilMs && has(scopes, GracePolicy.Scope.PHYSICS)) {
+			physicsGraceUntilMs = until;
+		}
+		if (until > geometryGraceUntilMs && has(scopes, GracePolicy.Scope.GEOMETRY)) {
+			geometryGraceUntilMs = until;
+		}
+		if (until > combatGraceUntilMs && has(scopes, GracePolicy.Scope.COMBAT)) {
+			combatGraceUntilMs = until;
+		}
+		if (has(scopes, GracePolicy.Scope.PHYSICS)) airTicks = 0;
+	}
+
+	private static boolean has(GracePolicy.Scope[] scopes, GracePolicy.Scope scope) {
+		for (GracePolicy.Scope s : scopes) if (s == scope) return true;
+		return false;
+	}
+
+	/**
+	 * Grant ping grace, capped by a rolling budget so a lag switch (or a
+	 * saturated uplink) cannot hold every check off indefinitely: each spike
+	 * still earns its two seconds, but only until the minute's budget is spent.
+	 */
+	public void grantPingGrace(long nowMs, long durationMs) {
+		if (GracePolicy.windowExpired(nowMs, graceBudgetWindowStartMs)) {
+			graceBudgetWindowStartMs = nowMs;
+			graceGrantedInWindowMs = 0;
+		}
+		long allowed = GracePolicy.clampToBudget(durationMs, graceGrantedInWindowMs);
+		if (allowed <= 0) return;
+		graceGrantedInWindowMs += allowed;
+		grant(nowMs, allowed, GracePolicy.Scope.GEOMETRY, GracePolicy.Scope.COMBAT);
+	}
+
+	/** Physics grace without a budget: knockback and teleports, not latency. */
+	public void grantPhysicsGrace(long nowMs, long durationMs) {
+		grant(nowMs, durationMs, GracePolicy.Scope.PHYSICS);
 	}
 
 	public boolean inGrace(long nowMs) {
-		return nowMs < graceUntilMs;
+		return nowMs < physicsGraceUntilMs || nowMs < geometryGraceUntilMs
+				|| nowMs < combatGraceUntilMs;
+	}
+
+	public boolean inPhysicsGrace(long nowMs) {
+		return nowMs < physicsGraceUntilMs;
+	}
+
+	public boolean inGeometryGrace(long nowMs) {
+		return nowMs < geometryGraceUntilMs;
+	}
+
+	public boolean inCombatGrace(long nowMs) {
+		return nowMs < combatGraceUntilMs;
 	}
 }

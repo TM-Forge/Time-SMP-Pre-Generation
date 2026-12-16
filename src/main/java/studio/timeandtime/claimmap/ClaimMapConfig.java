@@ -271,6 +271,38 @@ public final class ClaimMapConfig {
 	/** The weight of one FreecamReach flag. */
 	public int antiCheatFreecamReachVl = 6;
 	/**
+	 * Ticks a crouching body must sit inside a collision box before it counts.
+	 * Sneaking no longer exempts the check (that made it free to bypass); it
+	 * only raises the bar, because a short box legitimately hugs ledges.
+	 */
+	public int antiCheatFreecamCrouchInsideTicks = 16;
+	/**
+	 * Tolerance for the fast-break check while airborne. Mining in the air is
+	 * legal and its start/stop timestamps straddle a fall, so it is measured
+	 * with a wider margin than a grounded swing.
+	 */
+	public double antiCheatFastBreakAirborneTolerance = 0.65;
+	/**
+	 * Vehicle movement: while riding, the client owns the mount's position and
+	 * no other check sees it. Enforce off by default — the first release only
+	 * records alerts so a river's current can be told apart from a speed hack.
+	 */
+	public boolean antiCheatVehicleEnabled = true;
+	public boolean antiCheatVehicleEnforce = false;
+	public double antiCheatVehicleMaxStep = 4.0;
+	/** Placement rate / scaffold / tower (see PlacementPolicy). */
+	public boolean antiCheatFastPlaceEnabled = true;
+	/** Aim analysis: GCD and tracking on, snap off (touch controls turn fast). */
+	public boolean antiCheatAimEnabled = true;
+	public boolean antiCheatAimGcdEnabled = true;
+	public boolean antiCheatAimSnapEnabled = false;
+	/** Auto-totem / auto-armor: monitor only, never cancels a swap. */
+	public boolean antiCheatSwapEnabled = true;
+	/** Connection-level packet ceiling: a flood is kicked, never given VL. */
+	public boolean antiCheatFloodEnabled = true;
+	/** Restore VL across a reconnect from the violation log. */
+	public boolean antiCheatVlPersistEnabled = true;
+	/**
 	 * Sign translation probe: after join the server offers a sign whose text is
 	 * a translation key; a client running a freecam/ESP mod answers with the
 	 * resolved text, which vanilla clients never do.
@@ -674,6 +706,20 @@ public final class ClaimMapConfig {
 		antiCheatFreecamUnloadedVl = getInt("antiCheatFreecamUnloadedVl", antiCheatFreecamUnloadedVl, 0, 20);
 		antiCheatFreecamReachEnabled = getBool("antiCheatFreecamReachEnabled", antiCheatFreecamReachEnabled);
 		antiCheatFreecamReachVl = getInt("antiCheatFreecamReachVl", antiCheatFreecamReachVl, 0, 20);
+		antiCheatFreecamCrouchInsideTicks = getInt("antiCheatFreecamCrouchInsideTicks",
+				antiCheatFreecamCrouchInsideTicks, 12, 60);
+		antiCheatFastBreakAirborneTolerance = getDouble("antiCheatFastBreakAirborneTolerance",
+				antiCheatFastBreakAirborneTolerance, 0.30, 1.0);
+		antiCheatVehicleEnabled = getBool("antiCheatVehicleEnabled", antiCheatVehicleEnabled);
+		antiCheatVehicleEnforce = getBool("antiCheatVehicleEnforce", antiCheatVehicleEnforce);
+		antiCheatVehicleMaxStep = getDouble("antiCheatVehicleMaxStep", antiCheatVehicleMaxStep, 2.0, 16.0);
+		antiCheatFastPlaceEnabled = getBool("antiCheatFastPlaceEnabled", antiCheatFastPlaceEnabled);
+		antiCheatAimEnabled = getBool("antiCheatAimEnabled", antiCheatAimEnabled);
+		antiCheatAimGcdEnabled = getBool("antiCheatAimGcdEnabled", antiCheatAimGcdEnabled);
+		antiCheatAimSnapEnabled = getBool("antiCheatAimSnapEnabled", antiCheatAimSnapEnabled);
+		antiCheatSwapEnabled = getBool("antiCheatSwapEnabled", antiCheatSwapEnabled);
+		antiCheatFloodEnabled = getBool("antiCheatFloodEnabled", antiCheatFloodEnabled);
+		antiCheatVlPersistEnabled = getBool("antiCheatVlPersistEnabled", antiCheatVlPersistEnabled);
 		antiCheatSignProbeEnabled = getBool("antiCheatSignProbeEnabled", antiCheatSignProbeEnabled);
 		antiCheatSignProbeSeconds = getInt("antiCheatSignProbeSeconds", antiCheatSignProbeSeconds, 0, 3600);
 		antiCheatSignProbeKeys = props.getProperty("antiCheatSignProbeKeys", antiCheatSignProbeKeys).trim();
@@ -831,6 +877,11 @@ public final class ClaimMapConfig {
 				"antiCheatFreecamInsideVl", "antiCheatFreecamFalseGroundVl",
 				"antiCheatFreecamUnloadedVl",
 				"antiCheatFreecamReachEnabled", "antiCheatFreecamReachVl",
+				"antiCheatFreecamCrouchInsideTicks", "antiCheatFastBreakAirborneTolerance",
+				"antiCheatVehicleEnabled", "antiCheatVehicleEnforce", "antiCheatVehicleMaxStep",
+				"antiCheatFastPlaceEnabled",
+				"antiCheatAimEnabled", "antiCheatAimGcdEnabled", "antiCheatAimSnapEnabled",
+				"antiCheatSwapEnabled", "antiCheatFloodEnabled", "antiCheatVlPersistEnabled",
 				"antiCheatSignProbeEnabled", "antiCheatSignProbeSeconds",
 				"antiCheatSignProbeKeys",
 				"combatTagEnabled", "combatTagSeconds",
@@ -953,6 +1004,18 @@ public final class ClaimMapConfig {
 					case "antiCheatFreecamUnloadedVl" -> Integer.toString(antiCheatFreecamUnloadedVl);
 					case "antiCheatFreecamReachEnabled" -> Boolean.toString(antiCheatFreecamReachEnabled);
 					case "antiCheatFreecamReachVl" -> Integer.toString(antiCheatFreecamReachVl);
+					case "antiCheatFreecamCrouchInsideTicks" -> Integer.toString(antiCheatFreecamCrouchInsideTicks);
+					case "antiCheatFastBreakAirborneTolerance" -> Double.toString(antiCheatFastBreakAirborneTolerance);
+					case "antiCheatVehicleEnabled" -> Boolean.toString(antiCheatVehicleEnabled);
+					case "antiCheatVehicleEnforce" -> Boolean.toString(antiCheatVehicleEnforce);
+					case "antiCheatVehicleMaxStep" -> Double.toString(antiCheatVehicleMaxStep);
+					case "antiCheatFastPlaceEnabled" -> Boolean.toString(antiCheatFastPlaceEnabled);
+					case "antiCheatAimEnabled" -> Boolean.toString(antiCheatAimEnabled);
+					case "antiCheatAimGcdEnabled" -> Boolean.toString(antiCheatAimGcdEnabled);
+					case "antiCheatAimSnapEnabled" -> Boolean.toString(antiCheatAimSnapEnabled);
+					case "antiCheatSwapEnabled" -> Boolean.toString(antiCheatSwapEnabled);
+					case "antiCheatFloodEnabled" -> Boolean.toString(antiCheatFloodEnabled);
+					case "antiCheatVlPersistEnabled" -> Boolean.toString(antiCheatVlPersistEnabled);
 					case "antiCheatSignProbeEnabled" -> Boolean.toString(antiCheatSignProbeEnabled);
 					case "antiCheatSignProbeSeconds" -> Integer.toString(antiCheatSignProbeSeconds);
 					case "antiCheatSignProbeKeys" -> antiCheatSignProbeKeys;
@@ -1029,6 +1092,19 @@ public final class ClaimMapConfig {
 	public boolean reload() {
 		load();
 		save();
+		return true;
+	}
+
+	/**
+	 * Set one property by its config key and re-parse so the field and the
+	 * property file agree immediately. Returns {@code false} for an unknown key:
+	 * the caller is a command that must tell an operator which names exist
+	 * instead of silently doing nothing.
+	 */
+	public synchronized boolean setByKey(String key, String value) {
+		if (!props.containsKey(key)) return false;
+		props.setProperty(key, value);
+		load();
 		return true;
 	}
 
@@ -1129,6 +1205,18 @@ public final class ClaimMapConfig {
 		props.setProperty("antiCheatFreecamUnloadedVl", Integer.toString(antiCheatFreecamUnloadedVl));
 		props.setProperty("antiCheatFreecamReachEnabled", Boolean.toString(antiCheatFreecamReachEnabled));
 		props.setProperty("antiCheatFreecamReachVl", Integer.toString(antiCheatFreecamReachVl));
+		props.setProperty("antiCheatFreecamCrouchInsideTicks", Integer.toString(antiCheatFreecamCrouchInsideTicks));
+		props.setProperty("antiCheatFastBreakAirborneTolerance", Double.toString(antiCheatFastBreakAirborneTolerance));
+		props.setProperty("antiCheatVehicleEnabled", Boolean.toString(antiCheatVehicleEnabled));
+		props.setProperty("antiCheatVehicleEnforce", Boolean.toString(antiCheatVehicleEnforce));
+		props.setProperty("antiCheatVehicleMaxStep", Double.toString(antiCheatVehicleMaxStep));
+		props.setProperty("antiCheatFastPlaceEnabled", Boolean.toString(antiCheatFastPlaceEnabled));
+		props.setProperty("antiCheatAimEnabled", Boolean.toString(antiCheatAimEnabled));
+		props.setProperty("antiCheatAimGcdEnabled", Boolean.toString(antiCheatAimGcdEnabled));
+		props.setProperty("antiCheatAimSnapEnabled", Boolean.toString(antiCheatAimSnapEnabled));
+		props.setProperty("antiCheatSwapEnabled", Boolean.toString(antiCheatSwapEnabled));
+		props.setProperty("antiCheatFloodEnabled", Boolean.toString(antiCheatFloodEnabled));
+		props.setProperty("antiCheatVlPersistEnabled", Boolean.toString(antiCheatVlPersistEnabled));
 		props.setProperty("antiCheatSignProbeEnabled", Boolean.toString(antiCheatSignProbeEnabled));
 		props.setProperty("antiCheatSignProbeSeconds", Integer.toString(antiCheatSignProbeSeconds));
 		props.setProperty("antiCheatSignProbeKeys", antiCheatSignProbeKeys);

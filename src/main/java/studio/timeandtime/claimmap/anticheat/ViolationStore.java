@@ -79,6 +79,48 @@ public final class ViolationStore {
 		}
 	}
 
+	/**
+	 * The most recent record for one player, or {@code null} when the log has
+	 * none. Used to rebuild VL after a reconnect: the last VL a player carried,
+	 * together with the time it was recorded, is enough to tell "still flagged"
+	 * from "flagged last week".
+	 *
+	 * <p>Only today's and yesterday's files are scanned — a record older than
+	 * that has decayed to zero anyway, so reading thirty days of logs at every
+	 * join would be work with no answer at the end of it.</p>
+	 */
+	public Record lastFor(String uuid) {
+		if (uuid == null || uuid.isEmpty() || !Files.exists(dir)) return null;
+		LocalDate today = LocalDate.now(ZoneOffset.UTC);
+		for (int back = 0; back <= 1; back++) {
+			Path file = dir.resolve("violations-" + DAY.format(today.minusDays(back)) + ".jsonl");
+			if (!Files.exists(file)) continue;
+			Record best = null;
+			try (BufferedReader br = Files.newBufferedReader(file, StandardCharsets.UTF_8)) {
+				String line;
+				while ((line = br.readLine()) != null) {
+					if (line.isBlank()) continue;
+					try {
+						JsonObject o = JsonParser.parseString(line).getAsJsonObject();
+						if (!o.has("uuid") || !uuid.equals(o.get("uuid").getAsString())) continue;
+						long t = o.has("t") ? o.get("t").getAsLong() : 0L;
+						if (best != null && t <= best.t()) continue;
+						best = new Record(t, uuid,
+								o.has("player") ? o.get("player").getAsString() : "",
+								o.has("check") ? o.get("check").getAsString() : "",
+								o.has("vl") ? o.get("vl").getAsInt() : 0,
+								o.has("action") ? o.get("action").getAsString() : "",
+								o.has("detail") ? o.get("detail").getAsString() : "");
+					} catch (RuntimeException ignored) {
+					}
+				}
+			} catch (IOException ignored) {
+			}
+			if (best != null) return best;
+		}
+		return null;
+	}
+
 	public List<Record> readRecent(int maxRecords) {
 		List<Record> out = new ArrayList<>();
 		if (!Files.exists(dir)) return out;

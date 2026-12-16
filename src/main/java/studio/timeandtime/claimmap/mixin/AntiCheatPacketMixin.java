@@ -40,6 +40,9 @@ public abstract class AntiCheatPacketMixin {
 		if (player == null || !player.level().getServer().isSameThread()) return;
 		AntiCheatManager ac = ClaimMap.antiCheat();
 		if (ac == null) return;
+		// Interact packets had no ceiling at all: a client could keep the server
+		// thread busy with attacks it never had to earn.
+		ac.countNonMovePacket(player);
 		Entity target = player.level().getEntityOrPart(packet.entityId());
 		if (target != null && ac.onAttackEntity(player, target)) {
 			ci.cancel();
@@ -63,6 +66,7 @@ public abstract class AntiCheatPacketMixin {
 		if (player == null || !player.level().getServer().isSameThread()) return;
 		AntiCheatManager ac = ClaimMap.antiCheat();
 		if (ac == null) return;
+		ac.countNonMovePacket(player);
 		if (ac.onBlockUseAction(player, packet.hitResult().getBlockPos())) {
 			ci.cancel();
 		}

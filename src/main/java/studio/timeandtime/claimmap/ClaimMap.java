@@ -453,7 +453,13 @@ public class ClaimMap implements ModInitializer {
 							team.setNameTagVisibility(net.minecraft.world.scores.Team.Visibility.NEVER);
 						}
 						sb.addPlayerToTeam(handler.player.getScoreboardName(), team);
-						if (staticAntiCheat != null) staticAntiCheat.grantGrace(handler.player.getUUID(), 4_000L);
+						if (staticAntiCheat != null) {
+							staticAntiCheat.grantGrace(handler.player.getUUID(), 4_000L);
+							// VL survives a reconnect (rebuilt from the violation
+							// log with offline decay), otherwise leaving and
+							// rejoining was a free reset.
+							staticAntiCheat.onPlayerJoin(handler.player);
+						}
 						if (staticEvents != null) staticEvents.logPlayer(handler.player, "JOIN", "ip=" + handler.player.getIpAddress());
 						// Ticks stop while the server is empty, so a frame emptied during
 						// that time is refilled here, before the joining player sees it.
