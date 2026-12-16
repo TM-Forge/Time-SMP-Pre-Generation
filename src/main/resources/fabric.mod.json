@@ -3,7 +3,7 @@
 	"id": "timesmp",
 	"version": "${version}",
 	"name": "Time SMP",
-	"description": "Time SMP - Fabric server-only claim mod with an in-game market GUI (500x500 cells). Supports Minecraft 26.3.",
+	"description": "Time SMP - Fabric server-only claim mod with an in-game market GUI (500x500 cells). Built for Minecraft ${minecraftVersion}.",
 	"authors": [
 		"TimeAndTimeStudio"
 	],
@@ -22,9 +22,9 @@
 	],
 	"icon": "server-icon.png",
 	"depends": {
-		"fabricloader": ">=0.20.1",
-		"minecraft": ">=26.3 <26.4",
+		"fabricloader": ">=${loaderVersion}",
+		"minecraft": "${minecraftRange}",
 		"java": ">=25",
-		"fabric-api": ">=0.165.2"
+		"fabric-api": ">=${fabricApiVersion}"
 	}
 }
