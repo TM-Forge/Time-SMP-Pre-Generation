@@ -188,7 +188,7 @@ public final class ClaimMapConfig {
 	public int loginQueueWaitMinutes = 30;
 	/** Send resource pack push packet to connecting players automatically. */
 	public boolean resourcePackAutoPush = true;
-	public String resourcePackUrl = "https://github.com/TimeAndTimeStudio/Mod/releases/download/latest/resourcepack.zip";
+	public String resourcePackUrl = "https://github.com/TimeAndTimeStudio/Mod/releases/download/openworld-latest/resourcepack.zip";
 	public String resourcePackHash = "";
 	public String resourcePackPrompt = "Time SMP Resource Pack";
 
@@ -239,7 +239,7 @@ public final class ClaimMapConfig {
 	 * not stopped; the owner restarts it when convenient to load the new build.
 	 */
 	public boolean statusModUpdateEnabled = true;
-	public String statusModUpdateUrl = "https://github.com/TimeAndTimeStudio/Mod/releases/download/latest/timesmp.jar";
+	public String statusModUpdateUrl = "https://github.com/TimeAndTimeStudio/Mod/releases/download/openworld-latest/timesmp-openworld.jar";
 	/** Download timeout for the update source. */
 	public int statusModUpdateTimeoutSeconds = 60;
 
