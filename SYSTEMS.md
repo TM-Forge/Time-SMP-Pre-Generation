@@ -101,7 +101,22 @@
 | ระบบ | main | openworld | ที่ใช้ |
 |---|:---:|:---:|---|
 | ล้างของบนพื้นทุก 30 นาที (เฉพาะ chunk ที่โหลดอยู่) | ✓ | ✓ | `itemClear*` / `GroundItemCleaner.tick` |
+| ล้างของทั้งโลกตอนปิดเซิร์ฟเวอร์ | ✓ | ✓ | `itemClearOnShutdown` / `GroundItemCleaner.sweepOnShutdown` |
 | ของที่หมด chunk หายเมื่อ chunk กลับมาโหลด | ✓ | ✓ | `itemVanishOnReturn` / `GroundItemVanisher` |
+
+### ล้างของตอนปิดเซิร์ฟเวอร์
+
+เรียกจาก `ClaimMap` ใน `ServerLifecycleEvents.SERVER_STOPPING` ก่อน `worldBackup` — จุดนี้สำคัญเพราะ backup จะได้เก็บโลกที่ล้างแล้ว ไม่ใช่เก็บของที่พรุ่งนี้จะหาย
+
+```properties
+itemClearOnShutdown=true
+```
+
+ตั้ง `false` ได้ถ้าไม่อยากให้ของบนพื้นหายตอนรีสตาร์ท
+
+**ขอบเขตที่ทำได้จริง** — เก็บได้เท่าที่ `level.getAllEntities()` เห็น คือ chunk ที่ยังโหลดอยู่ เท่านั้น chunk ที่หลุดจาก memory ไปแล้วเรียกคืนไม่ได้ เพราะทุก query สาธารณะวิ่งผ่าน `EntitySectionStorage.forEachAccessibleNonEmptySection` ซึ่งข้าม section ที่ `Visibility.isAccessible()` เป็น false — ไม่มีทางลิสต์ได้ถ้าไม่บังคับโหลด
+
+ของใน chunk ที่หลุด memory ไปแล้วจึงเป็นหน้าที่ `GroundItemVanisher` (ติด tag ตอน demote, ปฏิเสธตอนโหลดกลับ)
 
 ### ลำดับการทำงานของ `GroundItemVanisher`
 
