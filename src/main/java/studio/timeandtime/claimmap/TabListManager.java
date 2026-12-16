@@ -129,25 +129,16 @@ public final class TabListManager {
 			int inside = lvl.players().size();
 			String label = studio.timeandtime.claimmap.world.WorldLabels.label(lvl);
 			String color = studio.timeandtime.claimmap.world.WorldLabels.color(lvl);
-			// Only worlds somebody is in, plus the shared Nether/End while they
-			// are enabled: a long list of empty managed worlds would push the
-			// important lines out of the footer.
-			boolean shared = studio.timeandtime.claimmap.world.DimensionLabel.NETHER.equals(label)
-					|| studio.timeandtime.claimmap.world.DimensionLabel.END.equals(label);
-			if (inside == 0 && !shared) continue;
-			baseFooter.append('\n').append(color).append(label).append(": §f");
-			// Dimensions with a fixed time (the Nether at 18000, the End at 6000)
-			// carry a clock holder like any other level, so `defaultClock()` is
-			// true for them and the footer printed a time that never moves. Only
-			// a level with a real day/night cycle gets a clock here; the rest
-			// show how many players are inside.
-			boolean hasClock = !lvl.dimensionType().hasFixedTime();
-			if (hasClock) {
-				baseFooter.append(formatMcTime(lvl.getDefaultClockTime()));
-				if (inside > 0) baseFooter.append(" §7(").append(inside).append(')');
-			} else {
-				baseFooter.append(inside).append(" คน");
-			}
+			// The Nether has no clock of its own: its "time" would be a frozen
+			// 18000, so the footer does not give it a line at all. The End is
+			// disabled on this server and was already skipped above.
+			if (lvl.dimensionType().hasFixedTime()) continue;
+			// A managed world only earns a line once somebody is in it, so a long
+			// list of empty worlds cannot push the important lines off screen.
+			if (inside == 0) continue;
+			baseFooter.append('\n').append(color).append(label).append(": §f")
+					.append(formatMcTime(lvl.getDefaultClockTime()));
+			if (inside > 0) baseFooter.append(" §7(").append(inside).append(')');
 		}
 
 		long clearSec = GroundItemCleaner.secondsLeft();
@@ -169,17 +160,53 @@ public final class TabListManager {
 		String currency = (cm != null && cm.config() != null && cm.config().currencyName != null)
 				? cm.config().currencyName : "Eria";
 
+		AuctionManager auctions = cm == null ? null : cm.auctions();
+		OrderManager orders = cm == null ? null : cm.orders();
+
 		for (ServerPlayer sp : players) {
 			String footerStr = baseStr;
+			String uuid = sp.getUUID().toString();
+			// What this player has on the market right now. Counted per tick
+			// from the in-memory lists (a few hundred entries at most) so the
+			// number is never stale after a sale, a cancel or an expiry.
+			String market = marketLines(auctions, orders, uuid);
+			if (!market.isEmpty()) footerStr += market;
 			if (econ != null) {
 				long bal = econ.balance(sp.getUUID());
-				footerStr = baseStr + "\n§eเงินของคุณ: §6" + Money.format(bal) + " " + currency;
+				footerStr += "\n§eเงินของคุณ: §6" + Money.format(bal) + " " + currency;
 			}
 			String key = headerStr + "\n" + footerStr;
 			if (key.equals(lastTabPerPlayer.get(sp.getUUID()))) continue;
 			lastTabPerPlayer.put(sp.getUUID(), key);
 			sp.connection.send(new ClientboundTabListPacket(Component.literal(headerStr), Component.literal(footerStr)));
 		}
+	}
+
+	/**
+	 * The two market lines a player gets under the world clocks: how many of
+	 * their items are listed on the auction house and how many buy orders they
+	 * have open. Empty when they have neither, so the footer does not grow a
+	 * "0 / 0" line for players who never trade.
+	 */
+	private static String marketLines(AuctionManager auctions, OrderManager orders, String uuid) {
+		if (uuid == null) return "";
+		int listed = 0;
+		if (auctions != null) {
+			for (AuctionManager.Auction a : auctions.all()) {
+				if (a != null && a.isActive() && uuid.equals(a.seller)) listed++;
+			}
+		}
+		int open = 0;
+		if (orders != null) {
+			for (OrderManager.Order o : orders.all()) {
+				if (o != null && o.isOpen() && uuid.equals(o.buyer)) open++;
+			}
+		}
+		if (listed == 0 && open == 0) return "";
+		StringBuilder out = new StringBuilder();
+		out.append("\n§6ตลาด: §fลงขาย §e").append(listed).append(" §fชิ้น");
+		out.append(" §8| §fออเดอร์ §e").append(open).append(" §fรายการ");
+		return out.toString();
 	}
 
 	private static String formatMcTime(long dayTime) {

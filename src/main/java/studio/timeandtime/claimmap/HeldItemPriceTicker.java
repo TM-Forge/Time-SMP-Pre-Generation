@@ -29,8 +29,9 @@ import java.util.UUID;
  * throttled to {@code handPriceActionbarSeconds}, which is enough to keep a
  * changing price current without recomputing it 20 times a second.
  *
- * <p>An item is announced once per selection: emptying the hand and coming
- * back to the same item does not pop the line up again.
+ * <p>The line appears every time a priced item is selected, including after
+ * emptying the hand: the price is a lookup, not a notification, so a player who
+ * puts the item away and takes it out again expects to see it again.
  */
 public final class HeldItemPriceTicker {
 	private final ClaimMapConfig config;
@@ -151,8 +152,6 @@ public final class HeldItemPriceTicker {
 		private long lineAt;
 		/** Last held item id we looked up a price for, priced or not. */
 		private String probedKey;
-		/** Last item id the line was actually announced for. */
-		private String announcedKey;
 
 		/**
 		 * Marks and reports whether the price for {@code key} should be looked
@@ -189,17 +188,12 @@ public final class HeldItemPriceTicker {
 				return wasVisible ? "" : null;
 			}
 			if (!newKey.equals(key)) {
-				// Newly selected item: announce it unless it was the last item we
-				// already announced. Going empty-handed and back to the same stack
-				// must not pop the price up again.
+				// Newly selected item (or the same stack picked up again after the
+				// hand was empty): always show the line. Suppressing the repeat
+				// made the price look broken when a player swapped items in and
+				// out of the same slot.
 				key = newKey;
 				line = newLine;
-				if (newKey.equals(announcedKey)) {
-					visible = false;
-					shownAt = 0;
-					return null;
-				}
-				announcedKey = newKey;
 				visible = true;
 				shownAt = now;
 				return newLine;

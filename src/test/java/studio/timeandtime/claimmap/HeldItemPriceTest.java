@@ -56,17 +56,27 @@ class HeldItemPriceTest {
 	}
 
 	@Test
-	void emptyHandThenSameItemDoesNotShowAgain() {
+	void emptyHandThenSameItemShowsAgain() {
 		HeldItemPriceTicker.ShowState s = new HeldItemPriceTicker.ShowState();
 
 		assertEquals("LINE-A", s.update("minecraft:diamond", "LINE-A", 0, SHOW_MS));
 		// Hand emptied: the line goes away.
 		assertEquals("", s.update(null, null, 1_000, SHOW_MS));
-		// Back to the very same item: no second announcement.
-		assertNull(s.update("minecraft:diamond", "LINE-A", 2_000, SHOW_MS));
-		assertNull(s.update("minecraft:diamond", "LINE-A", 3_000, SHOW_MS));
-		// A different item is still announced once.
-		assertEquals("LINE-B", s.update("minecraft:stone", "LINE-B", 4_000, SHOW_MS));
+		// Back to the very same item: the price pops up again. Players read the
+		// line as a lookup, so a missing repeat looked like a broken price.
+		assertEquals("LINE-A", s.update("minecraft:diamond", "LINE-A", 2_000, SHOW_MS));
+		// And it turns off on its own deadline again.
+		assertEquals("", s.update("minecraft:diamond", "LINE-A", 2_000 + SHOW_MS, SHOW_MS));
+	}
+
+	@Test
+	void swappingBackAndForthShowsThePriceEveryTime() {
+		HeldItemPriceTicker.ShowState s = new HeldItemPriceTicker.ShowState();
+
+		assertEquals("A", s.update("a:one", "A", 0, SHOW_MS));
+		assertEquals("B", s.update("b:two", "B", 100, SHOW_MS));
+		// Back to the first item: it must announce again, not stay silent.
+		assertEquals("A", s.update("a:one", "A", 200, SHOW_MS));
 	}
 
 	@Test
