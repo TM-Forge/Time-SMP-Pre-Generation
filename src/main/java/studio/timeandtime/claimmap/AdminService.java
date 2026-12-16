@@ -301,29 +301,6 @@ public final class AdminService {
 		return new ServerAuctionOutcome(Result.OK, out.auctionId());
 	}
 
-	/** Opens an admin-owned auction for a cell; the winner receives ownership. */
-	public ServerAuctionOutcome createCellAuction(String actor, String ip, String cellId,
-			long startPrice, int hours, String reason) {
-		Map<String, Object> details = new LinkedHashMap<>();
-		details.put("cell", cellId);
-		details.put("startPrice", startPrice);
-		details.put("hours", hours);
-		details.put("reason", reason);
-		if (cellId == null || cellId.isBlank() || !validReason(reason)) {
-			audit.write(actor, "auction.cell_create", details, ip, false);
-			return new ServerAuctionOutcome(Result.BAD_REQUEST, null);
-		}
-		AuctionManager.CreateOutcome out = auctions.createCellAuction(cellId.trim(), startPrice, hours);
-		Result r = switch (out.result()) {
-			case OK -> Result.OK;
-			case DISABLED -> Result.DISABLED;
-			case ALREADY_LISTED -> Result.ALREADY_LISTED;
-			default -> Result.BAD_REQUEST;
-		};
-		audit.write(actor, "auction.cell_create", details, ip, r == Result.OK);
-		return new ServerAuctionOutcome(r, out.auctionId());
-	}
-
 	// ---- config -------------------------------------------------------------
 
 	/** Reloads the config file; the return value is kept for callers that log whether a restart is needed. */

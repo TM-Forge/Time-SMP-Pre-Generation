@@ -40,17 +40,13 @@ public final class AuctionManager {
 	public enum Result {
 		OK, NOT_FOUND, CLOSED, OWN_AUCTION, ALREADY_HIGHEST, BID_TOO_LOW,
 		LIMIT_REACHED, INSUFFICIENT, FROZEN, DISABLED, IO_ERROR, HAS_BIDS, FORBIDDEN, BAD_REQUEST,
-		ALREADY_LISTED, ALREADY_OWNER, CANNOT_AUCTION_FREE
+		ALREADY_LISTED, ALREADY_OWNER
 	}
 
 	public static final class Auction {
 		public String id;
 		public String seller;
 		public String sellerName;
-		/** ITEM or CELL. Older files without this field are item auctions. */
-		public String kind = "ITEM";
-		/** Cell id "cx,cz" for CELL auctions, null for item auctions. */
-		public String cellId;
 		public String itemJson;
 		public String itemId;
 		public int count;
@@ -76,9 +72,6 @@ public final class AuctionManager {
 			return ACTIVE.equals(status);
 		}
 
-		public boolean isCellAuction() {
-			return "CELL".equals(kind);
-		}
 	}
 
 	public record CreatePlan(String seller, String sellerName, String itemJson, String itemId, int count,
@@ -100,7 +93,6 @@ public final class AuctionManager {
 	private final LongSupplier now;
 	private final List<Auction> auctions = new ArrayList<>();
 	private volatile ConsignmentManager consignments;
-	private volatile RegionManager regions;
 	private volatile MarketNotifier notifier;
 	private volatile PurchaseTracker purchases;
 	private volatile Board board;
@@ -136,10 +128,7 @@ public final class AuctionManager {
 						if (a == null || a.id == null || a.seller == null || a.status == null || a.count < 1) {
 							throw new IllegalStateException("invalid auction row");
 						}
-						if (a.kind == null) a.kind = "ITEM";
-						if (a.isCellAuction()) {
-							if (a.cellId == null || a.cellId.isBlank()) throw new IllegalStateException("invalid cell auction row");
-						} else if (a.itemJson == null) {
+						if (a.itemJson == null) {
 							throw new IllegalStateException("invalid auction row");
 						}
 						if (needsScale) {
@@ -232,10 +221,6 @@ public final class AuctionManager {
 		this.consignments = consignments;
 	}
 
-	/** Needed to settle CELL auctions; regions load before auctions start. */
-	public void attachRegions(RegionManager regions) {
-		this.regions = regions;
-	}
 
 	public void attachNotifier(MarketNotifier notifier) {
 		this.notifier = notifier;
@@ -330,96 +315,6 @@ public final class AuctionManager {
 		}
 	}
 
-	/** Creates an admin-owned auction for a cell. The cell may be free or owned. */
-	public CreateOutcome createCellAuction(String cellId, long startPrice, int hours) {
-		return createCellAuction(cellId, null, null, startPrice, hours);
-	}
-
-	/** Creates an auction for a cell, owned by the server (if sellerUuid is null) or a player. */
-	public CreateOutcome createCellAuction(String cellId, String sellerUuid, String sellerName,
-										   long startPrice, int hours) {
-		int[] coords = parseCellId(cellId);
-		if (coords == null || startPrice < 0 || startPrice > EconomyManager.MAX_MONEY) {
-			return new CreateOutcome(Result.BAD_REQUEST, null);
-		}
-		RegionManager rm = regions;
-		if (rm == null) {
-			return new CreateOutcome(Result.BAD_REQUEST, null);
-		}
-		String canonical = coords[0] + "," + coords[1];
-		boolean isServer = sellerUuid == null || ConsignmentManager.SERVER.equals(sellerUuid);
-		if (!isServer) {
-			try {
-				UUID sid = UUID.fromString(sellerUuid);
-				if (!isCellOwner(canonical, sid)) {
-					return new CreateOutcome(Result.FORBIDDEN, null);
-				}
-			} catch (IllegalArgumentException e) {
-				return new CreateOutcome(Result.BAD_REQUEST, null);
-			}
-			RegionManager.CellData cell = rm.get(canonical);
-			if (cell == null) return new CreateOutcome(Result.FORBIDDEN, null);
-			// Free-quota land must not be resold at auction: it was granted by
-			// the server, and only paid/auctioned land may circulate again.
-			if (rm.isFreeClaim(cell)) return new CreateOutcome(Result.CANNOT_AUCTION_FREE, null);
-		}
-		int duration = hours <= 0 ? cfg.auctionDefaultHours : hours;
-		if (duration < 1 || duration > cfg.auctionMaxHours) return new CreateOutcome(Result.BAD_REQUEST, null);
-		synchronized (Market.LOCK) {
-			if (disabled) return new CreateOutcome(Result.DISABLED, null);
-			for (Auction a : auctions) {
-				if (a.isActive() && a.isCellAuction() && canonical.equals(a.cellId)) {
-					return new CreateOutcome(Result.ALREADY_LISTED, null);
-				}
-			}
-			long nowMs = now.getAsLong();
-			Auction a = new Auction();
-			a.id = newId();
-			a.seller = isServer ? ConsignmentManager.SERVER : sellerUuid;
-			a.sellerName = isServer ? "เซิร์ฟเวอร์" : (sellerName == null ? "ผู้เล่น" : sellerName);
-			a.kind = "CELL";
-			a.cellId = canonical;
-			a.itemId = "cell";
-			a.count = 1;
-			a.label = "เขต " + canonical;
-			a.startPrice = startPrice;
-			a.highBid = 0;
-			a.createdAt = nowMs;
-			a.endsAt = nowMs + duration * 3_600_000L;
-			a.status = ACTIVE;
-			a.serverOwned = isServer;
-			auctions.add(a);
-			save();
-			posted(a);
-			return new CreateOutcome(Result.OK, a.id);
-		}
-	}
-
-	public boolean hasActiveCellAuction(String cellId) {
-		int[] coords = parseCellId(cellId);
-		if (coords == null) return false;
-		String canonical = coords[0] + "," + coords[1];
-		synchronized (Market.LOCK) {
-			for (Auction a : auctions) {
-				if (a.isActive() && a.isCellAuction() && canonical.equals(a.cellId)) {
-					return true;
-				}
-			}
-			return false;
-		}
-	}
-
-	private static int[] parseCellId(String cellId) {
-		if (cellId == null) return null;
-		String[] parts = cellId.trim().split(",", -1);
-		if (parts.length != 2) return null;
-		try {
-			return new int[] { Integer.parseInt(parts[0].trim()), Integer.parseInt(parts[1].trim()) };
-		} catch (NumberFormatException e) {
-			return null;
-		}
-	}
-
 	// ---- queries ------------------------------------------------------------
 
 	public boolean isDisabled() {
@@ -431,11 +326,6 @@ public final class AuctionManager {
 		return a != null && a.isActive() && now.getAsLong() < a.endsAt;
 	}
 
-	/** Current cell owner for admin displays, or null when the cell is free. */
-	public String cellOwnerName(String cellId) {
-		RegionManager rm = regions;
-		return rm == null || cellId == null ? null : rm.ownerName(cellId);
-	}
 
 	public List<Auction> all() {
 		synchronized (Market.LOCK) {
@@ -542,9 +432,6 @@ public final class AuctionManager {
 				return new BidOutcome(Result.CLOSED, 0, a.highBid, a.endsAt);
 			}
 			if (a.seller.equals(bidder.toString())) return new BidOutcome(Result.OWN_AUCTION, 0, a.highBid, a.endsAt);
-			if (a.isCellAuction() && isCellOwner(a.cellId, bidder)) {
-				return new BidOutcome(Result.ALREADY_OWNER, 0, a.highBid, a.endsAt);
-			}
 			if (economy.isFrozen(bidder)) return new BidOutcome(Result.FROZEN, 0, a.highBid, a.endsAt);
 			if (a.highBidder != null && a.highBidder.equals(bidder.toString())) {
 				return new BidOutcome(Result.ALREADY_HIGHEST, 0, a.highBid, a.endsAt);
@@ -766,20 +653,7 @@ public final class AuctionManager {
 		}
 	}
 
-	private boolean isCellOwner(String cellId, UUID player) {
-		RegionManager rm = regions;
-		if (rm == null || cellId == null) return false;
-		RegionManager.CellData cell = rm.get(cellId);
-		return cell != null && player.toString().equals(cell.ownerUuid);
-	}
-
 	private boolean deliverWinner(Auction a) {
-		if (a.isCellAuction()) {
-			RegionManager rm = regions;
-			if (rm == null || a.winner == null) return false;
-			String winnerName = a.highBidderName == null ? "ผู้ชนะ" : a.highBidderName;
-			return rm.assign(a.cellId, a.winner, winnerName);
-		}
 		String id = "mb_au_" + a.id + "_winner";
 		if (mailbox.exists(UUID.fromString(a.winner), id)) return true;
 		return mailbox.add(UUID.fromString(a.winner), new MailboxManager.MailEntry(
@@ -787,7 +661,6 @@ public final class AuctionManager {
 	}
 
 	private boolean deliverSeller(Auction a) {
-		if (a.isCellAuction()) return true;
 		if (a.serverOwned) {
 			ConsignmentManager store = consignments;
 			if (store == null) return false;

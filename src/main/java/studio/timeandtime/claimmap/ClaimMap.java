@@ -51,14 +51,6 @@ public class ClaimMap implements ModInitializer {
 		return worldManager;
 	}
 
-	public LandPriceService landPrices() {
-		return landPrices;
-	}
-
-	public RegionManager regions() {
-		return regions;
-	}
-
 	public EconomyManager economy() {
 		return economy;
 	}
@@ -214,24 +206,10 @@ public class ClaimMap implements ModInitializer {
 		return spawnProtection;
 	}
 
-	public studio.timeandtime.claimmap.world.EndArenaManager endArena() {
-		return endArena;
-	}
-
-	/** The duel arena ({@code /duel}). */
-	public studio.timeandtime.claimmap.duel.DuelManager duels() {
-		return duelManager;
-	}
-
 	private volatile MinecraftServer server;
 	private ClaimMapConfig config;
 	private ServerSettings serverSettings;
-	private RegionManager regions;
-	private Protection protection;
 	private WorldSpawnProtection spawnProtection;
-	private studio.timeandtime.claimmap.world.EndArenaManager endArena;
-	private ZoneAnnouncer zoneAnnouncer;
-	private ClaimRideGuard claimRideGuard;
 	private LobbyDecorationGuard lobbyDecorationGuard;
 	private LinkManager links;
 	private AccountManager accounts;
@@ -258,8 +236,6 @@ public class ClaimMap implements ModInitializer {
 	private TeleportManager teleports;
 	private HomeManager homeManager;
 	private studio.timeandtime.claimmap.world.WorldManager worldManager;
-	private studio.timeandtime.claimmap.duel.DuelManager duelManager;
-	private LandPriceService landPrices;
 	private GroundItemCleaner groundItemCleaner;
 	private TabListManager tabListManager;
 	private HeldItemPriceTicker heldPriceTicker;
@@ -283,9 +259,6 @@ public class ClaimMap implements ModInitializer {
 		config.load();
 		serverSettings = new ServerSettings();
 		worldManager = new studio.timeandtime.claimmap.world.WorldManager(config);
-		duelManager = new studio.timeandtime.claimmap.duel.DuelManager(config, worldManager);
-		regions = new RegionManager(config);
-		regions.load();
 		links = new LinkManager(config);
 		links.load();
 		accounts = new AccountManager(config);
@@ -310,7 +283,6 @@ public class ClaimMap implements ModInitializer {
 		consignments = new ConsignmentManager(config.dataDir(), System::currentTimeMillis);
 		consignments.load();
 		auctions.attachConsignments(consignments);
-		auctions.attachRegions(regions);
 		playerItems = new PlayerItemStore(config.playerItemsDir());
 		playerMarket = new PlayerMarket(config.dataDir(), config, economy, mailbox, System::currentTimeMillis);
 		playerMarket.load();
@@ -348,14 +320,8 @@ public class ClaimMap implements ModInitializer {
 					return s != null && s.getPlayerList().getPlayer(uuid) != null;
 				});
 		admin.attachSalesTracker(salesTracker);
-		endArena = new studio.timeandtime.claimmap.world.EndArenaManager(config.dataDir());
-		endArena.load();
-		protection = new Protection(regions, endArena);
-		zoneAnnouncer = new ZoneAnnouncer(config, regions);
-		claimRideGuard = new ClaimRideGuard(config, regions);
 		lobbyDecorationGuard = new LobbyDecorationGuard();
 		tabListManager = new TabListManager();
-		landPrices = new LandPriceService(config.dataDir().resolve("land-price.json"), regions.ownerMap().size());
 		heldPriceTicker = new HeldItemPriceTicker(config, prices, shop);
 		staticConfig = config;
 		installStandingOnAirLogFilter();
@@ -463,23 +429,28 @@ public class ClaimMap implements ModInitializer {
 		net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents.END_SERVER_TICK.register(srv -> {
 			studio.timeandtime.claimmap.world.PregenManager.instance().tick(srv);
 			if (teleports != null) teleports.tick(srv);
-			if (zoneAnnouncer != null) zoneAnnouncer.tick(srv);
-			if (claimRideGuard != null) claimRideGuard.tick(srv);
 			if (lobbyDecorationGuard != null) lobbyDecorationGuard.tick(srv);
 			if (tabListManager != null) tabListManager.tick(srv);
 			if (worldManager != null) worldManager.tick();
 			if (groundItemCleaner != null) groundItemCleaner.tick(srv);
 			if (heldPriceTicker != null) heldPriceTicker.tick(srv);
-			if (orders != null) orders.pruneHistory(System.currentTimeMillis());
+			// History pruning walks every closed order; once an hour is plenty
+			// and the sweep is pure overhead on every other tick.
+			if (orders != null && srv.getTickCount() % 200 == 0) {
+				orders.pruneHistory(System.currentTimeMillis());
+			}
 			if (staticCombatTag != null) staticCombatTag.tick(srv);
-			if (duelManager != null) duelManager.tick(srv);
 			if (staticPlaytime != null) staticPlaytime.tick(srv);
 			if (staticPlaced != null) staticPlaced.tick(srv);
 			if (config.dynamicDistanceEnabled) {
 				dynamicDistance.tick(srv, config.dynamicDistanceCheckSeconds * 20,
 						config.dynamicDistanceMaxView);
 			}
-			clumpOptimizer.tick(srv);
+			// One XP-orb scan per second is enough to keep orb counts down; the
+			// per-player bounding-box query is the expensive part.
+			if (srv.getTickCount() % 20 == 0) {
+				clumpOptimizer.tick(srv);
+			}
 			// Keep the per-player item JSON warm when items are used or picked up.
 			// Every 5 seconds, only carried stacks are re-read; container rows stay
 			// until the next full item scan.
@@ -513,16 +484,12 @@ public class ClaimMap implements ModInitializer {
 		homeManager.load();
 		worldManager.attachTeleports(teleports);
 
-		new ClaimCommands(regions, links, accounts, config, economy, authGate, shop, mailbox, auctions, prices,
+		new ClaimCommands(links, accounts, config, economy, authGate, shop, mailbox, auctions, prices,
 				admin, teleports, homeManager, worldManager, playerMarket, salesTracker, orders).register();
 		new AuctionTicker(auctions, playerMarket, noticeDelivery).register();
 		noticeDelivery.register();
-		protection.register();
-		new PortalGate(worldManager).register();
 		spawnProtection = new WorldSpawnProtection(config.dataDir());
 		spawnProtection.register();
-		duelManager.register();
-		new studio.timeandtime.claimmap.duel.DuelCommands(duelManager).register();
 		groundItemCleaner = new GroundItemCleaner(config);
 		authGate.registerHooks();
 
@@ -530,7 +497,7 @@ public class ClaimMap implements ModInitializer {
 		statusActivity.register();
 		statusHistory = new StatusHistoryStore(config.dataDir().resolve("status"),
 				config.statusHistoryDays, config.statusHistorySeconds);
-		statusCollector = new StatusCollector(config, regions, statusActivity, statusHistory);
+		statusCollector = new StatusCollector(config, statusActivity, statusHistory);
 		statusCollector.register();
 		modrinthUpdater = new ModrinthUpdater(
 				net.fabricmc.loader.api.FabricLoader.getInstance().getGameDir().resolve("mods"),
@@ -591,13 +558,8 @@ public class ClaimMap implements ModInitializer {
 			if (statusHttpServer != null) statusHttpServer.stop();
 			if (modrinthUpdater != null) modrinthUpdater.shutdown();
 			if (statusCollector != null) statusCollector.shutdown();
-			if (endArena != null) {
-				net.minecraft.server.level.ServerLevel endLevel = server.getLevel(net.minecraft.world.level.Level.END);
-				endArena.cleanupPlacedBlocks(endLevel);
-			}
 			if (homeManager != null) homeManager.save();
 			if (worldManager != null) worldManager.shutdown();
-			regions.save();
 			economy.backupNow();
 			prices.stop();
 			if (backupExecutor != null) backupExecutor.shutdownNow();

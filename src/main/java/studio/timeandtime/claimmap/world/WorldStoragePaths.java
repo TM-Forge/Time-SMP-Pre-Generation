@@ -23,12 +23,11 @@ import java.util.Map;
  * saves to their own overworld data so the existing region files are used
  * instead of copied.
  *
- * <p>The same access is shared by a managed world and its own Nether/End
- * dimensions ({@code timesmp:<name>_nether} / {@code timesmp:<name>_end}).
- * Those dimensions are routed to their own folders by the mixin, so they never
- * write into the overworld region files.
  */
 public final class WorldStoragePaths {
+	/** Namespace of every managed world's overworld dimension. */
+	public static final String DIMENSION_NAMESPACE = "timesmp";
+
 	private static final Map<LevelStorageSource.LevelStorageAccess, String> MANAGED =
 			Collections.synchronizedMap(new IdentityHashMap<>());
 
@@ -52,31 +51,21 @@ public final class WorldStoragePaths {
 	 * Resolves the chunk folder for a managed world dimension, or {@code null}
 	 * when the dimension is not one of the managed world's own dimensions.
 	 *
-	 * <p>Overworld-like dimensions ({@code timesmp:<name>}) use the save's
-	 * overworld folder. The world's own Nether/End use the save's bundled
-	 * {@code dimensions/minecraft/the_nether} / {@code the_end} folder when it
-	 * exists (so an imported save keeps its existing terrain), otherwise the
-	 * normal per-dimension path {@code dimensions/timesmp/<name>_nether|_end}.
+	 * <p>Managed worlds ({@code timesmp:<name>}) use the save's overworld
+	 * folder: {@code dimensions/minecraft/overworld} on modern saves, the save
+	 * root on older ones.
 	 */
 	public static Path managedDimensionPath(
 			LevelStorageSource.LevelStorageAccess access, String worldName,
 			ResourceKey<Level> dimension) {
 		String namespace = dimension.identifier().getNamespace();
 		String path = dimension.identifier().getPath();
-		if (!PortalRouting.NAMESPACE.equals(namespace) && !dimension.equals(Level.OVERWORLD)) {
+		if (!DIMENSION_NAMESPACE.equals(namespace) && !dimension.equals(Level.OVERWORLD)) {
 			return null;
 		}
 		Path root = access.getLevelPath(LevelResource.ROOT);
-		if (PortalRouting.NAMESPACE.equals(namespace) && path.equals(worldName + PortalRouting.NETHER_SUFFIX)) {
-			Path nether = root.resolve("dimensions").resolve("minecraft").resolve("the_nether");
-			return Files.isDirectory(nether) ? nether : null;
-		}
-		if (PortalRouting.NAMESPACE.equals(namespace) && path.equals(worldName + PortalRouting.END_SUFFIX)) {
-			Path end = root.resolve("dimensions").resolve("minecraft").resolve("the_end");
-			return Files.isDirectory(end) ? end : null;
-		}
 		if (dimension.equals(Level.OVERWORLD)
-				|| (PortalRouting.NAMESPACE.equals(namespace) && path.equals(worldName))) {
+				|| (DIMENSION_NAMESPACE.equals(namespace) && path.equals(worldName))) {
 			Path modernOverworld = root.resolve("dimensions")
 					.resolve("minecraft")
 					.resolve("overworld");

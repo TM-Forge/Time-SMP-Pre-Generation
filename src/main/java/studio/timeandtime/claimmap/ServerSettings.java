@@ -15,8 +15,7 @@ import java.nio.file.Path;
 
 /**
  * Server feature settings loaded from {@code config/timesmp/setting.json}
- * (or {@code setting.json} in root). Nether/The End access is not here anymore:
- * it is configured per world in that world's {@code world.json}.
+ * (or {@code setting.json} in root).
  */
 public final class ServerSettings {
 	private static final Logger LOGGER = LoggerFactory.getLogger("timesmp-settings");
@@ -60,10 +59,6 @@ public final class ServerSettings {
 				if (obj.has("max_backups")) this.maxBackups = obj.get("max_backups").getAsInt();
 			}
 
-			// NOTE: Nether/The End access is no longer a server-wide switch.
-			// It is configured per world in that world's world.json
-			// (see studio.timeandtime.claimmap.world.WorldConfig), so a world
-			// like "find" can close its portals while the main world keeps them.
 			LOGGER.info("[settings] Loaded setting.json: backup=[enabled={}, path={}, max={}]",
 					backupEnabled, backupPath, maxBackups);
 		} catch (Exception e) {

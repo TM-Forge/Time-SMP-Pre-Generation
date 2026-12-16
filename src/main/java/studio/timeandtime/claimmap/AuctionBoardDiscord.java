@@ -116,11 +116,7 @@ public final class AuctionBoardDiscord implements AuctionManager.Board {
 
 		JsonArray fields = new JsonArray();
 		fields.add(field("ผู้ขาย", safe(a.sellerName)));
-		if (a.isCellAuction()) {
-			fields.add(field("ที่ดิน", safe(a.label) + " §7(" + safe(a.cellId) + ")"));
-		} else {
-			fields.add(field("ไอเท็ม", safe(a.label) + " x" + a.count));
-		}
+		fields.add(field("ไอเท็ม", safe(a.label) + " x" + a.count));
 		fields.add(field("ราคาเริ่ม", Money.format(Math.max(0L, a.startPrice))));
 		fields.add(field("ราคาสูงสุด", a.highBid > 0
 				? Money.format(a.highBid) + (a.highBidderName == null ? "" : " • " + a.highBidderName)

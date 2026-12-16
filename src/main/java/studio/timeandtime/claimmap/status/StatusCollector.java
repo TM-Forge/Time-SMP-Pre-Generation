@@ -8,7 +8,6 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.Entity;
 import studio.timeandtime.claimmap.ClaimMap;
 import studio.timeandtime.claimmap.ClaimMapConfig;
-import studio.timeandtime.claimmap.RegionManager;
 import studio.timeandtime.claimmap.Threads;
 import studio.timeandtime.claimmap.world.WorldLabels;
 
@@ -35,7 +34,6 @@ public final class StatusCollector {
 	private static final int ENTITY_CAP = 20_000;
 
 	private final ClaimMapConfig config;
-	private final RegionManager regions;
 	private final PlayerActivityTracker activity;
 	private final StatusHistoryStore history;
 	private final PowerModel powerModel;
@@ -65,10 +63,9 @@ public final class StatusCollector {
 	/** Serialises heavy sampling so the tick thread and the pause watch never interleave. */
 	private final Object sampleLock = new Object();
 
-	public StatusCollector(ClaimMapConfig config, RegionManager regions,
+	public StatusCollector(ClaimMapConfig config,
 						   PlayerActivityTracker activity, StatusHistoryStore history) {
 		this.config = config;
-		this.regions = regions;
 		this.activity = activity;
 		this.history = history;
 		this.powerModel = new PowerModel(config);
@@ -305,9 +302,8 @@ public final class StatusCollector {
 			int players = level.players().size();
 			online += players;
 			String label = WorldLabels.label(level);
-			// Only report the core worlds plus any other world that currently has
-			// players. This hides disabled dimensions (nether/end) and dynamic
-			// worlds such as "find" as soon as the last player leaves.
+			// Only report the two worlds this server runs (lobby and main), so
+			// an empty world never shows up as a phantom line on the dashboard.
 			boolean core = "lobby".equals(label) || "main".equals(label);
 			if (!core && players == 0) continue;
 			TickStats st = stats(key(level));
@@ -332,14 +328,6 @@ public final class StatusCollector {
 			ServerLevel level = player.level();
 			BlockPos pos = player.blockPosition();
 			StatusSnapshot.AreaInfo area = null;
-			if (RegionManager.isClaimableWorld(level)) {
-				String cellId = regions.cellIdAt(level, pos.getX(), pos.getZ());
-				RegionManager.CellData cell = regions.get(cellId);
-				if (cell != null) {
-					int members = cell.members == null ? 0 : cell.members.size();
-					area = new StatusSnapshot.AreaInfo(cellId, cell.ownerName, members);
-				}
-			}
 			String biome = level.getBiome(pos).unwrapKey()
 					.map(key -> key.identifier().toString())
 					.orElse("unknown");

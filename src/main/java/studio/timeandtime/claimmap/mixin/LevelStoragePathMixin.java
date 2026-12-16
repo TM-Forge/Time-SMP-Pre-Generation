@@ -19,11 +19,6 @@ import java.nio.file.Path;
  *   <li>The managed overworld ({@code timesmp:<name>}) uses the save's
  *       overworld folder: {@code dimensions/minecraft/overworld} when it
  *       exists (modern saves), otherwise the save root (older saves).</li>
- *   <li>The world's own Nether ({@code timesmp:<name>_nether}) and End
- *       ({@code timesmp:<name>_end}) use {@code dimensions/minecraft/the_nether}
- *       / {@code the_end} when that folder already exists (imported saves), and
- *       otherwise fall through to the default
- *       {@code dimensions/timesmp/<name>_nether|_end} path.</li>
  *   <li>Any other dimension falls through to vanilla so it never shares the
  *       overworld region files.</li>
  * </ul>

@@ -302,7 +302,7 @@ public class PregenManager {
 		if ("main".equalsIgnoreCase(spec) || "overworld".equalsIgnoreCase(spec)) {
 			return server.overworld();
 		}
-		// Full identifier (timesmp:find_nether) or bare dimension path (find_nether).
+		// Full identifier (timesmp:main) or a bare dimension path (main).
 		String path = spec.contains(":") ? spec.substring(spec.indexOf(':') + 1) : spec;
 		for (ServerLevel lvl : server.getAllLevels()) {
 			String id = lvl.dimension().identifier().toString();
@@ -336,19 +336,9 @@ public class PregenManager {
 			File modern = new File(mainRoot, "dimensions/minecraft/the_end");
 			return modern.isDirectory() ? modern : new File(mainRoot, "DIM1");
 		}
-		if (PortalRouting.NAMESPACE.equals(namespace)) {
+		if (WorldStoragePaths.DIMENSION_NAMESPACE.equals(namespace)) {
 			File worldFolder = managedWorldFolder(server, level, path);
 			if (worldFolder != null) {
-				if (path.endsWith(PortalRouting.NETHER_SUFFIX)) {
-					File bundled = new File(worldFolder, "dimensions/minecraft/the_nether");
-					return bundled.isDirectory() ? bundled
-							: new File(worldFolder, "dimensions/timesmp/" + path);
-				}
-				if (path.endsWith(PortalRouting.END_SUFFIX)) {
-					File bundled = new File(worldFolder, "dimensions/minecraft/the_end");
-					return bundled.isDirectory() ? bundled
-							: new File(worldFolder, "dimensions/timesmp/" + path);
-				}
 				File modernOverworld = new File(worldFolder, "dimensions/minecraft/overworld");
 				return modernOverworld.isDirectory() ? modernOverworld : worldFolder;
 			}
@@ -358,7 +348,7 @@ public class PregenManager {
 
 	/** The folder of the managed world that owns {@code level}, or a best guess. */
 	private File managedWorldFolder(MinecraftServer server, ServerLevel level, String path) {
-		String worldName = stripDimensionSuffix(path);
+		String worldName = path;
 		try {
 			studio.timeandtime.claimmap.world.WorldManager worldManager =
 					studio.timeandtime.claimmap.ClaimMap.instance() == null ? null
@@ -382,32 +372,17 @@ public class PregenManager {
 		return new File(new File(mainRoot.getParentFile(), "worlds"), worldName);
 	}
 
-	private static String stripDimensionSuffix(String path) {
-		if (path.endsWith(PortalRouting.NETHER_SUFFIX)) {
-			return path.substring(0, path.length() - PortalRouting.NETHER_SUFFIX.length());
-		}
-		if (path.endsWith(PortalRouting.END_SUFFIX)) {
-			return path.substring(0, path.length() - PortalRouting.END_SUFFIX.length());
-		}
-		return path;
-	}
 
 	/**
-	 * The pregen target name for a world and one of its dimensions:
-	 * {@code main} + {@code nether} → {@code the_nether}, {@code find} +
-	 * {@code end} → {@code find_end}, {@code find} + {@code overworld} →
-	 * {@code find}.
+	 * The pregen target name for a world and one of the shared vanilla
+	 * dimensions: {@code main} + {@code nether} → {@code the_nether}.
 	 */
 	public static String dimensionSpec(String baseWorld, String kind) {
 		String base = baseWorld == null ? "main" : baseWorld.trim();
 		boolean main = "main".equalsIgnoreCase(base) || "overworld".equalsIgnoreCase(base);
-		if ("nether".equalsIgnoreCase(kind)) {
-			return main ? "the_nether" : base + PortalRouting.NETHER_SUFFIX;
-		}
-		if ("end".equalsIgnoreCase(kind)) {
-			return main ? "the_end" : base + PortalRouting.END_SUFFIX;
-		}
-		return main ? "main" : base;
+		if ("nether".equalsIgnoreCase(kind)) return "the_nether";
+		if ("end".equalsIgnoreCase(kind)) return "the_end";
+		return base;
 	}
 
 	private File getSaveFile(String worldName) {

@@ -40,6 +40,19 @@ public final class DynamicDistanceManager {
 	/** Ticks to wait after a drop before climbing again (30 s at 20 TPS). */
 	public static final int COOLDOWN_TICKS = 600;
 
+	/**
+	 * View-distance ceiling by player count. The tick cost of a chunk is paid
+	 * per player who is near it, so a full server gets a tighter radius than a
+	 * quiet one: 12 chunks up to 5 players, then 10 / 8 / 6. Raising the number
+	 * only re-opens distance the MSPT check already allows.
+	 */
+	public static int capForPlayers(int players) {
+		if (players <= 5) return 12;
+		if (players <= 12) return 10;
+		if (players <= 24) return 8;
+		return 6;
+	}
+
 	/** What one check decided: the distances to apply and why. */
 	public record Step(int view, int sim, boolean dropped, boolean panicked) {
 	}
@@ -131,6 +144,9 @@ public final class DynamicDistanceManager {
 		double mspt = server.getAverageTickTimeNanos() / 1_000_000.0;
 
 		int target = targetView > 0 ? targetView : DEFAULT_MAX_VIEW;
+		// Never crowd a full server: the cap only lowers the target, MSPT still
+		// has the final say in step().
+		target = Math.max(MIN_VIEW, Math.min(target, capForPlayers(list.getPlayerCount())));
 		Step step = step(tick, mspt, liveSim, curView, curSim, target);
 		if (step.view() != curView) list.setViewDistance(step.view());
 		if (step.sim() != curSim) list.setSimulationDistance(step.sim());

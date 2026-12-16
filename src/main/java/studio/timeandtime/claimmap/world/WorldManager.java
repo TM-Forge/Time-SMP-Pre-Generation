@@ -172,14 +172,14 @@ public final class WorldManager {
 	}
 
 	/**
-	 * The managed world that owns the given live level (overworld, own Nether or
-	 * own End), or {@code null} for the main/vanilla dimensions.
+	 * The managed world that owns the given live level, or {@code null} for the
+	 * main/vanilla dimensions.
 	 */
 	public WorldDefinition definitionOf(Level level) {
 		if (level == null) return null;
 		synchronized (worlds) {
 			for (WorldDefinition def : worlds.values()) {
-				if (def.level() == level || def.netherLevel() == level || def.endLevel() == level) {
+				if (def.level() == level) {
 					return def;
 				}
 			}
@@ -452,8 +452,6 @@ public final class WorldManager {
 				}
 				def.storageAccess = null;
 				def.level = null;
-				def.netherLevel = null;
-				def.endLevel = null;
 				def.state = WorldState.UNLOADED;
 			}
 		}
@@ -703,8 +701,6 @@ public final class WorldManager {
 			if (stem == null) throw new IllegalStateException("ไม่พบ LevelStem ของโลกหลัก");
 			if ("lobby".equalsIgnoreCase(def.name())) {
 				stem = lobbyDimensionStem(s, stem);
-			} else if ("find".equalsIgnoreCase(def.name())) {
-				stem = findDimensionStem(s, stem);
 			}
 
 			long seed = BiomeManager.obfuscateSeed(
@@ -721,36 +717,10 @@ public final class WorldManager {
 			def.state = WorldState.LOADED;
 			def.lastEmptyTick = s.getTickCount();
 
-			// Per-world Nether/End. A managed world can own a separate pair
-			// (timesmp:<name>_nether / timesmp:<name>_end), enabled through its
-			// world.json. The main world keeps the vanilla shared dimensions.
-			try {
-				Registry<LevelStem> worldStems = loaded.dimensions().dimensions();
-				WorldConfig cfg = def.config;
-				if (cfg != null && cfg.netherEnabled()) {
-					def.netherLevel = createCustomLevel(def, access, data, seed, worldStems,
-							LevelStem.NETHER, def.netherKey(), true);
-				}
-				if (cfg != null && cfg.endEnabled()) {
-					def.endLevel = createCustomLevel(def, access, data, seed, worldStems,
-							LevelStem.END, def.endKey(), false);
-				}
-			} catch (Throwable e) {
-				LOGGER.error("[worlds] Could not create own Nether/End for {}: {}",
-						def.name(), e.getMessage(), e);
-			}
-
 			// Lobby world: no natural mob spawning and permanently morning.
 			if ("lobby".equalsIgnoreCase(def.name())) {
 				s.execute(() -> applyLobbyEnvironment(level));
 			}
-			// Find world: make sure its own clock runs at the normal day/night
-			// rate. A paused/stopped clock would freeze sky light and make the
-			// surface feel like mobs never spawn.
-			if ("find".equalsIgnoreCase(def.name())) {
-				s.execute(() -> setupFindClock(s));
-			}
-
 			// Custom worlds behave like the main overworld when it comes to
 			// phantoms, pillager patrols, village sieges, cats and wandering
 			// traders: they need the same custom spawner list. The lobby stays
@@ -778,84 +748,6 @@ public final class WorldManager {
 			}
 			LOGGER.error("[worlds] Failed to load {}: {}", def.name(), def.error, e);
 			throw new IllegalStateException("โหลดโลก " + def.name() + " ไม่สำเร็จ: " + def.error, e);
-		}
-	}
-
-	/**
-	 * Creates one of a managed world's own dimensions (Nether or End) on the
-	 * world's storage session. The world's own {@link LevelStem} is used when
-	 * available (so an imported save keeps its generator settings), otherwise
-	 * the server's vanilla stem is used.
-	 */
-	private ServerLevel createCustomLevel(WorldDefinition def, LevelStorageSource.LevelStorageAccess access,
-			WorldData data, long seed, Registry<LevelStem> worldStems,
-			ResourceKey<LevelStem> stemKey, ResourceKey<Level> dimensionKey, boolean nether) {
-		MinecraftServer s = server;
-		LevelStem stem = worldStems == null ? null : worldStems.getValue(stemKey);
-		if (stem == null) {
-			Registry<LevelStem> serverStems = s.registryAccess().lookupOrThrow(Registries.LEVEL_STEM);
-			stem = serverStems.getValue(stemKey);
-		}
-		if (stem == null) {
-			throw new IllegalStateException("ไม่พบ LevelStem " + stemKey.identifier());
-		}
-		ServerLevel level = new ServerLevel(s, ((ServerLevelsAccessor) s).claimmap$executor(), access,
-				new DerivedLevelData(data, data.overworldData()), dimensionKey, stem, false, seed,
-				List.of(), false);
-		((ServerLevelsAccessor) s).claimmap$levels().put(dimensionKey, level);
-		try {
-			level.getWorldBorder().setAbsoluteMaxSize(s.getAbsoluteMaxWorldSize());
-			s.getPlayerList().addWorldborderListener(level);
-		} catch (Throwable e) {
-			LOGGER.warn("[worlds] Could not attach world border for {}: {}",
-					dimensionKey.identifier(), e.getMessage());
-		}
-		LOGGER.info("[worlds] Created {} dimension {} for {}", nether ? "Nether" : "End",
-				dimensionKey.identifier(), def.name());
-		return level;
-	}
-
-	/**
-	 * Lazily creates the world's own Nether level when its config allows it but
-	 * the level has not been created yet (for example after editing world.json
-	 * without unloading the world).
-	 */
-	public boolean ensureNether(WorldDefinition def) {
-		if (def == null) return false;
-		if (def.netherLevel != null) return true;
-		WorldConfig cfg = def.config();
-		if (cfg == null || !cfg.netherEnabled() || !def.loaded()) return false;
-		synchronized (dimensionLock) {
-			if (def.netherLevel != null) return true;
-			if (def.level == null || def.storageAccess == null || def.worldData == null) return false;
-			try {
-				def.netherLevel = createCustomLevel(def, def.storageAccess, def.worldData,
-						def.level.getSeed(), null, LevelStem.NETHER, def.netherKey(), true);
-				return true;
-			} catch (Throwable e) {
-				LOGGER.error("[worlds] Could not create Nether for {}: {}", def.name(), e.getMessage(), e);
-				return false;
-			}
-		}
-	}
-
-	/** Lazily creates the world's own End level (see {@link #ensureNether}). */
-	public boolean ensureEnd(WorldDefinition def) {
-		if (def == null) return false;
-		if (def.endLevel != null) return true;
-		WorldConfig cfg = def.config();
-		if (cfg == null || !cfg.endEnabled() || !def.loaded()) return false;
-		synchronized (dimensionLock) {
-			if (def.endLevel != null) return true;
-			if (def.level == null || def.storageAccess == null || def.worldData == null) return false;
-			try {
-				def.endLevel = createCustomLevel(def, def.storageAccess, def.worldData,
-						def.level.getSeed(), null, LevelStem.END, def.endKey(), false);
-				return true;
-			} catch (Throwable e) {
-				LOGGER.error("[worlds] Could not create End for {}: {}", def.name(), e.getMessage(), e);
-				return false;
-			}
 		}
 	}
 
@@ -1020,62 +912,6 @@ public final class WorldManager {
 		}
 	}
 
-	/**
-	 * Returns a LevelStem whose dimension type is the dedicated find clock
-	 * (timeandtime:find), so the find world's day/night is isolated from the main
-	 * overworld clock and runs independently.
-	 */
-	private LevelStem findDimensionStem(MinecraftServer s, LevelStem stem) {
-		try {
-			ResourceKey<DimensionType> key = ResourceKey.create(Registries.DIMENSION_TYPE,
-					Identifier.fromNamespaceAndPath("timeandtime", "find"));
-			Holder<DimensionType> holder = s.registryAccess().lookupOrThrow(Registries.DIMENSION_TYPE).getOrThrow(key);
-			LOGGER.info("[worlds] Find world uses isolated dimension type timeandtime:find (own world clock)");
-			return new LevelStem(holder, stem.generator());
-		} catch (Throwable e) {
-			LOGGER.warn("[worlds] Could not apply isolated find dimension type: {}", e.getMessage());
-			return stem;
-		}
-	}
-
-	/**
-	 * Configures the lobby's dedicated clock to advance at real-world speed and
-	 * starts it at the current external real-world time of day.
-	 */
-	private void setupLobbyClock(MinecraftServer s) {
-		if (s == null) return;
-		try {
-			ServerClockManager clockManager = s.clockManager();
-			Holder<WorldClock> clock = lobbyClockHolder(s);
-			clockManager.setPaused(clock, false);
-			clockManager.setRate(clock, LOBBY_REAL_TIME_RATE);
-			clockManager.setTotalTicks(clock, realWorldLobbyTicks());
-			LOGGER.info("[worlds] Lobby clock set to real-world time ({} in {}, source: {})",
-					realWorld.now().toLocalTime().withNano(0), realWorld.zone(), realWorld.timeSource());
-		} catch (Throwable e) {
-			LOGGER.warn("[worlds] Could not set lobby real-world clock: {}", e.getMessage());
-		}
-	}
-
-	/**
-	 * Keeps the find world's dedicated clock running at the vanilla day/night
-	 * rate. Without this, a clock that starts paused freezes sky light and the
-	 * surface never gets dark enough for hostile mobs to spawn.
-	 */
-	private void setupFindClock(MinecraftServer s) {
-		if (s == null) return;
-		try {
-			ResourceKey<WorldClock> key = ResourceKey.create(Registries.WORLD_CLOCK,
-					Identifier.fromNamespaceAndPath("timeandtime", "find"));
-			Holder<WorldClock> clock = s.registryAccess().lookupOrThrow(Registries.WORLD_CLOCK).getOrThrow(key);
-			ServerClockManager clockManager = s.clockManager();
-			clockManager.setPaused(clock, false);
-			clockManager.setRate(clock, 1.0f);
-			LOGGER.info("[worlds] Find clock set to normal day/night rate (unpaused)");
-		} catch (Throwable e) {
-			LOGGER.warn("[worlds] Could not configure find clock: {}", e.getMessage());
-		}
-	}
 
 	/** Corrects the lobby clock's drift so it stays pinned to the external real time. */
 	private void syncLobbyClock() {
@@ -1144,6 +980,21 @@ public final class WorldManager {
 		lastWeatherAppliedTick = s.getTickCount();
 	}
 
+	private void setupLobbyClock(MinecraftServer s) {
+		if (s == null) return;
+		try {
+			ServerClockManager clockManager = s.clockManager();
+			Holder<WorldClock> clock = lobbyClockHolder(s);
+			clockManager.setPaused(clock, false);
+			clockManager.setRate(clock, LOBBY_REAL_TIME_RATE);
+			clockManager.setTotalTicks(clock, realWorldLobbyTicks());
+			LOGGER.info("[worlds] Lobby clock set to real-world time ({} in {}, source: {})",
+					realWorld.now().toLocalTime().withNano(0), realWorld.zone(), realWorld.timeSource());
+		} catch (Throwable e) {
+			LOGGER.warn("[worlds] Could not set lobby real-world clock: {}", e.getMessage());
+		}
+	}
+
 	private Holder<WorldClock> lobbyClockHolder(MinecraftServer s) {
 		ResourceKey<WorldClock> key = ResourceKey.create(Registries.WORLD_CLOCK,
 				Identifier.fromNamespaceAndPath("timeandtime", "lobby"));
@@ -1162,29 +1013,16 @@ public final class WorldManager {
 		return Math.round(mcHours / 24.0 * 24000.0);
 	}
 
-	/**
-	 * Whether any player currently lives in this world, in the overworld or in
-	 * one of its own Nether/End dimensions. An empty overworld alone does not
-	 * mean the world is unused.
-	 */
+	/** Whether any player currently lives in this world. */
 	private static boolean hasPlayers(WorldDefinition def) {
 		ServerLevel level = def.level;
-		if (level != null && !level.players().isEmpty()) return true;
-		if (def.netherLevel != null && !def.netherLevel.players().isEmpty()) return true;
-		if (def.endLevel != null && !def.endLevel.players().isEmpty()) return true;
-		return false;
+		return level != null && !level.players().isEmpty();
 	}
 
-	/**
-	 * Number of players in this world, counting its overworld and any own
-	 * Nether/End dimensions it has open.
-	 */
+	/** Number of players in this world. */
 	private static int playerCount(WorldDefinition def) {
 		ServerLevel level = def.level;
-		int count = level == null ? 0 : level.players().size();
-		if (def.netherLevel != null) count += def.netherLevel.players().size();
-		if (def.endLevel != null) count += def.endLevel.players().size();
-		return count;
+		return level == null ? 0 : level.players().size();
 	}
 
 	private void unloadLocked(WorldDefinition def) {
@@ -1197,10 +1035,6 @@ public final class WorldManager {
 		def.state = WorldState.UNLOADING;
 		try {
 			level.save(null, true, false);
-			unloadCustomLevel(def.netherLevel, def.netherKey());
-			unloadCustomLevel(def.endLevel, def.endKey());
-			def.netherLevel = null;
-			def.endLevel = null;
 			if (def.worldData != null && def.storageAccess != null) {
 				def.storageAccess.saveDataTag(def.worldData, null);
 			}
@@ -1223,17 +1057,6 @@ public final class WorldManager {
 		}
 	}
 
-	/** Saves and removes one of a managed world's own Nether/End levels. */
-	private void unloadCustomLevel(ServerLevel level, ResourceKey<Level> key) {
-		if (level == null) return;
-		try {
-			level.save(null, true, false);
-			((ServerLevelsAccessor) server).claimmap$levels().remove(key, level);
-			level.close();
-		} catch (Exception e) {
-			LOGGER.warn("[worlds] Could not close dimension {}: {}", key.identifier(), e.getMessage());
-		}
-	}
 
 	private void teleportLocked(ServerPlayer player, WorldDefinition def) {
 		if (teleports != null) {
@@ -1281,15 +1104,9 @@ public final class WorldManager {
 		if (isLobby(s.getLevel(key))) return null;
 		ServerLevel direct = s.getLevel(key);
 		if (direct != null) return direct;
-		// A managed world's own Nether/End may simply be unloaded right now.
+		// A managed world may simply be unloaded right now.
 		synchronized (worlds) {
 			for (WorldDefinition def : worlds.values()) {
-				if (key.equals(def.netherKey())) {
-					return ensureNether(def) ? s.getLevel(key) : null;
-				}
-				if (key.equals(def.endKey())) {
-					return ensureEnd(def) ? s.getLevel(key) : null;
-				}
 				if (key.equals(def.dimensionKey())) {
 					try {
 						if (!def.loaded()) loadLocked(def);
@@ -1308,7 +1125,7 @@ public final class WorldManager {
 		if (server == null || player == null) return;
 		// Death drops the main-world home position whatever dimension the player died
 		// in: a spawn is meant to be a place the player chose to be standing, never a
-		// corpse's. Without this, dying away from the main world (a duel arena, a farm
+		// corpse's. Without this, dying away from the main world (a farm
 		// world) left the old coordinates and `/main` teleported back into the spot
 		// where the player last died.
 		clearMainWorldPosition(player.getUUID());
@@ -1439,9 +1256,8 @@ public final class WorldManager {
 
 	/**
 	 * Loads (if needed) and returns a managed world's live {@link ServerLevel}.
-	 * Runs on the server thread when called from elsewhere. Used by the duel
-	 * system to warp into a world without going through the world's saved
-	 * position.
+	 * Runs on the server thread when called from elsewhere, so a caller can warp
+	 * into a world without going through the world's saved position.
 	 */
 	public ServerLevel loadAndGetLevel(String worldName) {
 		try {
@@ -1466,16 +1282,11 @@ public final class WorldManager {
 
 	/**
 	 * A custom teleport to an explicit position that deliberately does <b>not</b>
-	 * touch the destination world's saved position. The duel system uses it so
-	 * the random duel arena never overwrites a player's permanent position in
-	 * {@code find} (which they need to return to later).
+	 * touch the destination world's saved position.
 	 *
 	 * @param saveOriginPosition when true, remembers the player's current
 	 *                           position first (the same behaviour as
-	 *                           {@code /main}/{@code /wo}); the duel passes
-	 *                           {@code false} on the way back so a warp out of
-	 *                           {@code find} cannot clobber {@code find}'s saved
-	 *                           position.
+	 *                           {@code /main}/{@code /lobby}).
 	 */
 	public void teleportToPosition(ServerLevel destination, ServerPlayer player,
 			double x, double y, double z, float yaw, float pitch, boolean saveOriginPosition) {
@@ -1781,24 +1592,8 @@ public final class WorldManager {
 			return 1;
 		}));
 
-		dispatcher.register(Commands.literal("wo")
-				.executes(ctx -> runWorldSelect(ctx.getSource(), ""))
-				.then(Commands.argument("query", StringArgumentType.greedyString())
-						.executes(ctx -> runWorldSelect(ctx.getSource(),
-								StringArgumentType.getString(ctx, "query")))));
 	}
 
-	private int runWorldSelect(CommandSourceStack source, String query) {
-		ServerPlayer player = source.getPlayer();
-		if (player != null) {
-			WorldSelectGui.open(player, this, config, query, 0);
-			return 1;
-		}
-		for (Component line : WorldSelectGui.textList(this, query)) {
-			source.sendSuccess(() -> line, false);
-		}
-		return 1;
-	}
 
 	private void unregisterWorldCommand(WorldDefinition def) {
 		MinecraftServer s = server;

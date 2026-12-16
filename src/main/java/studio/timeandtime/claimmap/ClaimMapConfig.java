@@ -26,9 +26,6 @@ public final class ClaimMapConfig {
 	private final Path file;
 	private final Properties props = new Properties();
 
-	public int cellSize = 500;
-	public int freeCellsPerPlayer = 4;
-	public int maxCellsPerPlayer = 0; // 0 = unlimited
 	/** Validity of the 6 digit /link code. */
 	public int linkCodeMinutes = 5;
 	/** Validity of a session token. */
@@ -86,7 +83,8 @@ public final class ClaimMapConfig {
 	/**
 	 * Let the server pick view/simulation distance from MSPT. When on, players
 	 * get {@link #dynamicDistanceMaxView} chunks as soon as they join and the
-	 * distance is stepped down only when the tick cannot keep up.
+	 * distance is stepped down only when the tick cannot keep up (and by player
+	 * count: see {@code DynamicDistanceManager.capForPlayers}).
 	 */
 	public boolean dynamicDistanceEnabled = true;
 	/** How often the distance is re-checked (seconds). */
@@ -96,8 +94,12 @@ public final class ClaimMapConfig {
 	 * {@code server.properties}: 12 by default, 4..32.
 	 */
 	public int dynamicDistanceMaxView = 12;
-	/** How often the worlds folder is rescanned while the server runs. */
-	public int worldScanSeconds = 30;
+	/**
+	 * How often the worlds folder is rescanned while the server runs. A rescan
+	 * lists and validates every world folder, so on an open-world branch with a
+	 * fixed world set it does not need to run often.
+	 */
+	public int worldScanSeconds = 300;
 	/** Idle time before an empty loaded world is unloaded; 0 keeps it loaded. */
 	public int worldIdleUnloadSeconds = 300;
 	/** Expose one short command per discovered world, e.g. /adventure. */
@@ -138,17 +140,13 @@ public final class ClaimMapConfig {
 	public int homeFreeCount = 5;
 	public long homePriceStep = 1000L;
 	public long homePriceMax = 10000L;
-	/** Announce zone (claim cell) enter/exit on the player's action bar. */
-	public boolean zoneAnnouncements = true;
-	/** Bounce boats/minecarts/ridden mounts back out of claims the rider cannot use. */
-	public boolean claimRideGuard = true;
-	/** Seconds between sweeps that rescue stranded vehicles/mounts from foreign claims. */
-	public int claimRideSweepSeconds = 5;
-	/** Warning shown (with the claim owner) when a mount is bounced back out. */
-	public String claimRideGuardMessage = "§c[เขต] §f%s§c ห้ามนำเรือ/สัตว์ขี่เข้าเขต — วาปออกให้แล้ว";
-	/** Periodically remove dropped items from every loaded world. */
+	/**
+	 * Periodically remove dropped items from every loaded world. A public
+	 * open-world server leaves a lot of drops behind (mob farms, PvP), so the
+	 * sweep runs every 5 minutes instead of 10.
+	 */
 	public boolean itemClearEnabled = true;
-	public int itemClearSeconds = 600;
+	public int itemClearSeconds = 300;
 	public String itemClearWarnings = "60,30,10,5";
 	public String itemClearMessage = "§e[ล้างไอเท็ม] อีก %s วินาที...";
 	/**
@@ -170,12 +168,6 @@ public final class ClaimMapConfig {
 	/** Combat tagging: leaving a fight (disconnect or any dimension change) kills the player. */
 	public boolean combatTagEnabled = true;
 	public int combatTagSeconds = 30;
-	/** Duel arena ({@code /duel}): challenge, random find arena, 60s winner loot window. */
-	public boolean duelEnabled = true;
-	public int duelReturnCountdownSeconds = 60;
-	public int duelChallengeTimeoutSeconds = 120;
-	/** A creeper targeting a claim owner may break blocks inside that owner's claim. */
-	public boolean creeperBreaksOwnClaim = true;
 	/** Send resource pack push packet to connecting players automatically. */
 	public boolean resourcePackAutoPush = true;
 	public String resourcePackUrl = "https://github.com/TimeAndTimeStudio/Mod/releases/download/latest/resourcepack.zip";
@@ -471,9 +463,15 @@ public final class ClaimMapConfig {
 		// Retired: logging in always lands in the lobby now; the world picker is
 		// what moves a player on, so there is no automatic restore to configure.
 		props.remove("returnToLastDimension");
-		cellSize = getInt("cellSize", cellSize, 16, 10000);
-		freeCellsPerPlayer = getInt("freeCellsPerPlayer", freeCellsPerPlayer, 0, 100000);
-		maxCellsPerPlayer = getInt("maxCellsPerPlayer", maxCellsPerPlayer, 0, 100000);
+		// Retired: the claim system is gone, so its settings have no reader.
+		for (String retired : new String[] {
+				"claimRideGuard", "claimRideSweepSeconds", "claimRideGuardMessage",
+				"creeperBreaksOwnClaim", "cellSize", "freeCellsPerPlayer",
+				"maxCellsPerPlayer", "claimPriceBase", "claimPriceStep", "claimAuctionFeePercent",
+				"claimTpWarmupSeconds", "spawnProtectedCells", "zoneAnnouncements",
+				"duelEnabled", "duelReturnCountdownSeconds", "duelChallengeTimeoutSeconds"}) {
+			props.remove(retired);
+		}
 		linkCodeMinutes = getInt("linkCodeMinutes", linkCodeMinutes, 1, 1440);
 		sessionHours = getInt("sessionHours", sessionHours, 1, 8760);
 		currencyName = props.getProperty("currencyName", currencyName).trim();
@@ -531,10 +529,6 @@ public final class ClaimMapConfig {
 		homeFreeCount = getInt("homeFreeCount", homeFreeCount, 0, 1000);
 		homePriceStep = getLong("homePriceStep", homePriceStep, 0L, 1_000_000_000_000L);
 		homePriceMax = getLong("homePriceMax", homePriceMax, 0L, 1_000_000_000_000L);
-		zoneAnnouncements = getBool("zoneAnnouncements", zoneAnnouncements);
-		claimRideGuard = getBool("claimRideGuard", claimRideGuard);
-		claimRideSweepSeconds = getInt("claimRideSweepSeconds", claimRideSweepSeconds, 1, 3600);
-		claimRideGuardMessage = props.getProperty("claimRideGuardMessage", claimRideGuardMessage);
 		itemClearEnabled = getBool("itemClearEnabled", itemClearEnabled);
 		itemClearSeconds = getInt("itemClearSeconds", itemClearSeconds, 10, 86_400);
 		handPriceActionbarEnabled = getBool("handPriceActionbarEnabled", handPriceActionbarEnabled);
@@ -542,9 +536,6 @@ public final class ClaimMapConfig {
 		handPriceActionbarShowSeconds = getInt("handPriceActionbarShowSeconds", handPriceActionbarShowSeconds, 1, 60);
 		combatTagEnabled = getBool("combatTagEnabled", combatTagEnabled);
 		combatTagSeconds = getInt("combatTagSeconds", combatTagSeconds, 1, 600);
-		duelEnabled = getBool("duelEnabled", duelEnabled);
-		duelReturnCountdownSeconds = getInt("duelReturnCountdownSeconds", duelReturnCountdownSeconds, 5, 600);
-		duelChallengeTimeoutSeconds = getInt("duelChallengeTimeoutSeconds", duelChallengeTimeoutSeconds, 10, 3600);
 		itemClearWarnings = props.getProperty("itemClearWarnings", itemClearWarnings).trim();
 		itemClearMessage = props.getProperty("itemClearMessage", itemClearMessage);
 		if (itemClearMessage == null || itemClearMessage.isBlank()) {
@@ -553,7 +544,6 @@ public final class ClaimMapConfig {
 		notifySoundsEnabled = getBool("notifySoundsEnabled", notifySoundsEnabled);
 		teleportCountdownSound = getBool("teleportCountdownSound", teleportCountdownSound);
 		combatCountdownSound = getBool("combatCountdownSound", combatCountdownSound);
-		creeperBreaksOwnClaim = getBool("creeperBreaksOwnClaim", creeperBreaksOwnClaim);
 		resourcePackAutoPush = getBool("resourcePackAutoPush", resourcePackAutoPush);
 		resourcePackUrl = props.getProperty("resourcePackUrl", resourcePackUrl).trim();
 		resourcePackHash = props.getProperty("resourcePackHash", resourcePackHash).trim();
@@ -677,15 +667,12 @@ public final class ClaimMapConfig {
 				"lobbyWeatherUrl", "lobbyWeatherSyncSeconds",
 				"lobbyFacingTargetX", "lobbyFacingTargetY", "lobbyFacingTargetZ", "lobbyFacingYaw", "lobbyFacingPitch",
 				"homeFreeCount", "homePriceStep", "homePriceMax",
-				"zoneAnnouncements", "claimRideGuard", "claimRideSweepSeconds", "claimRideGuardMessage",
 				"resourcePackAutoPush",
 				"resourcePackUrl", "resourcePackHash", "resourcePackPrompt",
 				"itemClearEnabled", "itemClearSeconds", "itemClearWarnings", "itemClearMessage",
 				"notifySoundsEnabled", "teleportCountdownSound", "combatCountdownSound",
 				"handPriceActionbarEnabled", "handPriceActionbarSeconds", "handPriceActionbarShowSeconds",
 				"combatTagEnabled", "combatTagSeconds",
-				"duelEnabled", "duelReturnCountdownSeconds", "duelChallengeTimeoutSeconds",
-				"creeperBreaksOwnClaim",
 				"statusWebEnabled", "statusWebBind", "statusWebPort", "statusWebToken",
 				"statusWebWriteRatePerSec",
 				"statusWebAllowCidrs",
@@ -766,10 +753,6 @@ public final class ClaimMapConfig {
 					case "homeFreeCount" -> Integer.toString(homeFreeCount);
 					case "homePriceStep" -> Long.toString(homePriceStep);
 					case "homePriceMax" -> Long.toString(homePriceMax);
-					case "zoneAnnouncements" -> Boolean.toString(zoneAnnouncements);
-					case "claimRideGuard" -> Boolean.toString(claimRideGuard);
-					case "claimRideSweepSeconds" -> Integer.toString(claimRideSweepSeconds);
-					case "claimRideGuardMessage" -> claimRideGuardMessage;
 					case "itemClearEnabled" -> Boolean.toString(itemClearEnabled);
 					case "itemClearSeconds" -> Integer.toString(itemClearSeconds);
 					case "itemClearWarnings" -> itemClearWarnings;
@@ -782,10 +765,6 @@ public final class ClaimMapConfig {
 					case "handPriceActionbarShowSeconds" -> Integer.toString(handPriceActionbarShowSeconds);
 					case "combatTagEnabled" -> Boolean.toString(combatTagEnabled);
 					case "combatTagSeconds" -> Integer.toString(combatTagSeconds);
-					case "duelEnabled" -> Boolean.toString(duelEnabled);
-					case "duelReturnCountdownSeconds" -> Integer.toString(duelReturnCountdownSeconds);
-					case "duelChallengeTimeoutSeconds" -> Integer.toString(duelChallengeTimeoutSeconds);
-					case "creeperBreaksOwnClaim" -> Boolean.toString(creeperBreaksOwnClaim);
 					case "resourcePackAutoPush" -> Boolean.toString(resourcePackAutoPush);
 					case "resourcePackUrl" -> resourcePackUrl;
 					case "resourcePackHash" -> resourcePackHash;
@@ -870,9 +849,6 @@ public final class ClaimMapConfig {
 	}
 
 	public synchronized void save() {
-		props.setProperty("cellSize", Integer.toString(cellSize));
-		props.setProperty("freeCellsPerPlayer", Integer.toString(freeCellsPerPlayer));
-		props.setProperty("maxCellsPerPlayer", Integer.toString(maxCellsPerPlayer));
 		props.setProperty("linkCodeMinutes", Integer.toString(linkCodeMinutes));
 		props.setProperty("sessionHours", Integer.toString(sessionHours));
 		props.setProperty("currencyName", currencyName);
@@ -929,10 +905,6 @@ public final class ClaimMapConfig {
 		props.setProperty("homeFreeCount", Integer.toString(homeFreeCount));
 		props.setProperty("homePriceStep", Long.toString(homePriceStep));
 		props.setProperty("homePriceMax", Long.toString(homePriceMax));
-		props.setProperty("zoneAnnouncements", Boolean.toString(zoneAnnouncements));
-		props.setProperty("claimRideGuard", Boolean.toString(claimRideGuard));
-		props.setProperty("claimRideSweepSeconds", Integer.toString(claimRideSweepSeconds));
-		props.setProperty("claimRideGuardMessage", claimRideGuardMessage);
 		props.setProperty("itemClearEnabled", Boolean.toString(itemClearEnabled));
 		props.setProperty("itemClearSeconds", Integer.toString(itemClearSeconds));
 		props.setProperty("itemClearWarnings", itemClearWarnings);
@@ -945,10 +917,6 @@ public final class ClaimMapConfig {
 		props.setProperty("handPriceActionbarShowSeconds", Integer.toString(handPriceActionbarShowSeconds));
 		props.setProperty("combatTagEnabled", Boolean.toString(combatTagEnabled));
 		props.setProperty("combatTagSeconds", Integer.toString(combatTagSeconds));
-		props.setProperty("duelEnabled", Boolean.toString(duelEnabled));
-		props.setProperty("duelReturnCountdownSeconds", Integer.toString(duelReturnCountdownSeconds));
-		props.setProperty("duelChallengeTimeoutSeconds", Integer.toString(duelChallengeTimeoutSeconds));
-		props.setProperty("creeperBreaksOwnClaim", Boolean.toString(creeperBreaksOwnClaim));
 		props.setProperty("statusWebEnabled", Boolean.toString(statusWebEnabled));
 		props.setProperty("statusWebBind", statusWebBind);
 		props.setProperty("statusWebPort", Integer.toString(statusWebPort));

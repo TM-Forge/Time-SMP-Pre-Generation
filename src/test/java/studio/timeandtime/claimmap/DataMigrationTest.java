@@ -52,12 +52,12 @@ class DataMigrationTest {
 	@Test
 	void oldPropertiesAreFilledWithoutOverwritingOwnerValues() throws Exception {
 		Path file = tmp.resolve("claimmap.properties");
-		Files.writeString(file, "maxCellsPerPlayer=9\ncurrencyName=baht\n", StandardCharsets.UTF_8);
+		Files.writeString(file, "homeFreeCount=9\ncurrencyName=baht\n", StandardCharsets.UTF_8);
 
 		ClaimMapConfig config = new ClaimMapConfig(file);
 		config.load();
 
-		assertEquals(9, config.maxCellsPerPlayer);
+		assertEquals(9, config.homeFreeCount);
 		assertEquals("baht", config.currencyName, "owner value must win");
 		assertTrue(config.sessionHours > 0);
 		String saved = Files.readString(file, StandardCharsets.UTF_8);
@@ -65,7 +65,7 @@ class DataMigrationTest {
 		assertFalse(saved.contains("players="), saved);
 		assertFalse(saved.contains("admins="), saved);
 		assertTrue(saved.contains("currencyName=baht"));
-		assertTrue(saved.contains("maxCellsPerPlayer=9"));
+		assertTrue(saved.contains("homeFreeCount=9"));
 		// Web server settings are gone from the project.
 		assertFalse(saved.contains("bindAddress="));
 		assertFalse(saved.contains("token="));
@@ -75,7 +75,7 @@ class DataMigrationTest {
 		try (var stream = Files.list(tmp.resolve("backups"))) {
 			Path backup = stream.filter(Files::isDirectory).findFirst().orElseThrow();
 			String original = Files.readString(backup.resolve("claimmap.properties"), StandardCharsets.UTF_8);
-			assertEquals("maxCellsPerPlayer=9\ncurrencyName=baht\n", original);
+			assertEquals("homeFreeCount=9\ncurrencyName=baht\n", original);
 		}
 	}
 }
