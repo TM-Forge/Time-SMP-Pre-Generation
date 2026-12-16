@@ -28,7 +28,8 @@
 		"FlyingKickNoticeMixin",
 		"JoinLeaveColorMixin",
 		"BlockPlaceCountMixin",
-		"PlayerListFullRelayMixin"
+		"PlayerListFullRelayMixin",
+		"SleepNoSkipMixin"
 	],
 	"injectors": {
 		"defaultRequire": 1
