@@ -111,7 +111,28 @@ public final class CombatTagManager {
 	 */
 	public void killIfTagged(ServerPlayer player, String reason) {
 		if (player == null || !inCombat(player.getUUID())) return;
-		doKill(player, reason);
+		doKill(player, reason, true);
+	}
+
+	/**
+	 * Kills a combat-tagged player who tried to change world, with <b>no</b>
+	 * escape from the death penalty.
+	 *
+	 * <p>This is the same penalty as {@link #killIfTagged(ServerPlayer, String)},
+	 * except a Totem of Undying cannot absorb it. In combat the totem is the
+	 * escape tool of choice: keep one in the offhand, run through a portal or run
+	 * {@code /find}, and a normal damage hit is eaten for free. Whoever leaves a
+	 * fight leaves it dead — the only way out of the tag is to survive
+	 * {@link ClaimMapConfig#combatTagSeconds} or to die.
+	 *
+	 * <p>The event fires after the level switch is committed, so the player
+	 * entity already belongs to the destination level; the kill therefore still
+	 * runs against a live entity with its inventory intact, and the death drops
+	 * happen in the destination world.
+	 */
+	public void killIfTaggedEscape(ServerPlayer player, String reason) {
+		if (player == null || !inCombat(player.getUUID())) return;
+		doKill(player, reason, false);
 	}
 
 	/**
@@ -125,16 +146,20 @@ public final class CombatTagManager {
 	 */
 	public void killNow(ServerPlayer player, String reason) {
 		if (player == null) return;
-		doKill(player, reason);
+		doKill(player, reason, false);
 	}
 
 	private void doKill(ServerPlayer player, String reason) {
+		doKill(player, reason, false);
+	}
+
+	private void doKill(ServerPlayer player, String reason, boolean totemMaySave) {
 		clear(player.getUUID());
 		MinecraftServer server = player.level().getServer();
 		if (server == null) return;
 
 		if (server.isSameThread()) {
-			performKill(player, reason);
+			performKill(player, reason, totemMaySave);
 			return;
 		}
 
@@ -150,7 +175,7 @@ public final class CombatTagManager {
 		String name = player.getScoreboardName();
 
 		try {
-			server.submit(() -> performKill(player, reason)).get(3, TimeUnit.SECONDS);
+			server.submit(() -> performKill(player, reason, totemMaySave)).get(3, TimeUnit.SECONDS);
 		} catch (Exception e) {
 			if (e instanceof InterruptedException) Thread.currentThread().interrupt();
 			ClaimMap.LOGGER.warn("[Combat] Could not run the kill on the server thread for {} ({}); dropping loot at logout instead",
@@ -160,14 +185,14 @@ public final class CombatTagManager {
 	}
 
 	/** Runs on the server thread while the player is still in the world. */
-	private void performKill(ServerPlayer player, String reason) {
+	private void performKill(ServerPlayer player, String reason, boolean totemMaySave) {
 		if (player.isRemoved() || !player.isAlive()) return;
 		// The 30s spawn protection (and the lobby) cancel generic damage, so a
 		// freshly joined/respawned logger would shrug off the penalty; drop it.
 		WorldSpawnProtection protection = ClaimMap.instance() == null ? null : ClaimMap.instance().spawnProtection();
 		if (protection != null) protection.clearProtection(player);
 		notifyCombatLog(player.getScoreboardName(), reason);
-		applyLethalHit(player, reason);
+		applyLethalHit(player, reason, totemMaySave);
 	}
 
 	/**
@@ -187,10 +212,11 @@ public final class CombatTagManager {
 	 * out of the portal alive. In that state a totem must not resurrect them
 	 * either — they are escaping, not fighting.
 	 */
-	private void applyLethalHit(ServerPlayer player, String reason) {
+	private void applyLethalHit(ServerPlayer player, String reason, boolean totemMaySave) {
 		boolean vetoed = player.isChangingDimension()
 				|| (player.connection != null && !player.connection.hasClientLoaded());
-		CombatKillPolicy.Step step = CombatKillPolicy.step(!player.isRemoved() && player.isAlive(), vetoed);
+		CombatKillPolicy.Step step = CombatKillPolicy.step(
+				!player.isRemoved() && player.isAlive(), vetoed, totemMaySave);
 		if (step == CombatKillPolicy.Step.SKIP) return;
 
 		if (step == CombatKillPolicy.Step.HURT) {
@@ -229,7 +255,7 @@ public final class CombatTagManager {
 		if (player.isDeadOrDying()) return;
 		if (!player.isRemoved() && player.isAlive()) {
 			// The queued kill did run after all — let the normal death drop the loot.
-			performKill(player, reason);
+			performKill(player, reason, false);
 			return;
 		}
 		player.getInventory().clearContent();

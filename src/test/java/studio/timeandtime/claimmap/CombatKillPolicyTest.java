@@ -44,6 +44,22 @@ class CombatKillPolicyTest {
 	}
 
 	@Test
+	void escapingCombatThroughAWorldChangeCannotBeTotemed() {
+		// The whole point of killIfTaggedEscape: leaving the fight alive is the
+		// exploit, so the hit must never be absorbable no matter the state.
+		assertEquals(CombatKillPolicy.Step.DIE, CombatKillPolicy.step(true, false, false),
+				"a world change while tagged is an escape, not a survivable hit");
+		assertEquals(CombatKillPolicy.Step.DIE, CombatKillPolicy.step(true, true, false));
+		assertEquals(CombatKillPolicy.Step.SKIP, CombatKillPolicy.step(false, false, false),
+				"an entity that is already gone must not be touched");
+	}
+
+	@Test
+	void aNormalLogoutStillLetsTheTotemWork() {
+		assertEquals(CombatKillPolicy.Step.HURT, CombatKillPolicy.step(true, false, true));
+	}
+
+	@Test
 	void theHitIsLethalEvenForAFullProtectionSet() {
 		assertTrue(CombatKillPolicy.lethalDamage() > 40.0f,
 				"twenty hearts plus armour must not leave a survivor without a totem");

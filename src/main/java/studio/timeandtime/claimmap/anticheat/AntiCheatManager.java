@@ -1279,10 +1279,7 @@ public final class AntiCheatManager {
 		// stays is not where its camera is (or is being pushed in by a hack).
 		if (!blocked && !d.inPhysicsGrace(now) && insideCollisionBlock(p)) {
 			d.ticksInsideBlock++;
-			int needed = p.isCrouching()
-					? config.antiCheatFreecamCrouchInsideTicks
-					: FreecamPolicy.INSIDE_BLOCK_TICKS;
-			if (d.ticksInsideBlock >= needed && d.ticksInsideBlock >= FreecamPolicy.INSIDE_BLOCK_TICKS
+			if (FreecamPolicy.isInsideBlock(d.ticksInsideBlock)
 					&& now - d.freecamLastFlagMs >= FREECAM_FLAG_COOLDOWN_MS) {
 				d.freecamLastFlagMs = now;
 				flag(p, "FreecamInside", config.antiCheatFreecamInsideVl,
@@ -1375,11 +1372,16 @@ public final class AntiCheatManager {
 	 * the eye box into blocks legitimately on a laggy link.
 	 */
 	private static boolean insideCollisionBlock(ServerPlayer p) {
-		// Sneaking used to skip this check entirely, which made it free to
-		// bypass. A crouching box is shorter and legitimately sits closer to
-		// ledges it ducks under, so it must be deeper inside the block instead
-		// of being exempt.
-		double depth = p.isCrouching() ? CROUCH_CENTER_DEPTH : STAND_CENTER_DEPTH;
+		// Only a standing body is measured. Every other pose legitimately puts
+		// the centre inside a collision box: a crouching box is 1.4 blocks tall
+		// and sits under ledges and shop counters, a sitting player rides a seat
+		// entity with its own offset, and crawling/swimming bodies are inside
+		// their own hitbox by design. Measuring those shapes produced repeated
+		// `inside for 12 ticks` flags on players who had only sat down — the
+		// state this rule exists to catch is a standing body inside a block,
+		// which vanilla physics never leaves alone.
+		if (!p.getPose().equals(net.minecraft.world.entity.Pose.STANDING)) return false;
+		double depth = STAND_CENTER_DEPTH;
 		var level = p.level();
 		var context = net.minecraft.world.phys.shapes.CollisionContext.of(p);
 		AABB box = p.getBoundingBox();

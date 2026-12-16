@@ -12,11 +12,19 @@ package studio.timeandtime.claimmap;
  *
  * <p>Now a normal damage hit is used whenever one is possible, so a totem
  * behaves exactly as it does everywhere else. A direct {@code die()} is kept
- * only for the cases where damage cannot land at all: mid-dimension-change and
- * before the client confirmed the new dimension, where
- * {@code ServerPlayer#isInvulnerableTo} vetoes every hit. A player who is
- * already inside a portal transition is escaping, and a totem must not
- * resurrect them into a half-moved state.
+ * for two cases:
+ *
+ * <ul>
+ *   <li>damage cannot land at all — mid-dimension-change and before the client
+ *       confirmed the new dimension, where {@code ServerPlayer#isInvulnerableTo}
+ *       vetoes every hit;</li>
+ *   <li>the penalty must not be survivable — a combat-tagged player who changes
+ *       world is escaping, so {@code killIfTaggedEscape} forbids the totem
+ *       ({@link #step(boolean, boolean, boolean)} with
+ *       {@code totemMaySave = false}). A totem is the escape tool of choice in
+ *       combat: leave one in the offhand, change world, and the penalty hit is
+ *       eaten for free. That loophole is closed here.</li>
+ * </ul>
  */
 public final class CombatKillPolicy {
 
@@ -38,8 +46,21 @@ public final class CombatKillPolicy {
 	 *                             a normal hit (dimension change / client not loaded)
 	 */
 	public static Step step(boolean alive, boolean damageWouldBeVetoed) {
+		return step(alive, damageWouldBeVetoed, true);
+	}
+
+	/**
+	 * @param alive              the player entity still exists and is alive
+	 * @param damageWouldBeVetoed true when {@code isInvulnerableTo} would refuse
+	 *                             a normal hit (dimension change / client not loaded)
+	 * @param totemMaySave       {@code true} for a normal hit where a totem is a
+	 *                           legitimate save; {@code false} when the penalty is
+	 *                           deliberately unsurvivable (world change while
+	 *                           combat-tagged), which forces the direct death state
+	 */
+	public static Step step(boolean alive, boolean damageWouldBeVetoed, boolean totemMaySave) {
 		if (!alive) return Step.SKIP;
-		return damageWouldBeVetoed ? Step.DIE : Step.HURT;
+		return damageWouldBeVetoed || !totemMaySave ? Step.DIE : Step.HURT;
 	}
 
 	/**

@@ -255,7 +255,9 @@ public final class WorldSpawnProtection {
 		ServerEntityLevelChangeEvents.AFTER_PLAYER_CHANGE_LEVEL.register((player, origin, destination) -> {
 			CombatTagManager combat = ClaimMap.combatTag();
 			if (combat != null && combat.inCombat(player.getUUID())) {
-				combat.killIfTagged(player, "เปลี่ยนมิติ");
+				// No totem saves them here: leaving a fight through a world
+				// change is an escape, not a death a totem may undo.
+				combat.killIfTaggedEscape(player, "เปลี่ยนมิติ");
 				return;
 			}
 			boolean enteringLobby = studio.timeandtime.claimmap.world.WorldManager.isLobby(destination);
