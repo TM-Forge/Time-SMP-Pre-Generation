@@ -169,8 +169,7 @@ public final class TabListManager {
 			// What this player has on the market right now. Counted per tick
 			// from the in-memory lists (a few hundred entries at most) so the
 			// number is never stale after a sale, a cancel or an expiry.
-			String market = marketLines(auctions, orders, uuid);
-			if (!market.isEmpty()) footerStr += market;
+			footerStr += marketLines(auctions, orders, uuid);
 			if (econ != null) {
 				long bal = econ.balance(sp.getUUID());
 				footerStr += "\n§eเงินของคุณ: §6" + Money.format(bal) + " " + currency;
@@ -183,10 +182,10 @@ public final class TabListManager {
 	}
 
 	/**
-	 * The two market lines a player gets under the world clocks: how many of
-	 * their items are listed on the auction house and how many buy orders they
-	 * have open. Empty when they have neither, so the footer does not grow a
-	 * "0 / 0" line for players who never trade.
+	 * The market line a player gets under the world clocks: how many of their
+	 * items are listed on the auction house and how many buy orders they have
+	 * open. Always printed, including {@code 0 / 0}, so the line keeps its place
+	 * in the footer and a player can tell an empty market from a missing one.
 	 */
 	private static String marketLines(AuctionManager auctions, OrderManager orders, String uuid) {
 		if (uuid == null) return "";
@@ -202,7 +201,6 @@ public final class TabListManager {
 				if (o != null && o.isOpen() && uuid.equals(o.buyer)) open++;
 			}
 		}
-		if (listed == 0 && open == 0) return "";
 		StringBuilder out = new StringBuilder();
 		out.append("\n§6ตลาด: §fลงขาย §e").append(listed).append(" §fชิ้น");
 		out.append(" §8| §fออเดอร์ §e").append(open).append(" §fรายการ");
