@@ -12,6 +12,26 @@ public final class StatusJson {
 	private StatusJson() {
 	}
 
+	/**
+	 * The login queue, read live from the mod (it is tiny and changes every
+	 * time somebody leaves). An empty queue still reports the cap so the page
+	 * can show "12 / 25" honestly.
+	 */
+	private static JsonObject queue() {
+		JsonObject q = new JsonObject();
+		studio.timeandtime.claimmap.ClaimMap mod = studio.timeandtime.claimmap.ClaimMap.instance();
+		studio.timeandtime.claimmap.AuthGate gate = mod == null ? null : mod.authGate();
+		if (gate == null) {
+			q.addProperty("enabled", false);
+			return q;
+		}
+		studio.timeandtime.claimmap.LoginQueue queue = gate.queue();
+		q.addProperty("enabled", mod.config() != null && mod.config().loginQueueEnabled);
+		q.addProperty("waiting", queue.size());
+		q.addProperty("cap", gate.queueCap());
+		return q;
+	}
+
 	public static String status(StatusSnapshot s) {
 		JsonObject root = new JsonObject();
 		root.addProperty("ts", s.ts());
@@ -143,6 +163,7 @@ public final class StatusJson {
 		}
 		root.add("players", players);
 
+		root.add("queue", queue());
 		return root.toString();
 	}
 

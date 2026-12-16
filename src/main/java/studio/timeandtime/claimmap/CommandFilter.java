@@ -17,7 +17,7 @@ public final class CommandFilter {
 			"sethome", "delhome", "home", "d",
 			"tpa", "tpaccept", "tpdeny", "tpacancel",
 			"main", "lobby", "sb", "skin",
-			"pl"
+			"pl", "queue"
 	);
 
 	/** Commands that move a player to another world. */

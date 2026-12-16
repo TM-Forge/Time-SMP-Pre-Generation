@@ -168,6 +168,19 @@ public final class ClaimMapConfig {
 	/** Combat tagging: leaving a fight (disconnect or any dimension change) kills the player. */
 	public boolean combatTagEnabled = true;
 	public int combatTagSeconds = 30;
+
+	/**
+	 * Login queue: when the world is full, keep the connection in the
+	 * configuration phase and let players in by arrival order instead of
+	 * turning them away (vanilla just refuses the 26th player).
+	 */
+	public boolean loginQueueEnabled = true;
+	/** Players allowed in the world; 0 = the {@code max-players} of server.properties. */
+	public int loginQueueMaxPlayers = 0;
+	/** How often a waiting player's dialog is refreshed (seconds). */
+	public int loginQueueNoticeSeconds = 10;
+	/** Give up after this long in the queue; 0 = wait forever. */
+	public int loginQueueWaitMinutes = 30;
 	/** Send resource pack push packet to connecting players automatically. */
 	public boolean resourcePackAutoPush = true;
 	public String resourcePackUrl = "https://github.com/TimeAndTimeStudio/Mod/releases/download/latest/resourcepack.zip";
@@ -536,6 +549,10 @@ public final class ClaimMapConfig {
 		handPriceActionbarShowSeconds = getInt("handPriceActionbarShowSeconds", handPriceActionbarShowSeconds, 1, 60);
 		combatTagEnabled = getBool("combatTagEnabled", combatTagEnabled);
 		combatTagSeconds = getInt("combatTagSeconds", combatTagSeconds, 1, 600);
+		loginQueueEnabled = getBool("loginQueueEnabled", loginQueueEnabled);
+		loginQueueMaxPlayers = getInt("loginQueueMaxPlayers", loginQueueMaxPlayers, 0, 10_000);
+		loginQueueNoticeSeconds = getInt("loginQueueNoticeSeconds", loginQueueNoticeSeconds, 3, 300);
+		loginQueueWaitMinutes = getInt("loginQueueWaitMinutes", loginQueueWaitMinutes, 0, 10_080);
 		itemClearWarnings = props.getProperty("itemClearWarnings", itemClearWarnings).trim();
 		itemClearMessage = props.getProperty("itemClearMessage", itemClearMessage);
 		if (itemClearMessage == null || itemClearMessage.isBlank()) {
@@ -673,6 +690,7 @@ public final class ClaimMapConfig {
 				"notifySoundsEnabled", "teleportCountdownSound", "combatCountdownSound",
 				"handPriceActionbarEnabled", "handPriceActionbarSeconds", "handPriceActionbarShowSeconds",
 				"combatTagEnabled", "combatTagSeconds",
+				"loginQueueEnabled", "loginQueueMaxPlayers", "loginQueueNoticeSeconds", "loginQueueWaitMinutes",
 				"statusWebEnabled", "statusWebBind", "statusWebPort", "statusWebToken",
 				"statusWebWriteRatePerSec",
 				"statusWebAllowCidrs",
@@ -765,6 +783,10 @@ public final class ClaimMapConfig {
 					case "handPriceActionbarShowSeconds" -> Integer.toString(handPriceActionbarShowSeconds);
 					case "combatTagEnabled" -> Boolean.toString(combatTagEnabled);
 					case "combatTagSeconds" -> Integer.toString(combatTagSeconds);
+					case "loginQueueEnabled" -> Boolean.toString(loginQueueEnabled);
+					case "loginQueueMaxPlayers" -> Integer.toString(loginQueueMaxPlayers);
+					case "loginQueueNoticeSeconds" -> Integer.toString(loginQueueNoticeSeconds);
+					case "loginQueueWaitMinutes" -> Integer.toString(loginQueueWaitMinutes);
 					case "resourcePackAutoPush" -> Boolean.toString(resourcePackAutoPush);
 					case "resourcePackUrl" -> resourcePackUrl;
 					case "resourcePackHash" -> resourcePackHash;
