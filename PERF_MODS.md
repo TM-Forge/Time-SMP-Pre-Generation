@@ -8,23 +8,25 @@
 
 ## เวอร์ชันปัจจุบัน
 
-| ม็อด | id | เวอร์ชัน | ไฟล์ |
-|---|---|---|---|
-| Lithium | `lithium` | 0.26.4+mc26.3 | `lithium-fabric-0.26.4+mc26.3.jar` |
-| C2ME | `c2me` | 0.4.2-alpha.0.126+26.3 | `c2me-fabric-mc26.3-0.4.2-alpha.0.126.jar` |
-| FerriteCore | `ferritecore` | 9.0.0 | `ferritecore-9.0.0-fabric.jar` |
-| Krypton | `krypton` | 0.3.2 | `krypton-0.3.2.jar` |
-| ModernFix | `modernfix` | 5.27.20-build.2 | `modernfix-5.27.20-build.2.jar` |
-| ServerCore | `servercore` | 1.5.21+26.3 | `servercore-fabric-1.5.21+26.3.jar` |
-| VMP | `vmp` | 0.2.0+beta.7.238+26.3 | `vmp-fabric-mc26.3-0.2.0+beta.7.238-all.jar` |
-| ScalableLux | `scalablelux` | 0.3.0-alpha.0.7+26.3 | `ScalableLux-fabric-mc26.3-0.3.0-alpha.0.7-all.jar` |
-| Alternate Current | `alternate-current` | 1.9.0 | `alternate-current-mc26.3-1.9.0.jar` |
-| zfastnoise | `zfastnoise` | 1.1.3+26.3 | `zfastnoise-1.1.3+26.3.jar` |
-| zconfig | `zconfig` | 1.0.0+26.x | `zconfig-1.0.0+26.x.jar` |
-| Structure Layout Optimizer | `structure_layout_optimizer` | 1.1.5+26.3-fabric | `structure_layout_optimizer-1.1.5+26.3-fabric.jar` |
-| ResourcefulConfig | `resourcefulconfig` | 6.0.2 | `ResourcefulConfig-6.0.2.jar` |
+| ม็อด | id | เวอร์ชัน | ไฟล์ | สัญญาอนุญาต |
+|---|---|---|---|---|
+| Lithium | `lithium` | 0.26.4+mc26.3 | `lithium-fabric-0.26.4+mc26.3.jar` | LGPL-3.0-only |
+| C2ME | `c2me` | 0.4.2-alpha.0.126+26.3 | `c2me-fabric-mc26.3-0.4.2-alpha.0.126.jar` | LGPL-3.0-only |
+| FerriteCore | `ferritecore` | 9.0.0 | `ferritecore-9.0.0-fabric.jar` | MIT |
+| Krypton | `krypton` | 0.3.2 | `krypton-0.3.2.jar` | LGPL-3.0 |
+| ModernFix | `modernfix` | 5.27.20-build.2 | `modernfix-5.27.20-build.2.jar` | LGPL-3.0 |
+| ServerCore | `servercore` | 1.5.21+26.3 | `servercore-fabric-1.5.21+26.3.jar` | MIT |
+| VMP | `vmp` | 0.2.0+beta.7.238+26.3 | `vmp-fabric-mc26.3-0.2.0+beta.7.238-all.jar` | MIT |
+| ScalableLux | `scalablelux` | 0.3.0-alpha.0.7+26.3 | `ScalableLux-fabric-mc26.3-0.3.0-alpha.0.7-all.jar` | LGPL-3.0-only |
+| Alternate Current | `alternate-current` | 1.9.0 | `alternate-current-mc26.3-1.9.0.jar` | MIT |
+| zfastnoise | `zfastnoise` | 1.1.3+26.3 | `zfastnoise-1.1.3+26.3.jar` | MPL-2.0 |
+| zconfig | `zconfig` | 1.0.0+26.x | `zconfig-1.0.0+26.x.jar` | MPL-2.0 |
+| Structure Layout Optimizer | `structure_layout_optimizer` | 1.1.5+26.3-fabric | `structure_layout_optimizer-1.1.5+26.3-fabric.jar` | MIT |
+| ResourcefulConfig | `resourcefulconfig` | 6.0.2 | `ResourcefulConfig-6.0.2.jar` | MIT |
 
 ทั้งหมด 13 ม็อด · เป้าหมาย Minecraft 26.3 · loader 0.20.1 · Fabric API 0.165.2
+
+**สัญญาอนุญาตของแต่ละม็อดเป็นของผู้เขียนม็อดนั้น ไม่ใช่ของ Time SMP** ตัวม็อดเป็น GPL-3.0-or-later แต่ไฟล์ใน `libs/perf/` ยังเป็นสัญญาของเดิม (LGPL/MIT/MPL) ตามที่ระบุใน `fabric.mod.json` ของแต่ละไฟล์ — การฝังเป็น Jar-in-Jar ไม่ได้เปลี่ยนสัญญาเหล่านั้น และไม่ทำให้ทั้งก้อนเป็น GPL ถ้าจะเปลี่ยนไลเซ็นต์ม็อดในอนาคต ต้องไม่ลบประกาศสัญญาของไฟล์เหล่านี้
 
 **ResourcefulConfig ไม่ใช่ "ม็อดประสิทธิภาพ" แต่ต้องมี**: `structure_layout_optimizer`
 ประกาศ `depends: resourcefulconfig *` เป็น hard dependency ถ้าไม่มี เซิร์ฟเวอร์จะบูตไม่ขึ้น
