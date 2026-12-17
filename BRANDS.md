@@ -158,7 +158,7 @@ comm -13 /tmp/c1.txt /tmp/c2.txt   # openworld only
 | ราคาบ้านแยกตามมิติ | `HomeManager.costsFor` | |
 | วาร์ปหาผู้เล่น | `TeleportManager` | `/tpa` `/tpaccept` `/tpdeny` `/tpacancel` |
 | ยกเลิกคำขอด้วยคลิกขวา | `TpaGui` + `TeleportManager.cancelTo` | |
-| จุดตายล่าสุด | `ClaimMap.registerLastDeathCommand` | `/d` |
+| จุดตายล่าสุด | `ClaimMap.registerLastDeathCommand` + `LastDeathStore` | `/d` — main เท่านั้น |
 | หลายโลก `/main` `/lobby` | `world/WorldManager` | |
 
 ### ของตกพื้น
@@ -195,6 +195,7 @@ Dashboard ใช้ชุดเดียวกันทั้งหมด (`stat
 | ไฟล์ที่ปล่อย | `timesmp.jar` (รีลีส `latest`) | `timesmp-openworld.jar` (รีลีส `openworld-latest`) |
 | CI | `Build` | `Build Open World` |
 | โลก `find` | มี (โหลดโดย `setup.sh`) | ไม่มี |
+| จุดตายล่าสุด | `/d` รายงานพิกัด + แจ้งพิกัดในแชตตอนตาย | ไม่มี `/d` และไม่แจ้งพิกัดตอนตาย |
 | คนที่ 11+ | ถูกปฏิเสธ (`server_full`) | เข้าคิว |
 | นอน | ข้ามคืนแบบ vanilla | ไม่ข้าม |
 | ติดตั้งบนเครื่องนี้ | ใช่ | **ห้าม** |

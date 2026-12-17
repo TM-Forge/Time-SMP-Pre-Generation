@@ -104,7 +104,6 @@ public class ClaimMap implements ModInitializer {
 	private static volatile studio.timeandtime.claimmap.status.BoardFeed staticFeed;
 	private static volatile studio.timeandtime.claimmap.status.PlaytimeStore staticPlaytime;
 	private static volatile studio.timeandtime.claimmap.status.PlacedTracker staticPlaced;
-	private static volatile LastDeathStore staticLastDeaths;
 	private static volatile CombatTagManager staticCombatTag;
 	private static final studio.timeandtime.claimmap.perf.DynamicDistanceManager dynamicDistance =
 			new studio.timeandtime.claimmap.perf.DynamicDistanceManager();
@@ -155,37 +154,6 @@ public class ClaimMap implements ModInitializer {
 	/** Combat tagging (combat-log). */
 	public static CombatTagManager combatTag() {
 		return staticCombatTag;
-	}
-
-	/** Registers {@code /d}: reports the player's most recent death. */
-	private static void registerLastDeathCommand(
-			com.mojang.brigadier.CommandDispatcher<net.minecraft.commands.CommandSourceStack> dispatcher) {
-		dispatcher.register(net.minecraft.commands.Commands.literal("d")
-				.requires(src -> src.getPlayer() != null)
-				.executes(ctx -> {
-					net.minecraft.server.level.ServerPlayer player = ctx.getSource().getPlayer();
-					LastDeathStore.Death d = staticLastDeaths == null ? null : staticLastDeaths.get(player.getUUID());
-					if (d == null) {
-						player.sendSystemMessage(net.minecraft.network.chat.Component.literal(
-								"§7[Death] ยังไม่มีข้อมูลจุดตายของคุณ"));
-						return 0;
-					}
-					StringBuilder sb = new StringBuilder();
-					sb.append("§c[Death] คุณเสียชีวิตล่าสุดที่ §fX: ").append((int) Math.floor(d.x()))
-							.append(", Y: ").append((int) Math.floor(d.y()))
-							.append(", Z: ").append((int) Math.floor(d.z()))
-							.append(" §cมิติ §f").append(d.dimLabel());
-					String time = java.time.format.DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm")
-							.format(java.time.Instant.ofEpochMilli(d.atMs())
-									.atZone(java.time.ZoneId.systemDefault()));
-					sb.append(" §7• เวลา: §f").append(time);
-					if (player.level().dimension().identifier().toString().equals(d.dim())) {
-						long dist = Math.round(Math.sqrt(player.distanceToSqr(d.x(), d.y(), d.z())));
-						sb.append(" §7• ระยะจากที่ยืน: §f").append(dist).append(" บล็อก");
-					}
-					player.sendSystemMessage(net.minecraft.network.chat.Component.literal(sb.toString()));
-					return 1;
-				}));
 	}
 
 	/** Silences vanilla 26.3's noisy "standing on air - force-sending blocks below" console spam. */
@@ -344,7 +312,6 @@ public class ClaimMap implements ModInitializer {
 				config.dataDir().resolve("playtime.json"));
 		staticPlaced = new studio.timeandtime.claimmap.status.PlacedTracker(
 				config.dataDir().resolve("places.json"));
-		staticLastDeaths = new LastDeathStore(new java.io.File("config/timesmp/lastdeath.json"));
 		staticCombatTag = new CombatTagManager(config);
 		net.fabricmc.fabric.api.message.v1.ServerMessageEvents.CHAT_MESSAGE.register((msg, sender, params) -> {
 			if (staticEvents != null && sender != null && msg != null) {
@@ -355,11 +322,6 @@ public class ClaimMap implements ModInitializer {
 			if (entity instanceof net.minecraft.server.level.ServerPlayer sp) {
 				if (staticEvents != null) {
 					staticEvents.logPlayer(sp, "DEATH", src.getLocalizedDeathMessage(sp).getString());
-				}
-				if (staticLastDeaths != null) {
-					String dim = sp.level().dimension().identifier().toString();
-					staticLastDeaths.record(sp.getUUID(), dim, HomeManager.dimensionLabel(dim),
-							sp.getX(), sp.getY(), sp.getZ(), System.currentTimeMillis());
 				}
 				if (staticCombatTag != null) staticCombatTag.clear(sp.getUUID());
 			}
@@ -401,10 +363,6 @@ public class ClaimMap implements ModInitializer {
 			}
 			return net.minecraft.world.InteractionResult.PASS;
 		});
-		net.fabricmc.fabric.api.command.v2.CommandRegistrationCallback.EVENT.register(
-				(dispatcher, registryAccess, environment) -> {
-					registerLastDeathCommand(dispatcher);
-				});
 		net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents.JOIN.register(
 				(handler, sender, srv) -> {
 					if (handler.player != null) {
