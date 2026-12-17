@@ -10,7 +10,7 @@
 	"contact": {
 		"sources": "https://github.com/TimeAndTimeStudio/Mod"
 	},
-	"license": "MIT",
+	"license": "GPL-3.0-or-later",
 	"environment": "server",
 	"entrypoints": {
 		"main": [
