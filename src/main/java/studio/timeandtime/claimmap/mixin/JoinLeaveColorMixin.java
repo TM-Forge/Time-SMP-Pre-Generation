@@ -19,6 +19,12 @@ import org.spongepowered.asm.mixin.injection.ModifyVariable;
  * split into separate siblings, so a leading colour code only styles the empty
  * prefix). Recolouring the root style here makes the whole line gray for every
  * client, pack or not.
+ *
+ * <p>{@code multiplayer.player.joined.renamed} is not handled on purpose. This
+ * server runs {@code online-mode=false}, so the server never receives the
+ * Mojang profile that carries a player's previous name; vanilla cannot fire
+ * that key here and overriding it would only advertise a feature that never
+ * happens.
  */
 @Mixin(PlayerList.class)
 public abstract class JoinLeaveColorMixin {
@@ -32,7 +38,6 @@ public abstract class JoinLeaveColorMixin {
 		if (!(message.getContents() instanceof TranslatableContents contents)) return message;
 		String key = contents.getKey();
 		if (!"multiplayer.player.joined".equals(key)
-				&& !"multiplayer.player.joined.renamed".equals(key)
 				&& !"multiplayer.player.left".equals(key)) {
 			return message;
 		}

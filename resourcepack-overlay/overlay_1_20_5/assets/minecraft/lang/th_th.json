@@ -1,5 +1,4 @@
 {
   "multiplayer.player.joined": "§7%s เข้าร่วมเกม",
-  "multiplayer.player.joined.renamed": "§7%s (เดิมชื่อ %s) เข้าร่วมเกม",
   "multiplayer.player.left": "§7%s ออกจากเกม"
 }
