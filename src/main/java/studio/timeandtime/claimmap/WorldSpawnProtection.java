@@ -151,25 +151,10 @@ public final class WorldSpawnProtection {
 			}
 		});
 
-		// 2. On Player Death: Show coordinates in chat & clear saved world position
+		// 2. On Player Death: Clear the saved world position. No death-location
+		// message is sent on this brand, and no coordinates are stored.
 		ServerLivingEntityEvents.AFTER_DEATH.register((entity, damageSource) -> {
 			if (entity instanceof ServerPlayer player) {
-				{
-					int dx = (int) player.getX();
-					int dy = (int) player.getY();
-					int dz = (int) player.getZ();
-					String rawDim = player.level().dimension().identifier().getPath();
-					String worldName = switch (rawDim) {
-						case "overworld" -> "โลกหลัก (Overworld)";
-						case "the_nether" -> "แดนเนเธอร์ (The Nether)";
-						case "the_end" -> "แดนเดอะเอนด์ (The End)";
-						default -> rawDim;
-					};
-					player.sendSystemMessage(Component.literal(
-							"§c[Time SMP] ตำแหน่งที่คุณเสียชีวิต: §eX: " + dx + ", Y: " + dy + ", Z: " + dz
-									+ " §7(โลก: §a" + worldName + "§7)"));
-				}
-
 				var wm = ClaimMap.instance() != null ? ClaimMap.instance().worldManager() : null;
 				if (wm != null) {
 					wm.clearPlayerWorldPositionOnDeath(player);
