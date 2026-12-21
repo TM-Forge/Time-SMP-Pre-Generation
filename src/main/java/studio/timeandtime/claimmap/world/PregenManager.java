@@ -26,6 +26,11 @@ public class PregenManager {
 	private static final Logger LOGGER = LoggerFactory.getLogger("timesmp-pregen");
 	private static final PregenManager INSTANCE = new PregenManager();
 
+	/** Approximate disk cost of one chunk in a tall (twg) world. */
+	private static final long TWG_BYTES_PER_CHUNK = 75L * 1024L;
+	/** Never let a twg pregen eat the last slab of disk. */
+	private static final long RESERVE_GIB = 40L;
+
 	public static PregenManager instance() {
 		return INSTANCE;
 	}
@@ -45,6 +50,9 @@ public class PregenManager {
 		public final int totalChunks;
 		public final int skippedExisting;
 
+		/** What the target world is: bundle/height when it is a twg world. */
+		public final transient TwgWorldInfo twg;
+
 		public int currentChunkIndex = 0;
 		public TaskStatus status = TaskStatus.RUNNING;
 		public long startTime = System.currentTimeMillis();
@@ -55,11 +63,12 @@ public class PregenManager {
 		public transient Set<ChunkPos> inFlight = ConcurrentHashMap.newKeySet();
 		public transient AtomicInteger completedCount = new AtomicInteger(0);
 
-		public PregenTask(String worldName, int centerX, int centerZ, int radiusChunks, File dimensionDir) {
+		public PregenTask(String worldName, int centerX, int centerZ, int radiusChunks, File dimensionDir, TwgWorldInfo twg) {
 			this.worldName = worldName;
 			this.centerX = centerX;
 			this.centerZ = centerZ;
 			this.radiusChunks = radiusChunks;
+			this.twg = twg == null ? TwgWorldInfo.NONE : twg;
 
 			int skipped = 0;
 			// Build square coordinates only
@@ -125,24 +134,74 @@ public class PregenManager {
 
 		MinecraftServer server = source != null ? source.getServer() : null;
 		File dimDir = null;
+		TwgWorldInfo twg = TwgWorldInfo.NONE;
 		if (server != null) {
 			ServerLevel lvl = findLevel(server, worldName);
 			if (lvl != null) {
 				dimDir = getDimensionDirectory(server, lvl);
+				twg = TwgWorldInfo.forLevel(server, lvl);
 			}
 		}
 
-		PregenTask task = new PregenTask(worldName, centerX >> 4, centerZ >> 4, radiusChunks, dimDir);
+		// A twg world is tall (2112) and expensive to generate; refuse to stack it
+		// on top of Chunky, which would double the load for no extra coverage.
+		if (twg.isTwg() && server != null && chunkyGenerating(server)) {
+			if (source != null) {
+				source.sendFailure(Component.literal(
+						"§cChunky กำลังสร้างแผนที่อยู่ — รัน /chunky cancel ก่อนแล้วค่อยสั่ง pregen (ทำทีละตัว)"));
+			}
+			return false;
+		}
+
+		long side = (long) radiusChunks * 2L + 1L;
+		long neededChunks = side * side;
+		long estimateBytes = twg.isTwg() ? neededChunks * TWG_BYTES_PER_CHUNK : 0L;
+		long freeBytes = dimDir != null ? dimDir.getUsableSpace() : 0L;
+		long reserveBytes = RESERVE_GIB * 1024L * 1024L * 1024L;
+		if (estimateBytes > 0 && freeBytes > 0 && freeBytes - estimateBytes < reserveBytes) {
+			if (source != null) {
+				source.sendFailure(Component.literal(String.format(Locale.ROOT,
+						"§cพื้นที่ดิสก์ไม่พอ: ต้องใช้ประมาณ %.1f GiB แต่เหลือ %.1f GiB (กันสำรอง %d GiB)",
+						estimateBytes / 1073741824.0, freeBytes / 1073741824.0, RESERVE_GIB)));
+			}
+			return false;
+		}
+
+		PregenTask task = new PregenTask(worldName, centerX >> 4, centerZ >> 4, radiusChunks, dimDir, twg);
 		activeTasks.put(worldName, task);
 		saveTaskState(task);
+		final TwgWorldInfo pinned = twg;
 
 		String msg = String.format("§aเริ่ม Pregen โลก §e%s §a(สี่เหลี่ยม รัศมี %d บล็อก | ต้องทำใหม่: §e%d ชังก์ §a| ข้ามของเดิม: §b%d ชังก์§a)",
 				worldName, radiusBlocks, task.totalChunks, task.skippedExisting);
 		LOGGER.info(msg);
 		if (source != null) {
 			source.sendSuccess(() -> Component.literal(msg), true);
+			if (pinned.isTwg()) {
+				source.sendSuccess(() -> Component.literal(
+						"§7  โลกนี้ใช้ Time WorldGen: " + pinned.describe() + " §7(ใช้ความสูงจริงคำนวณดิสก์แล้ว)"), false);
+			}
 		}
 		return true;
+	}
+
+	/**
+	 * True when a Chunky job is running on this server. Reflective on purpose:
+	 * timesmp must build and load without Chunky installed.
+	 */
+	public boolean chunkyGenerating(MinecraftServer server) {
+		try {
+			Class<?> provider = Class.forName("org.popcraft.chunky.ChunkyProvider");
+			Object chunky = provider.getMethod("get").invoke(null);
+			if (chunky == null) return false;
+			Object tasks = chunky.getClass().getMethod("getTasks").invoke(chunky);
+			if (tasks instanceof Collection<?> running) {
+				return !running.isEmpty();
+			}
+		} catch (Throwable ignored) {
+			// Chunky absent or API changed: treat as "not running".
+		}
+		return false;
 	}
 
 	public synchronized boolean pauseTask(String worldName, CommandSourceStack source) {
@@ -210,6 +269,10 @@ public class PregenManager {
 		String text = String.format("§6[%s] §fสถานะ: §e%s §7| §fเสร็จ: §a%d/%d (%.1f%%) §7| §fข้ามเดิม: §b%d §7| §fความเร็ว: §b%.1f ch/s §7| §fเหลือ: §e%02d:%02d",
 				task.worldName, task.status, done, total, pct, task.skippedExisting, cps, leftSec / 60, leftSec % 60);
 		source.sendSuccess(() -> Component.literal(text), false);
+		if (task.twg.isTwg()) {
+			source.sendSuccess(() -> Component.literal(
+					"§7  มิติ: §b" + task.twg.describe()), false);
+		}
 	}
 
 	/**
@@ -401,6 +464,15 @@ public class PregenManager {
 			props.setProperty("currentIndex", String.valueOf(task.currentChunkIndex));
 			props.setProperty("completed", String.valueOf(task.completedCount.get()));
 			props.setProperty("status", task.status.name());
+			// Record the twg pin so a resumed job notices when the bundle/height
+			// changed under it (a twg MC bump rewrites this file).
+			props.setProperty("twg", String.valueOf(task.twg.isTwg()));
+			if (task.twg.isTwg()) {
+				props.setProperty("bundle", String.valueOf(task.twg.bundle()));
+				props.setProperty("height", String.valueOf(task.twg.height()));
+				props.setProperty("minY", String.valueOf(task.twg.minY()));
+				props.setProperty("buildTopY", String.valueOf(task.twg.buildTopY()));
+			}
 
 			try (FileWriter fw = new FileWriter(getSaveFile(task.worldName))) {
 				props.store(fw, "TimeSMP Pregen State");
