@@ -4,7 +4,7 @@ name: Build Open World
 #
 # It builds the mod and publishes it to this repo's single "latest"
 # release (title "Latest build", never a pre-release) with the asset
-# name "timesmp-openworld.jar" - the exact tag and name setup.sh pulls.
+# name "timesmp-pregen.jar" - the exact tag and name setup.sh pulls.
 on:
   push:
     branches: [ main ]
@@ -52,14 +52,8 @@ jobs:
       - name: Upload artifact
         uses: actions/upload-artifact@v4
         with:
-          name: timesmp-openworld
+          name: timesmp-pregen
           path: build/libs/timesmp.jar
-
-      - name: Upload resource pack
-        uses: actions/upload-artifact@v4
-        with:
-          name: resourcepack-openworld
-          path: build/resourcepack/resourcepack.zip
 
   release:
     needs: build
@@ -73,13 +67,7 @@ jobs:
       - name: Download built jar
         uses: actions/download-artifact@v4
         with:
-          name: timesmp-openworld
-          path: dist
-
-      - name: Download resource pack
-        uses: actions/download-artifact@v4
-        with:
-          name: resourcepack-openworld
+          name: timesmp-pregen
           path: dist
 
       - name: Publish to the latest release
@@ -90,7 +78,7 @@ jobs:
           set -euo pipefail
           cd dist
           # setup.sh downloads exactly this name from this tag.
-          mv timesmp.jar timesmp-openworld.jar
+          mv timesmp.jar timesmp-pregen.jar
           ls -lh
           NOTES="Latest build of ${GITHUB_SHA::7} on $(date -u +%Y-%m-%dT%H:%M:%SZ)"
           if gh release view latest --repo "$REPO" >/dev/null 2>&1; then
@@ -100,5 +88,5 @@ jobs:
           fi
           # The asset name differs from the main brand's timesmp.jar, so the
           # two packs can never overwrite each other on this release.
-          gh release upload latest timesmp-openworld.jar resourcepack.zip --repo "$REPO" --clobber
+          gh release upload latest timesmp-pregen.jar --repo "$REPO" --clobber
           echo "Published: $(gh release view latest --repo "$REPO" --json url --jq .url)"

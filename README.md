@@ -6,7 +6,7 @@ Time WorldGen (`PregenManager`, `TwgWorldInfo`, `RegionChunkChecker`) —
 
 - **CI / release:** GitHub Actions build บน push → release **`latest`**
   (ชื่อ "Latest build", ไม่ใช่ prerelease) — assets:
-  `timesmp-openworld.jar`, `timesmp.jar`, `resourcepack.zip`
+  `timesmp-pregen.jar`, `timesmp.jar`
 - **การติดตั้งเซิร์ฟ:** ใช้ `setup.sh` จาก
   [`TMOS-Ecosystem/Time-SMP-Server`](https://github.com/TMOS-Ecosystem/Time-SMP-Server)
   — repo นี้ไม่มี `setup.sh` (ระบบนั้นอยู่ที่ server repo เท่านั้น)

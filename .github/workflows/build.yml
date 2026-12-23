@@ -49,13 +49,6 @@ jobs:
           name: timesmp-mc${{ matrix.mc }}
           path: build/libs/*.jar
 
-      - name: Upload resource pack (Minecraft ${{ matrix.mc }})
-        if: matrix.mc == '26.3'
-        uses: actions/upload-artifact@v4
-        with:
-          name: resourcepack-mc26.3
-          path: build/resourcepack/resourcepack.zip
-
   release:
     # Publish only for pushes and manual runs, never for pull requests.
     if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
@@ -79,9 +72,6 @@ jobs:
           mkdir -p dist
           # 26.3 keeps the historical "timesmp.jar" name used by setup.sh.
           cp artifacts/timesmp-mc26.3/timesmp.jar dist/timesmp.jar
-          # Served to clients through server.properties (resource-pack=...).
-          # Generated from icons/ + the template by buildResourcePack.
-          cp artifacts/resourcepack-mc26.3/resourcepack.zip dist/resourcepack.zip
           ls -lh dist
 
       - name: Publish to GitHub Releases
@@ -94,5 +84,5 @@ jobs:
           else
             gh release create latest --title "Latest build" --notes "$NOTES" --latest
           fi
-          gh release upload latest dist/timesmp.jar dist/resourcepack.zip --clobber
+          gh release upload latest dist/timesmp.jar --clobber
           echo "Published: $(gh release view latest --json url --jq .url)"
