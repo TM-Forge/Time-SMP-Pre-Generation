@@ -37,9 +37,10 @@ set -euo pipefail
 
 MC_VERSION="${MC_VERSION:-26.3}"
 REPO="${REPO:-TimeAndTimeStudio/Mod}"
-# Separate release tag so the open world jar never overwrites the main
-# "latest" release the live server pulls from.
-MOD_TAG="${MOD_TAG:-openworld-latest}"
+# Every TMOS-Ecosystem repo publishes one release: tag "latest", title
+# "Latest build", never a pre-release. The legacy TimeAndTimeStudio/Mod
+# repo keeps its own releases untouched.
+MOD_TAG="${MOD_TAG:-latest}"
 MOD_ASSET="${MOD_ASSET:-timesmp-openworld.jar}"
 MOD_URL="${MOD_URL:-https://github.com/${REPO}/releases/download/${MOD_TAG}/${MOD_ASSET}}"
 SERVER_DIR="${1:-$HOME/mcserver-openworld}"

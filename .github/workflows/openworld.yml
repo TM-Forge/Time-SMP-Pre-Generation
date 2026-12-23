@@ -2,10 +2,9 @@ name: Build Open World
 
 # CI for this repository's main branch (the pregen mod).
 #
-# It builds the mod and publishes it to the "openworld-latest" release
-# tag with the asset name "timesmp-openworld.jar" - the exact tag and
-# name setup.sh pulls, both here and on the legacy TimeAndTimeStudio/Mod
-# repo where "latest" still belongs to the main brand.
+# It builds the mod and publishes it to this repo's single "latest"
+# release (title "Latest build", never a pre-release) with the asset
+# name "timesmp-openworld.jar" - the exact tag and name setup.sh pulls.
 on:
   push:
     branches: [ main ]
@@ -83,7 +82,7 @@ jobs:
           name: resourcepack-openworld
           path: dist
 
-      - name: Publish to the openworld-latest release
+      - name: Publish to the latest release
         env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
@@ -94,13 +93,12 @@ jobs:
           mv timesmp.jar timesmp-openworld.jar
           ls -lh
           NOTES="Latest build of ${GITHUB_SHA::7} on $(date -u +%Y-%m-%dT%H:%M:%SZ)"
-          if gh release view openworld-latest --repo "$REPO" >/dev/null 2>&1; then
-            gh release edit openworld-latest --repo "$REPO" --title "Latest build" --notes "$NOTES"
+          if gh release view latest --repo "$REPO" >/dev/null 2>&1; then
+            gh release edit latest --repo "$REPO" --title "Latest build" --notes "$NOTES"
           else
-            gh release create openworld-latest --repo "$REPO" --title "Latest build" --notes "$NOTES" --prerelease
+            gh release create latest --repo "$REPO" --title "Latest build" --notes "$NOTES"
           fi
-          # Keep the two brands' resource packs apart: both used to be served
-          # from the same "latest" tag, so an open-world client could be pushed
-          # the claim-build pack (and the other way round).
-          gh release upload openworld-latest timesmp-openworld.jar resourcepack.zip --repo "$REPO" --clobber
-          echo "Published: $(gh release view openworld-latest --repo "$REPO" --json url --jq .url)"
+          # The asset name differs from the main brand's timesmp.jar, so the
+          # two packs can never overwrite each other on this release.
+          gh release upload latest timesmp-openworld.jar resourcepack.zip --repo "$REPO" --clobber
+          echo "Published: $(gh release view latest --repo "$REPO" --json url --jq .url)"
