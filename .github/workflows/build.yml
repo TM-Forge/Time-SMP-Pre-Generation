@@ -3,8 +3,10 @@ name: Build
 # Builds the mod for Minecraft 26.3, uploads the jar as an artifact,
 # and (on pushes / manual runs) publishes it to the "latest" GitHub Release.
 on:
-  push:
-    branches: [ main, master ]
+  # Push builds come from openworld.yml - one gradle build per push. Two
+  # concurrent builds on the same push hammered Maven Central into 429
+  # rate limits, so this workflow validates pull requests and runs on
+  # demand instead.
   pull_request:
   workflow_dispatch:
 

@@ -30,12 +30,19 @@ jobs:
         run: chmod +x gradlew
 
       - name: Test
-        run: ./gradlew --no-daemon --no-configuration-cache test
+        # Retry: Maven Central occasionally answers 429 (Too Many Requests).
+        run: |
+          for attempt in 1 2 3 4 5 6; do
+            ./gradlew --no-daemon --no-configuration-cache test && exit 0
+            echo "Test attempt $attempt failed; retrying in $((attempt*30))s"
+            sleep $((attempt*30))
+          done
+          exit 1
 
       - name: Build for Minecraft 26.3
         # Retry: Maven Central occasionally answers 429 (Too Many Requests).
         run: |
-          for attempt in 1 2 3 4; do
+          for attempt in 1 2 3 4 5 6; do
             ./gradlew build -Pminecraft_version=26.3 -Pfabric_api_version=0.165.2+26.3 \
               --no-daemon --no-configuration-cache && exit 0
             echo "Build attempt $attempt failed; retrying in $((attempt*30))s"
@@ -86,11 +93,11 @@ jobs:
           # setup.sh downloads exactly this name from this tag.
           mv timesmp.jar timesmp-openworld.jar
           ls -lh
-          NOTES="Open World build of ${GITHUB_SHA::7} on $(date -u +%Y-%m-%dT%H:%M:%SZ)"
+          NOTES="Latest build of ${GITHUB_SHA::7} on $(date -u +%Y-%m-%dT%H:%M:%SZ)"
           if gh release view openworld-latest --repo "$REPO" >/dev/null 2>&1; then
-            gh release edit openworld-latest --repo "$REPO" --title "Open World build" --notes "$NOTES"
+            gh release edit openworld-latest --repo "$REPO" --title "Latest build" --notes "$NOTES"
           else
-            gh release create openworld-latest --repo "$REPO" --title "Open World build" --notes "$NOTES" --prerelease
+            gh release create openworld-latest --repo "$REPO" --title "Latest build" --notes "$NOTES" --prerelease
           fi
           # Keep the two brands' resource packs apart: both used to be served
           # from the same "latest" tag, so an open-world client could be pushed
