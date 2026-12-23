@@ -8,7 +8,7 @@
 		"TimeAndTimeStudio"
 	],
 	"contact": {
-		"sources": "https://github.com/TimeAndTimeStudio/Mod"
+		"sources": "https://github.com/TMOS-Ecosystem/Time-SMP-Pre-Generation"
 	},
 	"license": "GPL-3.0-or-later",
 	"environment": "server",
