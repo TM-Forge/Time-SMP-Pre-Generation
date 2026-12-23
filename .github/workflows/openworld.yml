@@ -1,6 +1,6 @@
 name: Build Open World
 
-# CI for the timesmp-openworld branch only.
+# CI for the tsmp-pregen-twg branch only.
 #
 # It builds the same mod as the main branch but publishes it to its own
 # release tag ("openworld-latest") with its own asset name
@@ -9,7 +9,7 @@ name: Build Open World
 # their own jar.
 on:
   push:
-    branches: [ timesmp-openworld ]
+    branches: [ tsmp-pregen-twg ]
   workflow_dispatch:
 
 jobs:
