@@ -70,8 +70,7 @@ jobs:
       - name: Prepare release assets
         run: |
           mkdir -p dist
-          # 26.3 keeps the historical "timesmp.jar" name used by setup.sh.
-          cp artifacts/timesmp-mc26.3/timesmp.jar dist/timesmp.jar
+          cp artifacts/timesmp-mc26.3/timesmp-pregen.jar dist/timesmp-pregen.jar
           ls -lh dist
 
       - name: Publish to GitHub Releases
@@ -84,5 +83,5 @@ jobs:
           else
             gh release create latest --title "Latest build" --notes "$NOTES" --latest
           fi
-          gh release upload latest dist/timesmp.jar --clobber
+          gh release upload latest dist/timesmp-pregen.jar --clobber
           echo "Published: $(gh release view latest --json url --jq .url)"
