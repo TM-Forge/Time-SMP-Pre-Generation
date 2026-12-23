@@ -14,7 +14,8 @@
 #   - World generation mods (lithostitched + tectonic)
 #   - Performance mods (lithium, c2me, ferritecore, ResourcefulConfig, ...)
 #     bundled inside timesmp.jar, so mods/ holds no second copy
-#   - The lobby world (world-lobby-2026-11-17.zip) into worlds/lobby
+#   - The lobby world (world-lobby-2026-11-17.zip), embedded inside
+#     timesmp.jar, into worlds/lobby - no download, no release asset
 #   - server.properties tuned for a public open world:
 #       survival locked, online-mode off, whitelist off, spawn-protection=0,
 #       difficulty hard, 25 slots, view 8 / simulation 5
@@ -204,13 +205,17 @@ fi
 
 # ---------------------------------------------------------------------------
 # 5) Lobby world
+#
+# The zip is bundled inside timesmp.jar (src/main/resources), so this runs
+# offline of the maplobby release: no download, no URL check, nothing to
+# fail when the release asset moves.
 # ---------------------------------------------------------------------------
-LOBBY_URL="${LOBBY_URL:-https://github.com/${REPO}/releases/download/maplobby/world-lobby-2026-11-17.zip}"
-log "downloading lobby world"
-curl -fL -o /tmp/timesmp-lobby.zip "$LOBBY_URL"
+log "installing lobby world embedded in mods/timesmp.jar"
 rm -rf worlds/lobby worlds/find
 mkdir -p worlds
 rm -rf /tmp/timesmp-lobby-extract
+unzip -p mods/timesmp.jar world-lobby-2026-11-17.zip > /tmp/timesmp-lobby.zip \
+  || die "mods/timesmp.jar carries no embedded lobby zip (rebuild it from this branch)"
 unzip -q /tmp/timesmp-lobby.zip -d /tmp/timesmp-lobby-extract
 mv /tmp/timesmp-lobby-extract/world worlds/lobby
 rm -rf worlds/lobby/players worlds/lobby/playerdata worlds/lobby/advancements worlds/lobby/stats
