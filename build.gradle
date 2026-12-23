@@ -12,12 +12,12 @@ def fabApiVersion = project.hasProperty('fabric_api_version')
 	: ((String) project.findProperty('fabric_api_26_3') ?: '0.165.2+26.3')
 
 base {
-	archivesName = "timesmp"
+	archivesName = "timesmp-pregen"
 }
 
 tasks.withType(Jar).configureEach {
 	if (name == 'jar' || name == 'remapJar') {
-		archiveFileName.set("timesmp.jar")
+		archiveFileName.set("timesmp-pregen.jar")
 	}
 }
 
@@ -30,7 +30,7 @@ loom {
 	splitEnvironmentSourceSets()
 
 	mods {
-		"timesmp" {
+		"timesmp-pregen" {
 			sourceSet sourceSets.main
 			sourceSet sourceSets.client
 		}
@@ -53,64 +53,6 @@ test {
 	useJUnitPlatform()
 }
 
-// libs/perf/MANIFEST.json records every bundled performance mod with its
-// version and sha256. Regenerate it with tools/perf-manifest.py; this task
-// fails the build when a jar was added, removed or swapped without it.
-def perfManifestFile = file('libs/perf/MANIFEST.json')
-def perfJars = fileTree(dir: 'libs/perf', include: '*.jar').files.sort { it.name }
-def verifyPerfManifest = tasks.register('verifyPerfManifest') {
-	group = 'verification'
-	description = 'Checks libs/perf/MANIFEST.json against the jars in libs/perf.'
-	inputs.file(perfManifestFile)
-	inputs.files(perfJars)
-	doLast {
-		def manifestFile = perfManifestFile
-		def jars = perfJars
-		if (jars.isEmpty()) {
-			throw new GradleException('libs/perf has no jars; the bundled perf mods are missing')
-		}
-		if (!manifestFile.exists()) {
-			throw new GradleException('libs/perf/MANIFEST.json is missing; run: python3 tools/perf-manifest.py')
-		}
-		def root = new groovy.json.JsonSlurper().parse(manifestFile)
-		def listed = [:]
-		root.mods.each { listed[it.file] = it }
-		def problems = []
-		jars.each { jarFile ->
-			def entry = listed[jarFile.name]
-			if (entry == null) {
-				problems << "${jarFile.name} is bundled but not listed in MANIFEST.json"
-				return
-			}
-			def actual = java.security.MessageDigest.getInstance('SHA-256')
-				.digest(jarFile.bytes).encodeHex().toString()
-			if (entry.sha256 != actual) {
-				problems << "${jarFile.name}: sha256 in MANIFEST.json is ${entry.sha256}, jar is ${actual}"
-			}
-			def zipFile = new java.util.zip.ZipFile(jarFile)
-			try {
-				def meta = new groovy.json.JsonSlurper().parseText(
-					zipFile.getInputStream(zipFile.getEntry('fabric.mod.json')).text)
-				if (meta.version.toString() != entry.version.toString()) {
-					problems << "${jarFile.name}: MANIFEST.json says ${entry.id} ${entry.version}, jar says ${meta.version}"
-				}
-			} finally {
-				zipFile.close()
-			}
-		}
-		listed.keySet().findAll { name -> jars.every { it.name != name } }.each { name ->
-			problems << "${name} is listed in MANIFEST.json but not bundled"
-		}
-		if (!problems.isEmpty()) {
-			throw new GradleException(
-				'libs/perf/MANIFEST.json is out of date (run: python3 tools/perf-manifest.py):\n  '
-					+ problems.join('\n  '))
-		}
-	}
-}
-
-tasks.named('jar') { dependsOn verifyPerfManifest }
-
 processResources {
 	def version = project.version
 	// The jar advertises the exact versions it was built against, so a build
@@ -120,17 +62,10 @@ processResources {
 	// Fabric's version predicate ignores the +build part of a Fabric API
 	// version, so the floor is the plain semver (0.165.2), not 0.165.2+26.3.
 	def fabricApiFloor = fabApiVersion.contains('+') ? fabApiVersion.substring(0, fabApiVersion.indexOf('+')) : fabApiVersion
-	def bundleJars = mcVersion == '26.3'
-		? fileTree(dir: 'libs/perf', include: '*.jar').files.sort { it.name }.collect { "{\"file\":\"META-INF/jars/${it.name}\"}" }.join(",\n    ")
-		: ""
-	def bundledModCount = mcVersion == '26.3'
-		? fileTree(dir: 'libs/perf', include: '*.jar').files.size()
-		: 0
 	inputs.property "version", version
 	inputs.property "mcVersion", mcVersion
 	inputs.property "loaderVersion", loaderVersion
 	inputs.property "fabricApiVersion", fabApiVersion
-	inputs.property "bundledModCount", bundledModCount
 
 	filesMatching("fabric.mod.json") {
 		expand "version": version,
@@ -138,27 +73,18 @@ processResources {
 			"minecraftRange": minecraftRange,
 			"loaderVersion": loaderVersion,
 			"fabricApiVersion": fabricApiFloor
-		if (bundleJars) {
-			filter { line ->
-				line.trim() == '"depends": {' ? "  \"jars\": [\n    ${bundleJars}\n  ],\n" + line : line
-			}
-		}
 	}
 
 	// build-info.json is the record of what this jar contains and how it was
-	// made. The perf mods are baked in at build time and never update
-	// themselves, so the only way to know their versions is what the build
-	// wrote down here.
-	//
-	// No timestamp on purpose: the configuration cache would freeze it and
-	// print a build time that does not match when the jar was actually made.
+	// made. No timestamp on purpose: the configuration cache would freeze it
+	// and print a build time that does not match when the jar was actually
+	// made.
 	filesMatching("build-info.json") {
 		expand "version": version,
 			"minecraftVersion": mcVersion,
 			"minecraftRange": minecraftRange,
 			"loaderVersion": loaderVersion,
-			"fabricApiVersion": fabricApiFloor,
-			"bundledModCount": bundledModCount
+			"fabricApiVersion": fabricApiFloor
 	}
 }
 
@@ -182,19 +108,6 @@ jar {
 
 	from("LICENSE") {
 		rename { "${it}_$projectName" }
-	}
-	if (mcVersion == '26.3') {
-		from("libs/perf") {
-			include "*.jar"
-			into "META-INF/jars"
-		}
-		// The manifest lists versions and hashes of the jars above. Copying it in
-		// means the shipped jar can answer "which lithium am I running?" without
-		// anyone unzipping it or trusting a separate file in the repo.
-		from("libs/perf/MANIFEST.json") {
-			into "META-INF/timesmp"
-			rename { "perf-manifest.json" }
-		}
 	}
 }
 

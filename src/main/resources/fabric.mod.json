@@ -1,9 +1,9 @@
 {
 	"schemaVersion": 1,
-	"id": "timesmp",
+	"id": "timesmp-pregen",
 	"version": "${version}",
-	"name": "Time SMP",
-	"description": "Time SMP - Fabric server-only claim mod with an in-game market GUI (500x500 cells). Built for Minecraft ${minecraftVersion}.",
+	"name": "Time SMP Pre-Generation",
+	"description": "Standalone pre-generation mod for Time SMP worlds: /pregen generates world chunks ahead of players and knows Time WorldGen worlds. Built for Minecraft ${minecraftVersion}.",
 	"authors": [
 		"TimeAndTimeStudio"
 	],
@@ -14,12 +14,9 @@
 	"environment": "server",
 	"entrypoints": {
 		"main": [
-			"studio.timeandtime.claimmap.ClaimMap"
+			"studio.timeandtime.pregen.PregenMod"
 		]
 	},
-	"mixins": [
-		"timesmp.mixins.json"
-	],
 	"icon": "server-icon.png",
 	"depends": {
 		"fabricloader": ">=${loaderVersion}",

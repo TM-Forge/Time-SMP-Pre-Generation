@@ -1,16 +1,20 @@
-# Time SMP — Pre-Generation mod
+# Time SMP Pre-Generation (`timesmp-pregen`)
 
-ม็อด Time SMP สำหรับเซิร์ฟ pre-generation: สร้างโลกไว้ล่วงหน้าและรู้จักโลก
-Time WorldGen (`PregenManager`, `TwgWorldInfo`, `RegionChunkChecker`) —
-โค้ดหลักเป็น codebase เดียวกับม็อด Time SMP
+ม็อด pre-generation **อิสระจาก Time SMP โดยสมบูรณ์** — repo นี้มีโค้ดของ pregen
+ล้วน ๆ (`studio.timeandtime.pregen` 4 คลาส, ไม่มี mixin, ไม่มีโค้ด timesmp):
+สร้าง chunk ของโลกล่วงหน้าและรู้จักโลก Time WorldGen
 
-- **CI / release:** GitHub Actions build บน push → release **`latest`**
-  (ชื่อ "Latest build", ไม่ใช่ prerelease) — assets:
-  `timesmp-pregen.jar`, `timesmp.jar`
-- **การติดตั้งเซิร์ฟ:** ใช้ `setup.sh` จาก
-  [`TMOS-Ecosystem/Time-SMP-Server`](https://github.com/TMOS-Ecosystem/Time-SMP-Server)
-  — repo นี้ไม่มี `setup.sh` (ระบบนั้นอยู่ที่ server repo เท่านั้น)
-  ถ้าจะติดตั้งด้วยม็อดแบรนด์นี้:
-  `REPO=TMOS-Ecosystem/Time-SMP-Pre-Generation ./setup.sh`
-- **แผนพัฒนาที่เกี่ยวกับ pregen:** [`PLAN-scale-pregen-modmerge.md`](PLAN-scale-pregen-modmerge.md)
+- **mod id:** `timesmp-pregen` — ต่างจาก `timesmp` จึง**ติดตั้งคู่กับ
+  `timesmp.jar` ได้**ใน `mods/` โดยไม่ชนกัน
+- **คำสั่ง** (แอดมิน):
+  - `/pregen` / `/pregen status [world]` — ดูสถานะ
+  - `/pregen start <world> <radius> [nether|end|all]` — เริ่ม pregen (จุดกึ่งกลาง = ตำแหน่งผู้สั่ง)
+  - `/pregen pause|resume|cancel <world>`
+- **โลก:** โฟลเดอร์ `worlds/<name>` ข้าง level root (เดิมของ timesmp)
+- **ติดตั้ง:** วาง `timesmp-pregen.jar` ใน `mods/` — `setup.sh` ของ
+  [`Time-SMP-Server`](https://github.com/TMOS-Ecosystem/Time-SMP-Server)
+  ติดตั้งให้เอง (repo นี้ไม่มี `setup.sh`)
+- **CI / release:** push เข้า `main` → release **`latest`** (ชื่อ "Latest build",
+  ไม่ใช่ prerelease) — asset: **`timesmp-pregen.jar`**
 - **Licence:** GPL-3.0-or-later — ดู [`LICENSE`](LICENSE)
+- **แผนพัฒนา:** [`PLAN-scale-pregen-modmerge.md`](PLAN-scale-pregen-modmerge.md)
