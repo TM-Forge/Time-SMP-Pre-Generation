@@ -1,15 +1,14 @@
 name: Build Open World
 
-# CI for the tsmp-pregen-twg branch only.
+# CI for this repository's main branch (the pregen mod).
 #
-# It builds the same mod as the main branch but publishes it to its own
-# release tag ("openworld-latest") with its own asset name
-# ("timesmp-openworld.jar"). That keeps the live server's "latest" release
-# untouched: setup.sh (main) and setup.sh (this branch) each pull
-# their own jar.
+# It builds the mod and publishes it to the "openworld-latest" release
+# tag with the asset name "timesmp-openworld.jar" - the exact tag and
+# name setup.sh pulls, both here and on the legacy TimeAndTimeStudio/Mod
+# repo where "latest" still belongs to the main brand.
 on:
   push:
-    branches: [ tsmp-pregen-twg ]
+    branches: [ main ]
   workflow_dispatch:
 
 jobs:
