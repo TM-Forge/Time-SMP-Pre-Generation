@@ -332,13 +332,21 @@ public class PregenManager {
 				ChunkPos pos = task.chunkList.get(task.currentChunkIndex++);
 				task.inFlight.add(pos);
 
-				// Request chunk future asynchronously at FULL status
-				level.getChunkSource().getChunkFuture(pos.x(), pos.z(), ChunkStatus.FULL, true).thenAccept(result -> {
-					task.inFlight.remove(pos);
-					if (result.isSuccess()) {
-						task.completedCount.incrementAndGet();
-					}
-				});
+				// The FULL load blocks the calling thread until the chunk is
+				// generated. At END_SERVER_TICK the chunk system waits for the
+				// tick boundary it is standing in, so the wait never returns
+				// (180s watchdog kill). Defer the blocking load to the start
+				// of the next tick — where vanilla runs its synchronous loads —
+				// via server.execute.
+				final ServerLevel target = level;
+				server.execute(() -> target.getChunkSource()
+					.getChunkFuture(pos.x(), pos.z(), ChunkStatus.FULL, true)
+					.thenAccept(result -> {
+						task.inFlight.remove(pos);
+						if (result.isSuccess()) {
+							task.completedCount.incrementAndGet();
+						}
+					}));
 			}
 
 			// Save state periodically
