@@ -7,6 +7,7 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.chunk.status.ChunkStatus;
 import net.minecraft.world.level.storage.LevelResource;
+import net.minecraft.server.level.TicketType;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -332,27 +333,32 @@ public class PregenManager {
 				ChunkPos pos = task.chunkList.get(task.currentChunkIndex++);
 				task.inFlight.add(pos);
 
-				// The FULL load blocks the calling thread until the chunk is
-				// generated. At END_SERVER_TICK the chunk system waits for the
-				// tick boundary it is standing in, so the wait never returns
-				// (180s watchdog kill). Defer the blocking load to the start
-				// of the next tick — where vanilla runs its synchronous loads —
-				// via server.execute.
-				final ServerLevel target = level;
-				server.execute(() -> target.getChunkSource()
-					.getChunkFuture(pos.x(), pos.z(), ChunkStatus.FULL, true)
-					.thenAccept(result -> {
-						task.inFlight.remove(pos);
-						if (result.isSuccess()) {
-							task.completedCount.incrementAndGet();
-						}
-					}));
+				// Non-blocking dispatch: arm the same FORCED ticket /forceload
+				// uses and let the chunk system generate the chunk on its own
+				// workers. Waiting on a chunk future here deadlocked against
+				// c2me's async chunk system twice (180s watchdog kill, crash
+				// 2026-12-24_09.06.32 / _09.26.42); a ticket never waits.
+				level.getChunkSource().addTicketWithRadius(TicketType.FORCED, pos, 31);
 			}
 
 			// Save state periodically
 			if (System.currentTimeMillis() - task.lastSaveTime > 10_000) {
 				task.lastSaveTime = System.currentTimeMillis();
 				saveTaskState(task);
+			}
+
+			// Drain chunks whose generation finished (ticket dispatch is
+			// polled here instead of waited on).
+			if (!task.inFlight.isEmpty()) {
+				java.util.Iterator<ChunkPos> done = task.inFlight.iterator();
+				while (done.hasNext()) {
+					ChunkPos p = done.next();
+					if (level.getChunkSource().getChunkNow(p.x(), p.z()) != null) {
+						done.remove();
+						level.getChunkSource().removeTicketWithRadius(TicketType.FORCED, p, 31);
+						task.completedCount.incrementAndGet();
+					}
+				}
 			}
 
 			// Check completion
