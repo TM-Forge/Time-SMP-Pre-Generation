@@ -139,10 +139,17 @@ public class PregenManager {
 		TwgWorldInfo twg = TwgWorldInfo.NONE;
 		if (server != null) {
 			ServerLevel lvl = findLevel(server, worldName);
-			if (lvl != null) {
-				dimDir = getDimensionDirectory(server, lvl);
-				twg = TwgWorldInfo.forLevel(server, lvl);
+			if (lvl == null) {
+				// No loaded level answers to that name: the job could never arm a
+				// ticket, so it would report RUNNING forever without generating.
+				if (source != null) {
+					source.sendFailure(Component.literal("§cไม่พบโลก " + worldName
+							+ " — ใช้ชื่อมิติที่โหลดอยู่ (overworld, the_nether, the_end) หรือชื่อ worlds/<name>"));
+				}
+				return false;
 			}
+			dimDir = getDimensionDirectory(server, lvl);
+			twg = TwgWorldInfo.forLevel(server, lvl);
 		}
 
 		// A twg world is tall (2112) and expensive to generate; refuse to stack it

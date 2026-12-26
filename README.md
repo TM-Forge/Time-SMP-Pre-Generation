@@ -10,13 +10,9 @@
   - `/pregen` / `/pregen status [world]` — ดูสถานะ
   - `/pregen start <radius>` — เจน**โลกที่ผู้สั่งยืนอยู่** ไม่ต้องระบุโลก
     (เช่น ยืนใน Nether แล้วสั่ง `/pregen start 5000` = เจน Nether)
-  - `/pregen start <world> <radius>` — เจนโลกชื่อนั้น (`main`, `overworld`,
-    `the_nether`, หรือชื่อโลก `worlds/<name>`)
-  - `/pregen start nether|end|all <radius>` — มิติแชร์ของเซิร์ฟ:
-    - `nether` = The Nether (`the_nether` / `DIM-1`)
-    - `end` = The End (`the_end` / `DIM1`)
-    - `all` = ทั้งสามมิติ (Overworld + Nether + End) **คนละงาน** — สั่งทีเดียว
-      แล้วคุม/หยุดทีละมิติได้ (งานชื่อ `overworld`, `the_nether`, `the_end`)
+  - `/pregen start <world> <radius>` — เจนโลก/มิติชื่อนั้น (`main`,
+    `overworld`, `the_nether`, `the_end` หรือชื่อโลก `worlds/<name>`);
+    ชื่อที่ไม่มีมิติโหลดอยู่จะถูกปฏิเสธทันที ไม่สร้างงานค้าง
   - `/pregen pause|resume|cancel [world]` — **ไม่ใส่โลกก็ได้**: ระบบใช้งานที่
     กำลังวิ่งอยู่งานเดียวอัตโนมัติ ถ้ามีหลายงานพร้อมกันจะขึ้นรายการให้ระบุ
     โลก (เช่น `/pregen pause the_nether`)

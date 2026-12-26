@@ -46,17 +46,7 @@ public class PregenMod implements ModInitializer {
 								.then(Commands.argument("world", StringArgumentType.word())
 										.then(Commands.argument("radius", IntegerArgumentType.integer(16, 50_000))
 												.executes(PregenMod::startNamed)))
-								// /pregen start nether|end|all <radius> — the shared
-								// dimensions, whatever world the sender names or stands in.
-								.then(Commands.literal("nether")
-										.then(Commands.argument("radius", IntegerArgumentType.integer(16, 50_000))
-												.executes(ctx -> startKind(ctx, "nether"))))
-								.then(Commands.literal("end")
-										.then(Commands.argument("radius", IntegerArgumentType.integer(16, 50_000))
-												.executes(ctx -> startKind(ctx, "end"))))
-								.then(Commands.literal("all")
-										.then(Commands.argument("radius", IntegerArgumentType.integer(16, 50_000))
-												.executes(PregenMod::startAll))))
+								)
 						.then(Commands.literal("status")
 								.executes(ctx -> {
 									PregenManager.instance().showStatus(null, ctx.getSource());
@@ -119,27 +109,6 @@ public class PregenMod implements ModInitializer {
 	/** {@code start <world> <radius>}. */
 	private static int startNamed(CommandContext<CommandSourceStack> ctx) {
 		return start(ctx, StringArgumentType.getString(ctx, "world"));
-	}
-
-	/** {@code start nether|end|all <radius>} for one shared dimension. */
-	private static int startKind(CommandContext<CommandSourceStack> ctx, String kind) {
-		return start(ctx, PregenManager.dimensionSpec(null, kind));
-	}
-
-	/** {@code start all <radius>} — overworld, Nether and End, each its own job. */
-	private static int startAll(CommandContext<CommandSourceStack> ctx) {
-		int radius = IntegerArgumentType.getInteger(ctx, "radius");
-		CommandSourceStack source = ctx.getSource();
-		ServerPlayer player = source.getPlayer();
-		int cx = player != null ? player.getBlockX() : 0;
-		int cz = player != null ? player.getBlockZ() : 0;
-		int started = 0;
-		for (String spec : new String[] {"overworld", "the_nether", "the_end"}) {
-			if (PregenManager.instance().startTask(spec, cx, cz, radius, source)) {
-				started++;
-			}
-		}
-		return started > 0 ? 1 : 0;
 	}
 
 	/** One {@code start}: the sender's position is the centre of the square. */
