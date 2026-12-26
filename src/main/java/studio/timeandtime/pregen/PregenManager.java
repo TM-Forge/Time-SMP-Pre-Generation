@@ -1,5 +1,6 @@
 package studio.timeandtime.pregen;
 
+import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.MinecraftServer;
@@ -206,38 +207,82 @@ public class PregenManager {
 	}
 
 	public synchronized boolean pauseTask(String worldName, CommandSourceStack source) {
-		PregenTask task = activeTasks.get(worldName);
+		String world = resolveTaskWorld(worldName, source);
+		if (world == null) return false;
+		PregenTask task = activeTasks.get(world);
 		if (task != null && task.status == TaskStatus.RUNNING) {
 			task.status = TaskStatus.PAUSED;
 			saveTaskState(task);
-			if (source != null) source.sendSuccess(() -> Component.literal("§eหยุดชั่วคราว Pregen โลก " + worldName), true);
+			if (source != null) source.sendSuccess(() -> Component.literal("§eหยุดชั่วคราว Pregen โลก " + world), true);
 			return true;
 		}
-		if (source != null) source.sendFailure(Component.literal("§cไม่มีงาน Pregen ที่กำลังทำงานในโลก " + worldName));
+		if (source != null) source.sendFailure(Component.literal("§cไม่มีงาน Pregen ที่กำลังทำงานในโลก " + world));
 		return false;
 	}
 
 	public synchronized boolean resumeTask(String worldName, CommandSourceStack source) {
-		PregenTask task = activeTasks.get(worldName);
+		String world = resolveTaskWorld(worldName, source);
+		if (world == null) return false;
+		PregenTask task = activeTasks.get(world);
 		if (task != null && task.status == TaskStatus.PAUSED) {
 			task.status = TaskStatus.RUNNING;
-			if (source != null) source.sendSuccess(() -> Component.literal("§aทำต่อ Pregen โลก " + worldName), true);
+			if (source != null) source.sendSuccess(() -> Component.literal("§aทำต่อ Pregen โลก " + world), true);
 			return true;
 		}
-		if (source != null) source.sendFailure(Component.literal("§cไม่มีงาน Pregen ที่หยุดพักอยู่ในโลก " + worldName));
+		if (source != null) source.sendFailure(Component.literal("§cไม่มีงาน Pregen ที่หยุดพักอยู่ในโลก " + world));
 		return false;
 	}
 
 	public synchronized boolean cancelTask(String worldName, CommandSourceStack source) {
-		PregenTask task = activeTasks.remove(worldName);
+		String world = resolveTaskWorld(worldName, source);
+		if (world == null) return false;
+		PregenTask task = activeTasks.remove(world);
 		if (task != null) {
 			task.status = TaskStatus.CANCELLED;
-			deleteTaskState(worldName);
-			if (source != null) source.sendSuccess(() -> Component.literal("§cยกเลิกงาน Pregen โลก " + worldName + " เรียบร้อย"), true);
+			deleteTaskState(world);
+			if (source != null) source.sendSuccess(() -> Component.literal("§cยกเลิกงาน Pregen โลก " + world + " เรียบร้อย"), true);
 			return true;
 		}
-		if (source != null) source.sendFailure(Component.literal("§cไม่มีงาน Pregen ในโลก " + worldName));
+		if (source != null) source.sendFailure(Component.literal("§cไม่มีงาน Pregen ในโลก " + world));
 		return false;
+	}
+
+	/**
+	 * The world a bare {@code pause|resume|cancel} acts on: the only job there
+	 * is, so an admin does not have to remember the name; {@code null} with a
+	 * message when there is none, or several and the name matters.
+	 *
+	 * @param worldName the world the command named, or {@code null}
+	 * @return the world to act on, or {@code null} when the command failed
+	 */
+	private String resolveTaskWorld(String worldName, CommandSourceStack source) {
+		if (worldName != null && !worldName.isBlank()) {
+			return worldName;
+		}
+		if (activeTasks.isEmpty()) {
+			if (source != null) source.sendFailure(Component.literal("§cไม่มีงาน Pregen ที่กำลังดำเนินการ"));
+			return null;
+		}
+		if (activeTasks.size() == 1) {
+			return activeTasks.keySet().iterator().next();
+		}
+		if (source != null) {
+			source.sendFailure(Component.literal("§cมีงาน Pregen หลายโลกอยู่ — ระบุโลก: "
+					+ String.join(", ", new TreeSet<>(activeTasks.keySet()))));
+		}
+		return null;
+	}
+
+	/**
+	 * The pregen target name of the level a sender stands in, so
+	 * {@code /pregen start <radius>} needs no world argument.
+	 */
+	public static String specForLevel(ServerLevel level) {
+		net.minecraft.resources.ResourceKey<net.minecraft.world.level.Level> key = level.dimension();
+		if (key.equals(net.minecraft.world.level.Level.OVERWORLD)) return "overworld";
+		if (key.equals(net.minecraft.world.level.Level.NETHER)) return "the_nether";
+		if (key.equals(net.minecraft.world.level.Level.END)) return "the_end";
+		return key.identifier().toString();
 	}
 
 	public void showStatus(String worldName, CommandSourceStack source) {
@@ -449,7 +494,9 @@ public class PregenManager {
 	}
 
 	private File getSaveFile(String worldName) {
-		File dir = new File("config/timesmp/pregen");
+		// The game directory, not the working directory: a client launched from
+		// a launcher (singleplayer) runs with the launcher's folder as the CWD.
+		File dir = new File(FabricLoader.getInstance().getGameDir().toFile(), "config/timesmp/pregen");
 		if (!dir.exists()) dir.mkdirs();
 		return new File(dir, worldName + ".properties");
 	}

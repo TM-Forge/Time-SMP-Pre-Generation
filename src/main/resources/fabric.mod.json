@@ -11,7 +11,7 @@
 		"sources": "https://github.com/TM-Forge/Time-SMP-Pre-Generation"
 	},
 	"license": "GPL-3.0-or-later",
-	"environment": "server",
+	"environment": "*",
 	"entrypoints": {
 		"main": [
 			"studio.timeandtime.pregen.PregenMod"
