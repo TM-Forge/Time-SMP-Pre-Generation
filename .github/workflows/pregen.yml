@@ -1,4 +1,4 @@
-name: Build Open World
+name: Pregen
 
 # CI for this repository's main branch (the pregen mod).
 #
@@ -73,7 +73,7 @@ jobs:
     permissions:
       contents: write
     concurrency:
-      group: publish-openworld
+      group: publish-pregen
       cancel-in-progress: false
     steps:
       - name: Download built jars
