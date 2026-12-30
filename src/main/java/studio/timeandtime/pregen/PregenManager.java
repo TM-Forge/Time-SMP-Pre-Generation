@@ -38,6 +38,16 @@ public class PregenManager {
 	/** Never let a twg pregen eat the last slab of disk. */
 	private static final long RESERVE_GIB = 40L;
 
+	/**
+	 * One {@code /pregen start} runs the whole sequence: when the overworld
+	 * finishes, the nether starts, then the end — each centred on 0,0 (the
+	 * nether at R/8 − 16 blocks so nether-side portals can never link outside
+	 * the overworld border; the end at the same radius as the overworld).
+	 */
+	private static final Map<String, String> AUTO_CHAIN = Map.of(
+			"overworld", "the_nether",
+			"the_nether", "the_end");
+
 	public static PregenManager instance() {
 		return INSTANCE;
 	}
@@ -54,6 +64,8 @@ public class PregenManager {
 		public final int centerX;
 		public final int centerZ;
 		public final int radiusChunks;
+		/** The radius the job was started with, in blocks — the auto-chain math ({@code R/8 …}) uses the original. */
+		public final int radiusBlocks;
 		public final int totalChunks;
 		public final int skippedExisting;
 		/** Chunks already on disk but left mid-generation (Status != full) — queued for repair. */
@@ -72,11 +84,12 @@ public class PregenManager {
 		public transient Set<ChunkPos> inFlight = ConcurrentHashMap.newKeySet();
 		public transient AtomicInteger completedCount = new AtomicInteger(0);
 
-		public PregenTask(String worldName, int centerX, int centerZ, int radiusChunks, File dimensionDir, TwgWorldInfo twg) {
+		public PregenTask(String worldName, int centerX, int centerZ, int radiusChunks, int radiusBlocks, File dimensionDir, TwgWorldInfo twg) {
 			this.worldName = worldName;
 			this.centerX = centerX;
 			this.centerZ = centerZ;
 			this.radiusChunks = radiusChunks;
+			this.radiusBlocks = radiusBlocks;
 			this.twg = twg == null ? TwgWorldInfo.NONE : twg;
 
 			int skipped = 0;
@@ -143,6 +156,8 @@ public class PregenManager {
 	 * </ul>
 	 */
 	private final int maxInFlight = intSetting("maxInFlight", 128);
+	/** Chain overworld → nether → end after each job completes (autoChain=false to disable). */
+	private final boolean autoChain = booleanSetting("autoChain", true);
 	private final int ticketRadius = intSetting("ticketRadius", 31);
 	private final double maxMspt = doubleSetting("maxMspt", 250.0);
 	private final double maxMemUsedRatio = doubleSetting("maxMemUsedRatio", 0.92);
@@ -224,13 +239,22 @@ public class PregenManager {
 			double cps = (double) done / elapsed;
 			sb.append(String.format(java.util.Locale.ROOT,
 					"{\"world\":\"%s\",\"status\":\"%s\",\"radiusBlocks\":%d,\"done\":%d,\"total\":%d,\"skipped\":%d,\"percent\":%.1f,\"cps\":%.2f}",
-					t.worldName, t.status, t.radiusChunks * 16, done, t.totalChunks, t.skippedExisting, pct, cps));
+					t.worldName, t.status, t.radiusBlocks, done, t.totalChunks, t.skippedExisting, pct, cps));
 		}
 		sb.append("]}");
 		return sb.toString();
 	}
 
 	public synchronized boolean startTask(String worldName, int centerX, int centerZ, int radiusBlocks, CommandSourceStack source) {
+		return startTask(worldName, centerX, centerZ, radiusBlocks, source,
+				source != null ? source.getServer() : null);
+	}
+
+	/**
+	 * The real start. {@code server} is passed explicitly so the auto-chain
+	 * (overworld → nether → end) can start the next job with {@code source == null}.
+	 */
+	public synchronized boolean startTask(String worldName, int centerX, int centerZ, int radiusBlocks, CommandSourceStack source, MinecraftServer server) {
 		int radiusChunks = Math.max(1, radiusBlocks / 16);
 		if (activeTasks.containsKey(worldName) && activeTasks.get(worldName).status == TaskStatus.RUNNING) {
 			if (source != null) {
@@ -239,7 +263,6 @@ public class PregenManager {
 			return false;
 		}
 
-		MinecraftServer server = source != null ? source.getServer() : null;
 		File dimDir = null;
 		TwgWorldInfo twg = TwgWorldInfo.NONE;
 		if (server != null) {
@@ -281,7 +304,7 @@ public class PregenManager {
 			return false;
 		}
 
-		PregenTask task = new PregenTask(worldName, centerX >> 4, centerZ >> 4, radiusChunks, dimDir, twg);
+		PregenTask task = new PregenTask(worldName, centerX >> 4, centerZ >> 4, radiusChunks, radiusBlocks, dimDir, twg);
 		activeTasks.put(worldName, task);
 		saveTaskState(task);
 		final TwgWorldInfo pinned = twg;
@@ -663,6 +686,11 @@ public class PregenManager {
 			return;
 		}
 
+		// Successor of a completing job in the auto-chain, started after the
+		// iteration so starting a task cannot disturb the running iterator.
+		String chainWorld = null;
+		int chainRadius = 0;
+
 		for (Iterator<Map.Entry<String, PregenTask>> it = activeTasks.entrySet().iterator(); it.hasNext(); ) {
 			Map.Entry<String, PregenTask> entry = it.next();
 			PregenTask task = entry.getValue();
@@ -735,8 +763,40 @@ public class PregenManager {
 				LOGGER.info("§aPregen โลก {} เสร็จสมบูรณ์! รวมสร้างใหม่ {} ชังก์ (ข้ามชังก์เดิม {})",
 						task.worldName, task.totalChunks, task.skippedExisting);
 				it.remove();
+				String next = autoChain ? AUTO_CHAIN.get(task.worldName) : null;
+				if (next != null) {
+					chainWorld = next;
+					// nether: R/8 − 16 (block) so a nether-side portal at the edge
+					// still links inside the overworld border; end: same as overworld.
+					chainRadius = "the_nether".equals(next)
+							? Math.max(16, task.radiusBlocks / 8 - 16)
+							: task.radiusBlocks;
+				}
 			}
 		}
+
+		if (chainWorld != null) {
+			startChainedTask(server, chainWorld, chainRadius);
+		}
+	}
+
+	/**
+	 * Starts the next pregen of the overworld → nether → end sequence. Runs
+	 * with {@code source == null}: the level lookup, the world border and the
+	 * chat broadcast all come from the server itself.
+	 */
+	private void startChainedTask(MinecraftServer server, String worldName, int radiusBlocks) {
+		if (server == null || activeTasks.containsKey(worldName)) return;
+		if (findLevel(server, worldName) == null) {
+			LOGGER.warn("ข้าม pregen ต่ออัตโนมัติ: ไม่พบโลก {}", worldName);
+			return;
+		}
+		if (!startTask(worldName, 0, 0, radiusBlocks, null, server)) return;
+		String msg = String.format(Locale.ROOT,
+				"§aPregen ต่ออัตโนมัติ → §e%s §a(สี่เหลี่ยม รัศมี %d บล็อก รอบ 0,0)",
+				worldName, radiusBlocks);
+		LOGGER.info(msg);
+		server.getPlayerList().broadcastSystemMessage(Component.literal(msg), false);
 	}
 
 	/** Resolves a pregen target name to the live level, or {@code null}. */

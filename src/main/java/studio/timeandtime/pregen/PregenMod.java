@@ -39,13 +39,10 @@ public class PregenMod implements ModInitializer {
 							return 1;
 						})
 						.then(Commands.literal("start")
-								// /pregen start <radius> — the world the sender stands in.
+								// /pregen start <radius> — the world the sender stands
+								// in; finishing it auto-chains overworld → nether → end.
 								.then(Commands.argument("radius", IntegerArgumentType.integer(16, 50_000))
 										.executes(PregenMod::startHere))
-								// /pregen start <world> <radius>
-								.then(Commands.argument("world", StringArgumentType.word())
-										.then(Commands.argument("radius", IntegerArgumentType.integer(16, 50_000))
-												.executes(PregenMod::startNamed)))
 								)
 						.then(Commands.literal("status")
 								.executes(ctx -> {
@@ -104,11 +101,6 @@ public class PregenMod implements ModInitializer {
 	/** {@code start <radius>} — the dimension the sender is standing in. */
 	private static int startHere(CommandContext<CommandSourceStack> ctx) {
 		return start(ctx, PregenManager.specForLevel(ctx.getSource().getLevel()));
-	}
-
-	/** {@code start <world> <radius>}. */
-	private static int startNamed(CommandContext<CommandSourceStack> ctx) {
-		return start(ctx, StringArgumentType.getString(ctx, "world"));
 	}
 
 	/** One {@code start}: the sender's position is the centre of the square. */
