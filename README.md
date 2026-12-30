@@ -20,6 +20,10 @@
  บนเซิร์ฟเวอร์จริงและใน client ที่เล่นคนเดียว (integrated server) — และใน
   โหมดคนเดียว**ไม่ต้องเปิด cheats** เจ้าของโลกสั่ง `/pregen` ได้ทันที
   (permission เต็มเฉพาะเจ้าของโลกคนเดียวเท่านั้น เซิร์ฟจริงยังต้องเป็น op 4)
+- **world border (บาเรียสีฟ้า):** ตอนสั่ง `/pregen start` mod จะตั้งขอบเขตโลก
+  วานิลลา (เส้นสีฟ้า) ไว้ที่ขอบนอกสี่เหลี่ยมที่ pregen — ผู้เล่นจะไม่เดินเลยเข้าไป
+  ในพื้นที่ที่ยังไม่ถูกเจน ตั้งค่า `worldBorderOnPregen=false` ใน
+  `pregen-settings.properties` เพื่อปิด
 - **state ของงาน:** `config/timesmp/pregen/<world>.properties` (อ้างอิง
   game directory ของเซิร์ฟ/client ไม่ใช่ working directory ของ process)
 - **โลก:** โฟลเดอร์ `worlds/<name>` ข้าง level root (เดิมของ timesmp)

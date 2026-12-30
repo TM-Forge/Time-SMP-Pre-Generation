@@ -7,6 +7,7 @@ import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.border.WorldBorder;
 import net.minecraft.world.level.chunk.status.ChunkStatus;
 import net.minecraft.world.level.storage.LevelResource;
 import net.minecraft.server.level.TicketType;
@@ -154,6 +155,14 @@ public class PregenManager {
 	/** Ticks where the MSPT guard held dispatching back, reported on the next progress line. */
 	private volatile long throttledMspt;
 
+	/**
+	 * Place the vanilla world border (the blue wall in-game) on the outer edge
+	 * of the square being pre-generated, so players stop at the edge of the
+	 * generated world instead of walking into not-yet-generated terrain.
+	 * Default on; set {@code worldBorderOnPregen=false} to leave the border alone.
+	 */
+	private final boolean worldBorderOnPregen = booleanSetting("worldBorderOnPregen", true);
+
 	/** Reads {@code timesmp.pregen.<name>} from the JVM, then from the settings file. */
 	private static java.util.Properties settingsCache;
 
@@ -177,6 +186,18 @@ public class PregenManager {
 
 	private static int intSetting(String name, int def) {
 		return (int) Math.round(doubleSetting(name, def));
+	}
+
+	/** Reads a true/false setting (also accepts 1/0, yes/no, on/off). */
+	private static boolean booleanSetting(String name, boolean def) {
+		String raw = System.getProperty("timesmp.pregen." + name);
+		if (raw == null || raw.isBlank()) raw = settings().getProperty(name);
+		if (raw == null || raw.isBlank()) return def;
+		String v = raw.trim().toLowerCase(Locale.ROOT);
+		if (v.equals("true") || v.equals("1") || v.equals("yes") || v.equals("on")) return true;
+		if (v.equals("false") || v.equals("0") || v.equals("no") || v.equals("off")) return false;
+		LOGGER.warn("ค่า {} = '{}' ไม่ใช่ true/false — ใช้ค่า default {}", name, raw, def);
+		return def;
 	}
 
 	private static double doubleSetting(String name, double def) {
@@ -264,6 +285,10 @@ public class PregenManager {
 		activeTasks.put(worldName, task);
 		saveTaskState(task);
 		final TwgWorldInfo pinned = twg;
+		if (server != null && worldBorderOnPregen) {
+			ServerLevel lvl = findLevel(server, worldName);
+			if (lvl != null) applyPregenWorldBorder(lvl, task);
+		}
 
 		String msg = String.format("§aเริ่ม Pregen โลก §e%s §a(สี่เหลี่ยม รัศมี %d บล็อก | ต้องทำใหม่: §e%d ชังก์ §a| ซ่อมชังก์ค้าง gen: §d%d §a| ข้ามของเดิม: §b%d ชังก์§a)",
 				worldName, radiusBlocks, task.totalChunks, task.incompleteExisting, task.skippedExisting);
@@ -278,6 +303,29 @@ public class PregenManager {
 			}
 		}
 		return true;
+	}
+
+	/**
+	 * Puts the vanilla world border (the blue wall visible in-game) on the outer
+	 * edge of the square being pre-generated. The border is square like the
+	 * pregen task: chunks {@code [centerChunk - r .. centerChunk + r]} cover the
+	 * blocks {@code [centerChunk*16 - r*16, (centerChunk + r + 1)*16)}, whose
+	 * centre is the middle of the centre chunk and whose side is (2r+1)*16.
+	 * The border is SavedData of the level, so it survives restarts.
+	 */
+	private void applyPregenWorldBorder(ServerLevel level, PregenTask task) {
+		try {
+			double centerBlockX = task.centerX * 16.0 + 8.0;
+			double centerBlockZ = task.centerZ * 16.0 + 8.0;
+			double side = (2.0 * task.radiusChunks + 1.0) * 16.0;
+			WorldBorder border = level.getWorldBorder();
+			border.setCenter(centerBlockX, centerBlockZ);
+			border.setSize(side);
+			LOGGER.info("ตั้ง world border (บาเรียสีฟ้า) ที่ขอบสี่เหลี่ยม pregen: center=({}, {}) size={} บล็อก (รัศมี {} บล็อก)",
+					centerBlockX, centerBlockZ, side, task.radiusChunks * 16);
+		} catch (Throwable e) {
+			LOGGER.warn("ตั้ง world border ไม่ได้: {}", e.toString());
+		}
 	}
 
 	/**
