@@ -6,6 +6,7 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.ChunkPos;
+import net.minecraft.world.level.Level;
 import net.minecraft.world.level.chunk.status.ChunkStatus;
 import net.minecraft.world.level.storage.LevelResource;
 import net.minecraft.server.level.TicketType;
@@ -15,7 +16,10 @@ import org.slf4j.LoggerFactory;
 import java.io.File;
 import java.io.FileReader;
 import java.io.FileWriter;
+import java.lang.reflect.Field;
+import java.lang.reflect.Method;
 import java.util.*;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicInteger;
 
@@ -51,6 +55,8 @@ public class PregenManager {
 		public final int radiusChunks;
 		public final int totalChunks;
 		public final int skippedExisting;
+		/** Chunks already on disk but left mid-generation (Status != full) — queued for repair. */
+		public final int incompleteExisting;
 
 		/** What the target world is: bundle/height when it is a twg world. */
 		public final transient TwgWorldInfo twg;
@@ -73,22 +79,37 @@ public class PregenManager {
 			this.twg = twg == null ? TwgWorldInfo.NONE : twg;
 
 			int skipped = 0;
+			int incompleteFound = 0;
+
+			// Chunks saved while mid-generation (game force-closed during worldgen)
+			// have Status != minecraft:full and are air/void in the world until a
+			// player loads them. Detect them up front so the task re-loads and
+			// finishes their generation instead of blindly skipping them.
+			Set<Long> incomplete = RegionChunkChecker.findIncompleteChunks(
+					dimensionDir,
+					centerX - radiusChunks, centerX + radiusChunks,
+					centerZ - radiusChunks, centerZ + radiusChunks);
+
 			// Build square coordinates only
 			for (int dx = -radiusChunks; dx <= radiusChunks; dx++) {
 				for (int dz = -radiusChunks; dz <= radiusChunks; dz++) {
 					int cx = centerX + dx;
 					int cz = centerZ + dz;
+					boolean isIncomplete = incomplete.contains(RegionChunkChecker.packChunkPos(cx, cz));
 
 					// Option B: Auto-detect if chunk already exists on disk (.mca)
-					if (dimensionDir != null && RegionChunkChecker.doesChunkExist(dimensionDir, cx, cz)) {
+					if (dimensionDir != null && !isIncomplete
+							&& RegionChunkChecker.doesChunkExist(dimensionDir, cx, cz)) {
 						skipped++;
 						continue; // Skip chunk already generated!
 					}
+					if (isIncomplete) incompleteFound++;
 					chunkList.add(new ChunkPos(cx, cz));
 				}
 			}
 
 			this.skippedExisting = skipped;
+			this.incompleteExisting = incompleteFound;
 
 			// Sort spiral out from center
 			chunkList.sort(Comparator.comparingInt(c -> {
@@ -101,11 +122,74 @@ public class PregenManager {
 	}
 
 	private final Map<String, PregenTask> activeTasks = new ConcurrentHashMap<>();
-	private final int maxInFlight = 24;
-	private final double maxMspt = 38.0;
+
+	/**
+	 * Throughput knobs. Every one of them can be overridden without rebuilding:
+	 * either a JVM system property ({@code -Dtimesmp.pregen.maxInFlight=128}) or
+	 * {@code config/timesmp/pregen-settings.properties}. Defaults are tuned for a
+	 * dedicated pregen box — an idle server has no reason to hold itself back to
+	 * interactive latency budgets.
+	 *
+	 * <ul>
+	 *   <li>{@code maxInFlight} — chunks whose FORCED ticket is armed at once.</li>
+	 *   <li>{@code ticketRadius} — ticket radius (level = 33 - radius); 31 is the
+	 *       same value {@code /forceload} uses, and it also pulls the surrounding
+	 *       ring into the same generation window.</li>
+	 *   <li>{@code maxMspt} — dispatch pauses while the average tick time is over
+	 *       this; only applies while nobody is online.</li>
+	 *   <li>{@code maxMemUsedRatio} — dispatch pauses above this heap occupancy.</li>
+	 *   <li>{@code minFreeDiskGiB} — dispatch pauses below this much free space.</li>
+	 * </ul>
+	 */
+	private final int maxInFlight = intSetting("maxInFlight", 128);
+	private final int ticketRadius = intSetting("ticketRadius", 31);
+	private final double maxMspt = doubleSetting("maxMspt", 250.0);
+	private final double maxMemUsedRatio = doubleSetting("maxMemUsedRatio", 0.92);
+	private final long minFreeDiskBytes = (long) (doubleSetting("minFreeDiskGiB", 20.0) * 1024.0 * 1024.0 * 1024.0);
 	private volatile long lastDiskCheckMs;
 	private volatile long lastDiskFreeBytes = Long.MAX_VALUE;
-	private static final long MIN_FREE_DISK_BYTES = 20L * 1024L * 1024L * 1024L;
+	/** Progress line cadence for the server log (0 disables it). */
+	private final long progressLogIntervalMs = (long) (doubleSetting("progressLogSeconds", 10.0) * 1000.0);
+	private volatile long lastProgressLogMs;
+	/** Ticks where the MSPT guard held dispatching back, reported on the next progress line. */
+	private volatile long throttledMspt;
+
+	/** Reads {@code timesmp.pregen.<name>} from the JVM, then from the settings file. */
+	private static java.util.Properties settingsCache;
+
+	private static java.util.Properties settings() {
+		if (settingsCache != null) return settingsCache;
+		java.util.Properties props = new java.util.Properties();
+		try {
+			File file = new File(FabricLoader.getInstance().getGameDir().toFile(), "config/timesmp/pregen-settings.properties");
+			if (file.isFile()) {
+				try (java.io.FileInputStream in = new java.io.FileInputStream(file)) {
+					props.load(in);
+				}
+				LOGGER.info("โหลด pregen settings จาก {}", file.getName());
+			}
+		} catch (Exception e) {
+			LOGGER.warn("อ่าน pregen-settings.properties ไม่ได้: {}", e.getMessage());
+		}
+		settingsCache = props;
+		return props;
+	}
+
+	private static int intSetting(String name, int def) {
+		return (int) Math.round(doubleSetting(name, def));
+	}
+
+	private static double doubleSetting(String name, double def) {
+		String raw = System.getProperty("timesmp.pregen." + name);
+		if (raw == null || raw.isBlank()) raw = settings().getProperty(name);
+		if (raw == null || raw.isBlank()) return def;
+		try {
+			return Double.parseDouble(raw.trim());
+		} catch (NumberFormatException e) {
+			LOGGER.warn("ค่า {} = '{}' ไม่ใช่ตัวเลข — ใช้ค่า default {}", name, raw, def);
+			return def;
+		}
+	}
 
 	public String statusJson() {
 		StringBuilder sb = new StringBuilder("{\"tasks\":[");
@@ -181,9 +265,11 @@ public class PregenManager {
 		saveTaskState(task);
 		final TwgWorldInfo pinned = twg;
 
-		String msg = String.format("§aเริ่ม Pregen โลก §e%s §a(สี่เหลี่ยม รัศมี %d บล็อก | ต้องทำใหม่: §e%d ชังก์ §a| ข้ามของเดิม: §b%d ชังก์§a)",
-				worldName, radiusBlocks, task.totalChunks, task.skippedExisting);
+		String msg = String.format("§aเริ่ม Pregen โลก §e%s §a(สี่เหลี่ยม รัศมี %d บล็อก | ต้องทำใหม่: §e%d ชังก์ §a| ซ่อมชังก์ค้าง gen: §d%d §a| ข้ามของเดิม: §b%d ชังก์§a)",
+				worldName, radiusBlocks, task.totalChunks, task.incompleteExisting, task.skippedExisting);
 		LOGGER.info(msg);
+		LOGGER.info("Pregen scan {}: พบ chunk ค้างสถานะ (Status != full) {} ชังก์ — จะโหลด/gen ต่อให้ครบ",
+				worldName, task.incompleteExisting);
 		if (source != null) {
 			source.sendSuccess(() -> Component.literal(msg), true);
 			if (pinned.isTwg()) {
@@ -331,7 +417,172 @@ public class PregenManager {
 	/**
 	 * Called every server tick from ServerTickEvents.END_SERVER_TICK.
 	 */
+	// ------------------------------------------------------------------
+	// Distant Horizons LOD pregen — fires DH's own /dh pregen once.
+	// ------------------------------------------------------------------
+	/**
+	 * Chunk radius handed to {@code /dh pregen start}; 0 disables the trigger.
+	 * Read like every other knob from {@code config/timesmp/pregen-settings.properties}.
+	 */
+	private final int dhPregenRadius = intSetting("dhPregenRadius", 0);
+	private final int dhPregenOriginX = intSetting("dhPregenOriginX", 0);
+	private final int dhPregenOriginZ = intSetting("dhPregenOriginZ", 0);
+	private boolean dhPregenStarted;
+	private int dhPregenAttempts;
+	private long dhPregenNextAttemptMs;
+	/** The direct-API pregen future (singleplayer) — ticked to keep DH's queue draining. */
+	private volatile CompletableFuture<?> dhPregenFuture;
+	private int dhPregenTriggerCooldown;
+	private int dhPregenDiagCounter;
+
+	/**
+	 * Runs DH's pregen through the command dispatcher with the server's own
+	 * command source (permission level 4 — exactly what {@code /dh pregen}
+	 * requires). A load-time datapack function would run at level 2 and be
+	 * rejected, so the command is issued from here instead.
+	 *
+	 * <p>Retries every 5s (max 60 tries) because DH registers its command and
+	 * its server world a few ticks after the server is up. On a dedicated
+	 * server without DH the {@code dh} root node is absent and this switches
+	 * itself off for good.
+	 */
+	private void maybeStartDhPregen(MinecraftServer server) {
+		if (dhPregenRadius <= 0 || dhPregenStarted || dhPregenAttempts >= 60) return;
+		long now = System.currentTimeMillis();
+		if (now < dhPregenNextAttemptMs) return;
+		dhPregenNextAttemptMs = now + 5_000L;
+		dhPregenAttempts++;
+		try {
+			if (server.getCommands().getDispatcher().getRoot().getChild("dh") != null) {
+				String cmd = String.format(Locale.ROOT, "dh pregen start minecraft:overworld %d %d %d",
+						dhPregenOriginX, dhPregenOriginZ, dhPregenRadius);
+				int rc = server.getCommands().getDispatcher().execute(cmd, server.createCommandSourceStack());
+				dhPregenStarted = rc > 0;
+				if (dhPregenStarted) {
+					LOGGER.info("สั่ง DH LOD pregen: '{}' (rc={})", cmd, rc);
+				} else {
+					LOGGER.warn("DH LOD pregen คืน rc={} (ครั้งที่ {}) — จะลองใหม่", rc, dhPregenAttempts);
+				}
+				return;
+			}
+			// No /dh command in the dispatcher: DH registers it only from its
+			// dedicated-server entrypoint, so singleplayer/client worlds never
+			// get it. Drive DH's PregenManager directly instead (returns false
+			// while DH's world isn't ready yet — we retry on the next tick).
+			dhPregenStarted = startDhPregenDirect(server);
+			if (dhPregenStarted) {
+				LOGGER.info("สั่ง DH LOD pregen โดยตรงผ่าน API (ไม่มีคำสั่ง /dh ในโลกนี้): origin=({}, {}), radius={}",
+						dhPregenOriginX, dhPregenOriginZ, dhPregenRadius);
+			} else {
+				LOGGER.warn("DH LOD pregen ยังเริ่มไม่ได้ (ครั้งที่ {}) — จะลองใหม่", dhPregenAttempts);
+			}
+		} catch (Exception e) {
+			LOGGER.warn("DH LOD pregen ยังเริ่มไม่ได้ (ครั้งที่ {}): {}", dhPregenAttempts, e.toString());
+		}
+	}
+
+	/**
+	 * Calls DH's public pregen API reflectively — {@code PregenManager#startPregen}
+	 * is what {@code /dh pregen start} runs under the hood, and a fresh
+	 * {@code PregenManager} instance carries all of its own state, so this works
+	 * without the command tree. Returns {@code false} when DH's world isn't
+	 * registered yet (safe to retry), throws on unexpected failures.
+	 */
+	private boolean startDhPregenDirect(MinecraftServer server) throws Exception {
+		Class<?> sharedApi = Class.forName("com.seibel.distanthorizons.core.api.internal.SharedApi");
+		Object dhServerWorld = sharedApi.getMethod("tryGetDhServerWorld").invoke(null);
+		if (dhServerWorld == null) return false; // DH world not ready yet
+
+		Class<?> wrapperCls = Class.forName("com.seibel.distanthorizons.common.wrappers.world.ServerLevelWrapper");
+		Object levelWrapper = wrapperCls.getMethod("getWrapper", ServerLevel.class)
+				.invoke(null, server.getLevel(Level.OVERWORLD));
+		Class<?> posCls = Class.forName("com.seibel.distanthorizons.core.pos.blockPos.DhBlockPos2D");
+		Object origin = posCls.getConstructor(int.class, int.class)
+				.newInstance(dhPregenOriginX, dhPregenOriginZ);
+		Object dhPregenManager = Class.forName("com.seibel.distanthorizons.core.generation.PregenManager")
+				.getDeclaredConstructor().newInstance();
+		Method startPregen = null;
+		for (Method m : dhPregenManager.getClass().getMethods()) {
+			if (m.getName().equals("startPregen") && m.getParameterCount() == 3) {
+				startPregen = m;
+				break;
+			}
+		}
+		if (startPregen == null) throw new NoSuchMethodException("DH PregenManager.startPregen");
+		CompletableFuture<?> future = (CompletableFuture<?>) startPregen.invoke(
+				dhPregenManager, levelWrapper, origin, dhPregenRadius);
+		future.whenComplete((result, throwable) -> {
+			if (throwable != null) {
+				LOGGER.warn("DH LOD pregen ล้มเหลว: {}", throwable.toString());
+			} else {
+				LOGGER.info("DH LOD pregen เสร็จสมบูรณ์ (ครบ radius {})", dhPregenRadius);
+			}
+			this.dhPregenFuture = null;
+		});
+		this.dhPregenFuture = future;
+		return true;
+	}
+
+	/**
+	 * While the direct-API pregen is pending, poke DH's world-gen queue once a
+	 * second. {@code startPregen} only <i>submits</i> section tasks — draining
+	 * {@code waitingTaskByPos} is normally kicked off by the render-side LOD
+	 * request state, which never fires while nobody moves the camera. Without
+	 * this tick the queue stalls mid-spiral (observed: frozen at radius 216/260
+	 * with all DH threads idle).
+	 */
+	private void tickDhWorldGenQueue(MinecraftServer server) {
+		CompletableFuture<?> future = this.dhPregenFuture;
+		if (future == null || future.isDone()) return;
+		if (--this.dhPregenTriggerCooldown > 0) return;
+		this.dhPregenTriggerCooldown = 20; // once per second
+		try {
+			Class<?> sharedApi = Class.forName("com.seibel.distanthorizons.core.api.internal.SharedApi");
+			Object dhServerWorld = sharedApi.getMethod("tryGetDhServerWorld").invoke(null);
+			if (dhServerWorld == null) return;
+			Class<?> wrapperCls = Class.forName("com.seibel.distanthorizons.common.wrappers.world.ServerLevelWrapper");
+			Object levelWrapper = wrapperCls.getMethod("getWrapper", ServerLevel.class)
+					.invoke(null, server.getLevel(Level.OVERWORLD));
+			Object dhLevel = findMethod(dhServerWorld, "getLevel", 1).invoke(dhServerWorld, levelWrapper);
+			Object provider = findMethod(dhLevel, "getFullDataProvider", 0).invoke(dhLevel);
+			Object queueRef = provider.getClass().getField("worldGenQueueRef").get(provider);
+			Object queue = ((java.util.concurrent.atomic.AtomicReference<?>) queueRef).get();
+			if (queue == null) return;
+			// Every 10s: dump the queue's internals so a stall is diagnosable.
+			if (++this.dhPregenDiagCounter % 10 == 0) {
+				Class<?> proxyCls = Class.forName("com.seibel.distanthorizons.core.world.DhApiWorldProxy");
+				Object proxy = proxyCls.getField("INSTANCE").get(null);
+				boolean loaded = (Boolean) proxyCls.getMethod("worldLoaded").invoke(proxy);
+				boolean readOnly = (Boolean) proxyCls.getMethod("tryGetReadOnly").invoke(proxy);
+				Field waiting = queue.getClass().getDeclaredField("waitingTaskByPos");
+				waiting.setAccessible(true);
+				int waitingCount = ((java.util.Map<?, ?>) waiting.get(queue)).size();
+				Field inProgress = queue.getClass().getDeclaredField("inProgressGenTasksByLodPos");
+				inProgress.setAccessible(true);
+				int inProgressCount = ((java.util.Map<?, ?>) inProgress.get(queue)).size();
+				LOGGER.info("DH queue diag: worldLoaded={}, readOnly={}, waiting={}, inProgress={}, queueClass={}",
+						loaded, readOnly, waitingCount, inProgressCount, queue.getClass().getSimpleName());
+			}
+			Class<?> posCls = Class.forName("com.seibel.distanthorizons.core.pos.blockPos.DhBlockPos2D");
+			Object origin = posCls.getConstructor(int.class, int.class)
+					.newInstance(dhPregenOriginX, dhPregenOriginZ);
+			findMethod(queue, "startAndSetTargetPos", 1).invoke(queue, origin);
+		} catch (Exception e) {
+			LOGGER.warn("กระตุ้น DH world gen queue ไม่ได้: {}", e.toString());
+		}
+	}
+
+	/** First public method with the given name and arity (DH's signatures vary by level). */
+	private static Method findMethod(Object target, String name, int paramCount) throws NoSuchMethodException {
+		for (Method m : target.getClass().getMethods()) {
+			if (m.getName().equals(name) && m.getParameterCount() == paramCount) return m;
+		}
+		throw new NoSuchMethodException(target.getClass().getName() + "." + name);
+	}
+
 	public void tick(MinecraftServer server) {
+		maybeStartDhPregen(server);
+		tickDhWorldGenQueue(server);
 		if (activeTasks.isEmpty()) return;
 
 		// Idle-aware adaptive throttling (admin-triggered only)
@@ -340,26 +591,27 @@ public class PregenManager {
 		int effectiveMaxInFlight = online == 0 ? maxInFlight : 4;
 		double effectiveMaxMspt = online == 0 ? maxMspt : 26.0;
 
-		// Heap guard (>78% used -> pause dispatching to prevent OOM)
+		// Heap guard (pause dispatching before the GC starts thrashing)
 		Runtime rt = Runtime.getRuntime();
 		long maxMem = rt.maxMemory();
-		if (maxMem > 0 && (double) (rt.totalMemory() - rt.freeMemory()) / maxMem > 0.78) {
+		if (maxMem > 0 && (double) (rt.totalMemory() - rt.freeMemory()) / maxMem > maxMemUsedRatio) {
 			return;
 		}
 
-		// Disk guard (check every 30s; pause if < 20 GB free)
+		// Disk guard (check every 30s; pause if free space drops below the reserve)
 		long nowMs = System.currentTimeMillis();
 		if (nowMs - lastDiskCheckMs > 30_000L) {
 			lastDiskCheckMs = nowMs;
 			lastDiskFreeBytes = server.getWorldPath(LevelResource.ROOT).toFile().getUsableSpace();
 		}
-		if (lastDiskFreeBytes < MIN_FREE_DISK_BYTES) {
+		if (lastDiskFreeBytes < minFreeDiskBytes) {
 			return;
 		}
 
 		// Check server load
 		double currentMspt = server.getAverageTickTimeNanos() / 1_000_000.0;
 		if (currentMspt > effectiveMaxMspt) {
+			throttledMspt++;
 			return;
 		}
 
@@ -390,7 +642,7 @@ public class PregenManager {
 				// workers. Waiting on a chunk future here deadlocked against
 				// c2me's async chunk system twice (180s watchdog kill, crash
 				// 2026-12-24_09.06.32 / _09.26.42); a ticket never waits.
-				level.getChunkSource().addTicketWithRadius(TicketType.FORCED, pos, 31);
+				level.getChunkSource().addTicketWithRadius(TicketType.FORCED, pos, ticketRadius);
 			}
 
 			// Save state periodically
@@ -407,10 +659,25 @@ public class PregenManager {
 					ChunkPos p = done.next();
 					if (level.getChunkSource().getChunkNow(p.x(), p.z()) != null) {
 						done.remove();
-						level.getChunkSource().removeTicketWithRadius(TicketType.FORCED, p, 31);
+						level.getChunkSource().removeTicketWithRadius(TicketType.FORCED, p, ticketRadius);
 						task.completedCount.incrementAndGet();
 					}
 				}
+			}
+
+			// Progress line: ch/s, what is holding the dispatcher back, and how
+			// much heap the forced ticket window is actually keeping alive.
+			if (progressLogIntervalMs > 0 && System.currentTimeMillis() - lastProgressLogMs >= progressLogIntervalMs) {
+				lastProgressLogMs = System.currentTimeMillis();
+				long elapsedSec = Math.max(1, (System.currentTimeMillis() - task.startTime) / 1000);
+				double usedPercent = maxMem > 0 ? (rt.totalMemory() - rt.freeMemory()) * 100.0 / maxMem : 0.0;
+				double percent = task.totalChunks > 0 ? task.completedCount.get() * 100.0 / task.totalChunks : 100.0;
+				LOGGER.info(String.format(java.util.Locale.ROOT,
+						"Pregen %s %d/%d (%.1f%%) | %.1f ch/s | inFlight %d/%d | mspt %.1f | heap %.0f%% | mspt-throttle %d",
+						task.worldName, task.completedCount.get(), task.totalChunks, percent,
+						task.completedCount.get() / (double) elapsedSec,
+						task.inFlight.size(), effectiveMaxInFlight, currentMspt, usedPercent, throttledMspt));
+				throttledMspt = 0;
 			}
 
 			// Check completion
