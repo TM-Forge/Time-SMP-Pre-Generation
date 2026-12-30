@@ -158,6 +158,8 @@ public class PregenManager {
 	private final int maxInFlight = intSetting("maxInFlight", 128);
 	/** Chain overworld → nether → end after each job completes (autoChain=false to disable). */
 	private final boolean autoChain = booleanSetting("autoChain", true);
+	/** The overworld's radius, remembered across the nether job so the end job reuses it. */
+	private volatile int chainBaseRadius;
 	private final int ticketRadius = intSetting("ticketRadius", 31);
 	private final double maxMspt = doubleSetting("maxMspt", 250.0);
 	private final double maxMemUsedRatio = doubleSetting("maxMemUsedRatio", 0.92);
@@ -767,10 +769,15 @@ public class PregenManager {
 				if (next != null) {
 					chainWorld = next;
 					// nether: R/8 − 16 (block) so a nether-side portal at the edge
-					// still links inside the overworld border; end: same as overworld.
-					chainRadius = "the_nether".equals(next)
-							? Math.max(16, task.radiusBlocks / 8 - 16)
-							: task.radiusBlocks;
+					// still links inside the overworld border; end: the overworld's
+					// own radius, remembered here because the nether job only knows
+					// its own (much smaller) one.
+					if ("the_nether".equals(next)) {
+						chainBaseRadius = task.radiusBlocks;
+						chainRadius = Math.max(16, task.radiusBlocks / 8 - 16);
+					} else {
+						chainRadius = chainBaseRadius > 0 ? chainBaseRadius : task.radiusBlocks * 8;
+					}
 				}
 			}
 		}
